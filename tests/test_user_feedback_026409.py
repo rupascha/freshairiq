@@ -97,7 +97,7 @@ def test_two_contacts_per_window_use_a_template_helper_not_a_native_pairing():
     for name in ("README.md", "README_DE.md", "README_EN.md", "docs/AUTOMATIONEN.md", "docs/AUTOMATIONS.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert "device_class: enum" in text and "options: \"{{ ['closed', 'tilted', 'open'] }}\"" in text, name
-        assert "{% elif is_state('binary_sensor." in text, name
+        assert "{% elif top == 'on' %}tilted" in text, name  # 0.26.7.3: a lost contact reports unknown, never closed
 
 
 # --- notifications: events for Node-RED / Alexa, quieter pushes ---------------------------

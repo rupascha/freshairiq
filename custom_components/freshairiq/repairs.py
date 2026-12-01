@@ -53,11 +53,10 @@ def _required_entity_references(entry: FreshAirIQConfigEntry, language: str = "d
     weather = str(data.get(CONF_OUTDOOR_WEATHER) or "").strip()
     if weather:
         refs.append((weather, _("Außenwetter")))
-    else:
-        temperature = str(data.get(CONF_OUTDOOR_TEMPERATURE) or "").strip()
+    for temperature in entity_ids(data.get(CONF_OUTDOOR_TEMPERATURE)):  # 02a: every chosen sensor, also next to the weather
+        refs.append((temperature, _("Außentemperatur")))
+    if not weather:
         humidity = str(data.get(CONF_OUTDOOR_HUMIDITY) or "").strip()
-        if temperature:
-            refs.append((temperature, _("Außentemperatur")))
         if humidity:
             refs.append((humidity, _("Außenfeuchte")))
 

@@ -46,6 +46,7 @@ VOLATILE_ROOM_KEYS = (
     "frame_age_temp_s", "frame_age_humidity_s", "frame_age_reference_temp_s", "frame_age_reference_humidity_s",
     "measurement_frame_max_age_s", "moisture_source_window_min", "humidity_high_duration_min",
     "air_exchange",  # 0.26.5.4: changes every cycle while airing; the dashboard gets it over the live channel
+    "history_14d",  # 0.26.7.3: moves on at local midnight; the live channel carries it, the room entity stays quiet
 )
 _ROOM_STAMPS = ("frame_temp_reported_at", "frame_humidity_reported_at")
 _ALL_STAMPS = (*_ROOM_STAMPS, "frame_reference_temp_reported_at", "frame_reference_humidity_reported_at")
@@ -106,4 +107,6 @@ def room_history_payload(rooms: Any, room_key: str | None = None) -> dict[str, A
         if not isinstance(room, dict):
             continue
         out[str(key)] = {name: list(room.get(name) or []) for name in ON_DEMAND_ROOM_KEYS}
+        # 0.26.7.3: the 14-day statistics for a dashboard without live channel; missing is null, not zero
+        out[str(key)]["history_14d"] = list(room["history_14d"]) if isinstance(room.get("history_14d"), list) else None
     return {"api": DETAILS_API, "rooms": out}

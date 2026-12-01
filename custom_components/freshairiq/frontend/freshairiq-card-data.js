@@ -272,11 +272,22 @@ export function shadowLoadFailed(cls, error) {
     };
 }
 
-// U03 (0.26.7.1): unsent feedback drafts, per integration entry and feedback type. Memory only (this browser
-// session's page), never written to storage; a draft is deleted only after the Hub confirmed it.
+// U03 (0.26.7.1): unsent feedback drafts, per integration entry and feedback type; a draft is deleted only after the
+// Hub confirmed it. 05c (0.26.7.3): also kept over a full reload – in this browser session (sessionStorage), per Home
+// Assistant login, integration entry and feedback type; the dashboard card and the house map share it.
 const FAIQ_FEEDBACK_DRAFTS = new Map();
 const FAIQ_FEEDBACK_TYPES = ["bug", "improvement", "other"];
 const escFeedback = v => String(v ?? "").split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split('"').join("&quot;").split("'").join("&#039;");
+const loadFeedbackDraft = key => {
+    try { const v = JSON.parse(sessionStorage.getItem(key) || "null"); return v && typeof v === "object" ? v : {}; } catch (_) { return {}; }
+};
+const keepFeedbackDraft = d => {
+    const texts = Object.fromEntries(FAIQ_FEEDBACK_TYPES.filter(t => d.texts[t]).map(t => [t, String(d.texts[t])]));
+    try {
+        if (Object.keys(texts).length || d.type !== "bug") sessionStorage.setItem(d.key, JSON.stringify({ type: d.type, texts }));
+        else sessionStorage.removeItem(d.key);
+    } catch (_) { /* storage off or full: the draft stays in memory */ }
+};
 // The feedback form of the dashboard card (mixed into the card like FAIQ_LIVE_METHODS).
 export const FAIQ_FEEDBACK_METHODS = {
     async _sendFeedback(feedbackSend) {
@@ -288,7 +299,7 @@ export const FAIQ_FEEDBACK_METHODS = {
         const resultEl=()=>this.shadowRoot && this.shadowRoot.getElementById("feedback-result"); const sameEntry=()=>String(this._settingsEntryId()||"-")===String(entryId);
         const show=text=>{ const el=sameEntry()?resultEl():null; if(el) el.textContent=text; };
         if (!entryId || message.length < 3) { show(this._tx("Bitte eine Beschreibung mit mindestens 3 Zeichen eingeben.")); return; }
-        const draftRef = this._feedbackDraft().entry; const rev = draftRef.rev || 0;
+        const draftRef = this._feedbackDraft().entry; const rev = draftRef.revs[type] || 0;
         if (draftRef.sending) return;   // a second click on the same draft while it is on its way (double click, redrawn button)
         draftRef.sending = true;
         feedbackSend.disabled=true; show(this._tx("Wird sicher an den Diagnose-Hub übertragen …"));
@@ -296,13 +307,16 @@ export const FAIQ_FEEDBACK_METHODS = {
         try { const response=await this._hass.callApi("POST", `freshairiq/feedback/${entryId}`, {type,message,client_context:this._fieldTestClientContext()}); if(response?.error) throw new Error(response.error); if (response?.cooldown_until) { draftRef.cooldownUntil = response.cooldown_until; locked = true; }
             if (response?.feedback_id) {
                 draftRef.receipt = { id: String(response.feedback_id) };
-                if ((draftRef.rev || 0) === rev) {   // nothing typed or switched since the send
-                    if ((draftRef.texts[type] || "") === sentRaw) { draftRef.texts[type] = ""; draftRef.scroll[type] = 0; }
+                // 05c: only the confirmed revision of the sent type is cleared; another type edited meanwhile and a newer
+                // edit of the same type stay
+                if ((draftRef.revs[type] || 0) === rev && (draftRef.texts[type] || "") === sentRaw) {
+                    draftRef.texts[type] = ""; draftRef.scroll[type] = 0; keepFeedbackDraft(draftRef);
                     const now=this.shadowRoot && this.shadowRoot.getElementById("feedback-message");
                     if (now && sameEntry() && draftRef.type === type && now.value === sentRaw) now.value = "";
                 }
             }
-            show(`${this._uiLanguage() === "de" ? "Gesendet" : "Sent"} · Feedback-ID ${response.feedback_id||"–"} · ${this._t("feedback.sent_next")}`); }
+            const el = sameEntry() ? resultEl() : null;
+            if (el) el.innerHTML = escFeedback(`${this._uiLanguage() === "de" ? "Gesendet" : "Sent"} · Feedback-ID ${response.feedback_id||"–"} · ${this._t("feedback.sent_next")}`) + (response?.feedback_id ? this._feedbackCopyButton() : ""); }
         catch(err) {
             let parsed = null; const body = err?.body || err?.message || "";
             try { parsed = typeof body === "string" ? JSON.parse(body) : body; } catch (_) { parsed = null; }
@@ -336,8 +350,14 @@ export const FAIQ_FEEDBACK_METHODS = {
     },
     // U03 (0.26.7.1): the draft of this entry – chosen type, its text, the receipt of the last accepted feedback.
     _feedbackDraft() {
-        const key = String(this._settingsEntryId() || "-");
-        if (!FAIQ_FEEDBACK_DRAFTS.has(key)) FAIQ_FEEDBACK_DRAFTS.set(key, { type: "bug", texts: {}, scroll: {}, receipt: null, rev: 0, sending: false, cooldownUntil: null });
+        const user = String((this._hass && this._hass.user && this._hass.user.id) || "-");
+        const key = `${user}:${String(this._settingsEntryId() || "-")}`;
+        if (!FAIQ_FEEDBACK_DRAFTS.has(key)) {
+            const stored = loadFeedbackDraft(`freshairiq-feedback:${key}`), texts = {};
+            for (const t of FAIQ_FEEDBACK_TYPES) if (typeof (stored.texts || {})[t] === "string") texts[t] = stored.texts[t].slice(0, 10000);
+            FAIQ_FEEDBACK_DRAFTS.set(key, { key: `freshairiq-feedback:${key}`, type: FAIQ_FEEDBACK_TYPES.includes(stored.type) ? stored.type : "bug",
+                texts, scroll: {}, receipt: null, revs: {}, sending: false, cooldownUntil: null });
+        }
         const d = FAIQ_FEEDBACK_DRAFTS.get(key);
         return { entry: d, type: d.type, text: d.texts[d.type] || "", receipt: d.receipt };
     },
@@ -346,22 +366,54 @@ export const FAIQ_FEEDBACK_METHODS = {
         if (r && r.id) return `${this._uiLanguage() === "de" ? "Gesendet" : "Sent"} · Feedback-ID ${r.id}${mins ? ` · ${this._t("feedback.cooldown_next", { mins })}` : ""}`;
         return mins ? this._t("feedback.cooldown_next", { mins }) : this._t("feedback.cooldown_hint");
     },
+    // 05b (0.26.7.3): the visible feedback ID with a button that copies it
+    _feedbackResultHtml(draft, mins) {
+        return escFeedback(this._feedbackResultText(draft, mins)) + (draft && draft.receipt && draft.receipt.id ? this._feedbackCopyButton() : "");
+    },
+    _feedbackCopyButton() {
+        const de = this._uiLanguage() === "de";
+        return ` <button type="button" class="feedback-copy" data-feedback-copy aria-label="${de ? "Feedback-ID kopieren" : "Copy feedback ID"}">${de ? "ID kopieren" : "Copy ID"}</button>`;
+    },
+    async _copyFeedbackId(button) {
+        const id = (this._feedbackDraft().receipt || {}).id;   // the ID of the entry shown now
+        if (!id) return;
+        let copied = false;
+        try { await navigator.clipboard.writeText(id); copied = true; } catch (_) {
+            const area = document.createElement("textarea");
+            area.value = id; area.setAttribute("readonly", ""); area.style.cssText = "position:fixed;opacity:0;left:0;top:0";
+            (this.shadowRoot || document.body).appendChild(area); area.select();
+            try { copied = document.execCommand("copy"); } catch (__) { copied = false; }
+            area.remove();
+        }
+        const de = this._uiLanguage() === "de";
+        button.textContent = copied ? (de ? "Kopiert ✓" : "Copied ✓") : `${de ? "Bitte von Hand kopieren" : "Please copy by hand"}: ${id}`;
+        button.dataset.copied = copied ? "1" : "0";
+    },
     _bindFeedbackDraft() {
         const box = this.shadowRoot && this.shadowRoot.getElementById("feedback-message");
         const select = this.shadowRoot && this.shadowRoot.getElementById("feedback-type");
+        const result = this.shadowRoot && this.shadowRoot.getElementById("feedback-result");
+        if (result && !result.dataset.copyBound) {
+            result.dataset.copyBound = "1";
+            result.addEventListener("click", ev => {
+                const button = ev.target && ev.target.closest ? ev.target.closest("[data-feedback-copy]") : null;
+                if (button) { ev.stopPropagation(); this._copyFeedbackId(button); }
+            });
+        }
         if (!box || !select || box.dataset.draftBound) return;
         box.dataset.draftBound = "1";
         const { entry } = this._feedbackDraft();
         if (box.value !== (entry.texts[entry.type] || "")) box.value = entry.texts[entry.type] || "";
         if (entry.scroll[entry.type]) box.scrollTop = entry.scroll[entry.type];
-        box.addEventListener("input", () => { entry.texts[entry.type] = box.value; entry.rev = (entry.rev || 0) + 1; });
+        box.addEventListener("input", () => { entry.texts[entry.type] = box.value; entry.revs[entry.type] = (entry.revs[entry.type] || 0) + 1; keepFeedbackDraft(entry); });
         box.addEventListener("scroll", () => { entry.scroll[entry.type] = box.scrollTop; }, { passive: true });
         select.addEventListener("change", () => {
             const next = FAIQ_FEEDBACK_TYPES.includes(select.value) ? select.value : "bug";
             entry.texts[entry.type] = box.value;   // each type keeps its own draft; switching back shows it again
-            entry.type = next; entry.rev = (entry.rev || 0) + 1;
+            entry.type = next;
             box.value = entry.texts[next] || "";
             box.scrollTop = entry.scroll[next] || 0;
+            keepFeedbackDraft(entry);
         });
     },
 };

@@ -186,39 +186,77 @@ const DESIGNS = [
   ['custom transparent', { design: 'custom', design_background: 'transparent', design_dialog: '#0b2f57' }, 'glass'],
 ];
 
-test('UI01/UI02: every window of the house map has the blue house map style (FreshAirIQ design) – moisture before and while airing, opening, air path, room without data, support, menu', async ({ page }) => {
-  await page.setViewportSize({ width: 820, height: 1000 });
-  await mount(page);
-  for (const d of DIALOGS) {
+// Test note 0.26.7.3: one test per window – the 13 windows in one test ran into the 30 s limit in WebKit; a failure now names
+// its window, and every window keeps the same checks
+for (const d of DIALOGS) {
+  test(`UI01/UI02: the ${d[0]} window of the house map has the blue house map style (FreshAirIQ design)`, async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1000 });
+    await mount(page);
     await openDialog(page, d);
     const r = await scanWindow(page, selectorOf(d));
     expect(r.classes, d[0]).toContain('dark'); expect(r.classes, d[0]).toContain('world');
     expect(r.white, d[0]).toBe(false);                      // before: the moisture, opening and air-path windows were white
     await closeAll(page);
-  }
+  });
+}
+
+// The cause of the WebKit timeout: a plan width that swings with its labels (WebKit's text metrics) asked for a new fit after
+// every drawing, so the card never became quiet and every settle waited its full 5 s. A changed width now refits once.
+test('UI01/UI02: a plan width that changes with every drawing refits once instead of redrawing every frame', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await mount(page);
+  const renders = await impl(page).evaluate(async el => {
+    const real = Element.prototype.getBoundingClientRect;
+    let flip = 0;
+    Element.prototype.getBoundingClientRect = function () {
+      const box = real.call(this);
+      if (!this.classList || !this.classList.contains('map') || this.getRootNode() !== el.shadowRoot) return box;
+      flip += 1;
+      return { ...box.toJSON(), width: box.width + (flip % 2 ? 60 : 0) };
+    };
+    const render = el._render.bind(el);
+    let count = 0;
+    el._render = (...args) => { count += 1; return render(...args); };
+    try {
+      el._queue();
+      await new Promise(resolve => setTimeout(resolve, 800));
+    } finally {
+      Element.prototype.getBoundingClientRect = real;
+      el._render = render;
+    }
+    return count;
+  });
+  expect(renders).toBeGreaterThanOrEqual(1);
+  expect(renders).toBeLessThanOrEqual(3);
+  await settle(page, 50);
+  await openDialog(page, DIALOGS[0]);
+  expect((await scanWindow(page, selectorOf(DIALOGS[0]))).classes).toContain('dark');
 });
 
+// Test note 0.26.7.3: one test per design and window – with the glass theme (backdrop blur) the 13 windows of one design in
+// one test ran into the 30 s limit in WebKit; every window keeps the same contrast checks and a failure names it
 for (const [name, config, theme] of DESIGNS) {
-  test(`UI03: contrast in every window – ${name}${theme ? `, ${theme} theme` : ''}: text 4.5:1 (large 3:1), the close button 3:1`, async ({ page }) => {
-    await page.setViewportSize({ width: 820, height: 1000 });
-    await mount(page, { config });
-    if (theme) { await setTheme(page, HA_THEMES[theme]); await impl(page).evaluate(el => el._applyDesign()); }
-    await page.evaluate(() => { globalThis.FAIQ_DEBUG = true; });
-    const failures = [];
-    for (const d of DIALOGS) {
+  for (const d of DIALOGS) {
+    test(`UI03: contrast in the ${d[0]} window – ${name}${theme ? `, ${theme} theme` : ''}: text 4.5:1 (large 3:1), the close button 3:1`, async ({ page }) => {
+      await page.setViewportSize({ width: 820, height: 1000 });
+      await mount(page, { config });
+      if (theme) { await setTheme(page, HA_THEMES[theme]); await impl(page).evaluate(el => el._applyDesign()); }
+      await page.evaluate(() => { globalThis.FAIQ_DEBUG = true; });
+      const failures = [];
       await openDialog(page, d);
       const r = await scanWindow(page, selectorOf(d));
       if (r.bad.length) failures.push(`${d[0]}: ${r.bad.join(' | ')}`);
       if (r.button != null && r.button < 3) failures.push(`${d[0]}: close button ${r.button.toFixed(2)}`);
       await closeAll(page);
-    }
-    expect(failures).toEqual([]);
-    // the meaning of the plan never changes with a design: the room states keep their colours
-    const fills = await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].map(p => `${p.getAttribute('class')}:${getComputedStyle(p).fill}`));
-    expect(fills.length).toBeGreaterThan(0);
-    // nothing of a design is set in the FreshAirIQ design: the look of every older card
-    if (name === 'freshairiq') expect(await impl(page).evaluate(el => [el.hasAttribute('data-design'), el.hasAttribute('data-scheme'), (el.getAttribute('style') || '').includes('--fq-')])).toEqual([false, false, false]);
-  });
+      expect(failures).toEqual([]);
+      if (d !== DIALOGS[0]) return;
+      // the meaning of the plan never changes with a design: the room states keep their colours
+      const fills = await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].map(p => `${p.getAttribute('class')}:${getComputedStyle(p).fill}`));
+      expect(fills.length).toBeGreaterThan(0);
+      // nothing of a design is set in the FreshAirIQ design: the look of every older card
+      if (name === 'freshairiq') expect(await impl(page).evaluate(el => [el.hasAttribute('data-design'), el.hasAttribute('data-scheme'), (el.getAttribute('style') || '').includes('--fq-')])).toEqual([false, false, false]);
+    });
+  }
 }
 
 test('UI04: the state colours of the plan are the same in every design', async ({ page }) => {

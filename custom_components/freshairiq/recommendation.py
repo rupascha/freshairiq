@@ -10,11 +10,12 @@ from math import isfinite
 from typing import Any, Iterable
 
 from . import cross_pairs
-from .close_wording import airing_running, close_instruction, opening_kind
+from .close_wording import airing_running, close_instruction, opening_kind, opening_word
 from .outdoor_air import pm25_reason, veto_cause
 
 
 _PROBLEM_LEVELS = {"Elevated", "High", "Very high"}
+
 
 
 @dataclass(slots=True)
@@ -644,11 +645,8 @@ def _chosen_room_recommendation(
         # 0.26.5.5: every chosen room's contacts stated as windows (doors): "Fenster in Bad + Küche öffnen"
         kinds = {opening_kind(rr) for rr in selected_rooms}
         for rr in selected_rooms:
-            contacts=list(rr.get("contact_entities") or [])
-            if contacts:
-                opening_labels.append(f"{rr.get('name')}: " + ", ".join(str(x).split('.')[-1].replace('_',' ') for x in contacts))
-            else:
-                opening_labels.append(str(rr.get("name")))
+            word = opening_word(rr)
+            opening_labels.append(f"{rr.get('name')}: {word}" if word else str(rr.get("name")))
         instruction = f"{' + '.join(opening_labels)} öffnen · ca. {round(recommended_duration_min)} min"
         if kinds == {"window"}:
             instruction = f"Fenster in {names} öffnen · ca. {round(recommended_duration_min)} min"
@@ -761,7 +759,11 @@ def _deferred_or_quiet_recommendation(
         r, urgent, problem_reasons, _ = max(blocked_problem_rooms, key=lambda x: x[3])
         more = max(len(blocked_problem_rooms) - 1, 0)
         delta = _f(r.get("delta_g_m3"))
-        if delta <= 0:
+        # hotfix 01.12.: a room held at its minimum airing temperature names that limit, not the humidity difference
+        held = next((g.get("temperature_hold_reason") for g in (r.get("goal_state") or {}).get("goals", []) if g.get("id") == "co2" and g.get("temperature_hold_reason")), None)
+        if held:
+            why = str(held)
+        elif delta <= 0:
             why = "Außen-/Referenzluft ist gleich feucht oder feuchter; aktuell ergibt sich daraus keine sinnvolle Lüftungsaktion."
         else:
             why = f"Der Feuchteunterschied von {delta:.1f} g/m³ ist für eine sinnvolle Lüftungsaktion aktuell noch zu klein."

@@ -263,15 +263,21 @@ async def test_room_history_api(hass, api) -> None:
     assert response.status == 503
     assert (await response.json())["error_code"] == "FAIQ-HISTORY-RUNTIME-001"
 
+    day = {"date": "2026-11-26", "removed_ml": 120.0, "sessions": 1, "minutes": 9.0, "cost": 0.02}
     rooms = {
-        "bath": {"temperature_history_14d": [{"t": 1}], "humidity_history_14d": [{"h": 60}], "humidity": 61},
+        "bath": {"temperature_history_14d": [{"t": 1}], "humidity_history_14d": [{"h": 60}], "history_14d": [day], "humidity": 61},
         "kitchen": {"temperature_history_14d": [], "humidity_history_14d": None},
     }
     entry, runtime = _entry(hass, data={"rooms": rooms})
     response = await api.get(f"/api/freshairiq/room-history/{entry.entry_id}", params={"room": " bath "})
-    assert await response.json() == {"api": "room_history_v1", "rooms": {"bath": {"temperature_history_14d": [{"t": 1}], "humidity_history_14d": [{"h": 60}]}}}
+    # API contract (docs/INTERFACES.md, room_history_v1): the chart series and, since 0.26.7.3, the 14-day statistics
+    assert await response.json() == {"api": "room_history_v1", "rooms": {"bath": {
+        "temperature_history_14d": [{"t": 1}], "humidity_history_14d": [{"h": 60}], "history_14d": [day]}}}
     response = await api.get(f"/api/freshairiq/room-history/{entry.entry_id}")
-    assert set((await response.json())["rooms"]) == {"bath", "kitchen"}
+    body = await response.json()
+    assert set(body["rooms"]) == {"bath", "kitchen"}
+    # missing statistics are null (unknown), never an empty list that would read as zero; missing series stay empty lists
+    assert body["rooms"]["kitchen"] == {"temperature_history_14d": [], "humidity_history_14d": [], "history_14d": None}
 
     runtime.data = None  # coordinator without a first refresh yet
     response = await api.get(f"/api/freshairiq/room-history/{entry.entry_id}")
@@ -372,3 +378,72 @@ async def test_support_diagnostics_view(hass, api, aioclient_mock, monkeypatch) 
         response = await api.post("/api/freshairiq/support-diagnostics", json={"message": "x"})
         assert response.status == 502
         assert (await response.json())["detail"] == detail
+
+
+async def test_support_and_feedback_are_admin_only(hass, api, hass_client, hass_read_only_access_token, aioclient_mock, monkeypatch) -> None:
+    # HACS review (hacs/default#14118): both endpoints send data to the hub, so only administrators may use them.
+    entry, runtime = _entry(hass)
+
+    async def must_not_run(*_args, **_kwargs):
+        raise AssertionError("export or hub call started for a non-admin")
+
+    monkeypatch.setattr(runtime.telemetry, "async_submit_support_diagnostics", must_not_run)
+    monkeypatch.setattr(runtime.telemetry, "async_submit_feedback", must_not_run)
+    monkeypatch.setattr(runtime.diagnostics, "async_export", must_not_run)
+    user_client = await hass_client(hass_read_only_access_token)
+    response = await user_client.post("/api/freshairiq/support-diagnostics", json={"message": "Bitte helfen, Fenster"})
+    assert response.status == 403
+    assert (await response.json())["error_code"] == "FAIQ-SUPPORT-AUTH-002"
+    response = await user_client.post(f"/api/freshairiq/feedback/{entry.entry_id}", json={"type": "bug", "message": "Fenster bleibt rot"})
+    assert response.status == 403
+    assert "Administratoren" in (await response.json())["error"]
+    assert aioclient_mock.call_count == 0
+
+    class _Request(dict):
+        app = {"hass": hass}
+
+    for view, args in ((FreshAirIQSupportDiagnosticsView(), ()), (FreshAirIQFeedbackView(), (entry.entry_id,))):
+        response = await view.post(_Request(), *args)
+        assert response.status == 401
+
+
+@pytest.mark.parametrize("case", ["automatic_off", "no_assignment", "retry_waiting"])
+async def test_a_valid_support_click_goes_straight_to_the_support_route(hass, api, aioclient_mock, case) -> None:
+    entry, runtime = _entry(hass)
+    if case == "automatic_off":
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "diagnostics_reporting_mode": "off"})
+    if case != "no_assignment":
+        runtime.telemetry._state["daily_schedule"] = {"schedule_id": "sched-http-0001", "daily_minute_utc": 540,
+                                                      "next_upload_at": "2026-11-28T09:00:00+00:00"}
+    if case == "retry_waiting":
+        runtime.telemetry._state.update({"upload_request_id": "auto-open", "consecutive_failures": 1,
+                                         "next_retry_at": "2099-01-01T00:00:00+00:00",
+                                         "open_batch": {"batch_id": "batch-open", "chunk_ids": ["c-1"], "acked": 0}})
+    names = ("daily_schedule", "upload_request_id", "consecutive_failures", "next_retry_at", "open_batch", "upload_slot")
+    before = {name: runtime.telemetry._state.get(name) for name in names}
+    aioclient_mock.post(f"{HUB}/v1/support/diagnostics", status=200, json={"accepted": True})
+    aioclient_mock.post(f"{HUB}/v1/client-errors", status=200, json={})
+    response = await api.post("/api/freshairiq/support-diagnostics", json={"message": "Die Empfehlung passt seit gestern nicht"})
+    assert response.status == 200 and (await response.json())["accepted"] is True
+    paths = [str(call[1]) for call in aioclient_mock.mock_calls]
+    assert any(path.endswith("/v1/support/diagnostics") for path in paths)
+    assert not any(part in path for path in paths for part in ("/v1/diagnostics/schedule", "/v1/diagnostics/slot", "/v1/diagnostics/chunks"))
+    assert {name: runtime.telemetry._state.get(name) for name in names} == before
+
+
+async def test_admin_support_package_reaches_the_hub_redacted(hass, api, aioclient_mock) -> None:
+    import gzip
+
+    _entry(hass)
+    aioclient_mock.post(f"{HUB}/v1/support/diagnostics", status=200, json={"accepted": True})
+    aioclient_mock.post(f"{HUB}/v1/client-errors", status=200, json={})
+    response = await api.post("/api/freshairiq/support-diagnostics", json={"message": "Fenster bei Lea bleibt offen gemeldet"})
+    assert response.status == 200
+    body = await response.json()
+    assert body["support_case_id"].startswith("support-")
+    sent = next(call for call in aioclient_mock.mock_calls if str(call[1]).endswith("/v1/support/diagnostics"))
+    raw = gzip.decompress(sent[2]).decode()
+    envelope = json.loads(raw)
+    assert envelope["support_case_id"] == body["support_case_id"]
+    assert envelope["diagnostics"]["transport_privacy"]["local_redaction_before_upload"] is True
+    assert isinstance(envelope["diagnostics"]["records"], list)

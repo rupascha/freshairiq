@@ -20,6 +20,21 @@ def _f(v: Any, default: float | None = None) -> float | None:
         return x if isfinite(x) else default
     except (TypeError,ValueError): return default
 
+
+# GitHub #31: a CO2 airing whose CO2 hardly falls any more – judged per interval between two real sensor reports
+# (coordinator_room._track_co2_plateau). Fixed limits, no settings.
+CO2_FALL_PPM_MIN, CO2_RISE_PPM_MIN, CO2_REACH_MIN = 20.0, 10.0, 2.0
+CO2_CONFIRMATIONS = 2  # like the humidity benefit check: two consecutive intervals with little benefit
+
+
+def co2_airing_exhausted(co2: Any, slope: Any, release: float, warn: float) -> bool:
+    """Little benefit in one interval: release <= CO2 < warn, neither falling faster than 20 ppm/min nor rising faster
+    than 10 ppm/min, and the release level not reached within the next 2 minutes at the interval's slope (ppm/min)."""
+    c, s = _f(co2), _f(slope)
+    if c is None or s is None or not release <= c < warn or s < -CO2_FALL_PPM_MIN or s > CO2_RISE_PPM_MIN:
+        return False
+    return s >= 0.0 or (c - release) / -s > CO2_REACH_MIN
+
 def normalise_priorities(value: Any, available: Any = None) -> list[str]:
     """Return only goals that actually exist for this room.
 

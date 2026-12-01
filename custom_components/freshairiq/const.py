@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "freshairiq"
-VERSION = "0.26.7.2"
+VERSION = "0.26.7.3"
 DIAGNOSTICS_SCHEMA_VERSION = 15
 PLATFORMS = ["sensor", "binary_sensor", "button", "select", "number"]
 STORAGE_VERSION = 1
@@ -99,6 +99,8 @@ CONF_ROOM_EXHAUST_FAN_MAX_RUNTIME = "exhaust_fan_max_runtime_min"
 CONF_ROOM_EXHAUST_FAN_EXTERNAL_LOCK = "exhaust_fan_external_lock"
 # 0.26.7.1: an optional Home Assistant entity (e.g. input_boolean.urlaub) that pauses every automatic device action
 CONF_AUTOMATION_LOCK_ENTITY = "automation_lock_entity"
+# 0.26.7.3: pause the ventilation pushes as well while the automation lock is active (default off)
+CONF_AUTOMATION_LOCK_PAUSES_NOTIFICATIONS = "automation_lock_pauses_notifications"
 # 0.26.5.5: optional lock period of the automatic fan control (e.g. 22:00–07:00); off without both times
 CONF_ROOM_EXHAUST_FAN_BLOCK_START = "exhaust_fan_block_start"
 CONF_ROOM_EXHAUST_FAN_BLOCK_END = "exhaust_fan_block_end"

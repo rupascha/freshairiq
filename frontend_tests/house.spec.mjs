@@ -49,12 +49,13 @@ const HOUSE = {
   },
 };
 
-async function mount(page, { config = {}, stored = true, admin = true, saveError = null, reducedMotion = 'no-preference' } = {}) {
+async function mount(page, { config = {}, stored = true, admin = true, saveError = null, reducedMotion = 'no-preference', layout = LAYOUT, rooms = ROOMS, seed = null } = {}) {
   const errors = [];
   page.on('pageerror', err => errors.push(String(err)));
   await page.emulateMedia({ reducedMotion });
   await loadModule(page, '<!doctype html><html><body><main id="m"></main></body></html>', 'freshairiq-loader.js', 'freshairiq-house-card');
-  await page.evaluate(async ({ config, stored, admin, saveError, LAYOUT, ROOMS, HOUSE }) => {
+  await page.evaluate(async ({ config, stored, admin, saveError, LAYOUT, ROOMS, HOUSE, seed }) => {
+    for (const [key, value] of Object.entries(seed || {})) localStorage.setItem(key, value);
     window.__subs = {}; window.__calls = [];
     window.__ROOMS = ROOMS; window.__HOUSE = HOUSE; window.__LAYOUT = LAYOUT;
     window.__unsubscribed = 0;
@@ -73,7 +74,7 @@ async function mount(page, { config = {}, stored = true, admin = true, saveError
     document.getElementById('m').appendChild(card);
     card.hass = { connection, callWS, language: 'de', locale: { language: 'de' }, user: { is_admin: admin } };
     await customElements.whenDefined('freshairiq-house-card-impl');
-  }, { config, stored, admin, saveError, LAYOUT, ROOMS, HOUSE });
+  }, { config, stored, admin, saveError, LAYOUT: layout, ROOMS: rooms, HOUSE, seed });
   await page.waitForFunction(() => window.__subs['freshairiq/house_map/subscribe']);
   await page.evaluate(() => { window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: 'de' }); window.__subs['freshairiq/house_map/subscribe'](window.__HOUSE); });
   await settle(page, 120);
@@ -174,6 +175,46 @@ test('floor focus: auto switches on a new action elsewhere, a manual choice is r
   await settle(page, 80);
   expect((await q(page, 'polygon.room')).length).toBe(3);
   expect(await shadowText(page)).toContain('Auto-Fokus pausiert bis');
+});
+
+// 17b (0.26.7.3): opening the card in "auto" shows the floor of the most relevant action that already exists – after the
+// first complete match of plan and live recommendation; a manual lock that is still active is respected.
+const THREE = { ...LAYOUT, floors: [...LAYOUT.floors, { id: 'f_dg', name: 'DG', level_key: 'attic', order: 2 }],
+  rooms: [...LAYOUT.rooms, { id: 'r_buero', room_key: 'buero', floor_id: 'f_dg', polygon: [[0, 0], [4, 0], [4, 4], [0, 4]], provenance: 'user' }] };
+const UPSTAIRS = { ...ROOMS, bad: room('bad', 'Bad', 'Okay'), wohnen: room('wohnen', 'Wohnen', 'Okay', { contact_entities: ['sensor.wohnen_lage'] }),
+  schlaf: room('schlaf', 'Schlafzimmer', 'Close', { house_aligned_action: 'close' }), buero: room('buero', 'Büro', 'Okay') };
+const shown = page => q(page, 'polygon.room').then(rooms => rooms.map(r => r.label.split(',')[0]));
+
+test('17b: opening the card shows the floor of an existing action, also when reopened; the saved floor was the ground floor', async ({ page }) => {
+  const errors = await mount(page, { config: { auto_focus: 'auto' }, layout: THREE, rooms: UPSTAIRS,
+    seed: { 'freshairiq-house:default': JSON.stringify({ floor: 'f_eg', lockUntil: 0, layer: 'action', layerBase: 'action' }) } });
+  expect(await shown(page)).toEqual(['Schlafzimmer']);
+  // the user goes down (manual lock) ...
+  await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('[data-floor]')].find(b => b.textContent.startsWith('Erdgeschoss')).click());
+  await settle(page, 60);
+  expect((await shown(page)).length).toBe(3);
+  // ... the lock runs out and the card is opened again (the dashboard view shows the same element again)
+  await impl(page).evaluate(el => { el._lockUntil = 0; el._persist(); });
+  await page.evaluate(() => { const card = document.getElementById('card'), parent = card.parentNode; window.__subs = {}; card.remove(); parent.appendChild(card); });
+  await page.waitForFunction(() => window.__subs['freshairiq/dashboard/subscribe']);
+  await page.evaluate(() => { window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: 'de' }); });
+  await settle(page, 120);
+  expect(await shown(page)).toEqual(['Schlafzimmer']);
+  expect(errors).toEqual([]);
+});
+
+test('17b: the live recommendation before the plan – the floor follows once both are there; an active manual lock is respected', async ({ page }) => {
+  await mount(page, { config: { auto_focus: 'auto' }, layout: THREE, rooms: UPSTAIRS,
+    seed: { 'freshairiq-house:default': JSON.stringify({ floor: 'f_eg', lockUntil: Date.now() + 5 * 60000, layer: 'action', layerBase: 'action' }) } });
+  expect((await shown(page)).length).toBe(3);   // still the ground floor: the user chose it a moment ago
+  expect(await shadowText(page)).toContain('Auto-Fokus pausiert bis');
+  expect(await impl(page).evaluate(el => { const b = el.shadowRoot.querySelector('.floors [data-floor="f_og"]'); return b && b.classList.contains('pulse'); })).toBe(true);
+  // without the lock: the rooms arrive first, the plan only afterwards
+  await impl(page).evaluate(el => { el._lockUntil = 0; el._persist(); el._layoutInfo = null; el._prevPriorities = {}; el._focusDone = false; el._floor = 'f_eg'; });
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: 'de' }));
+  await settle(page, 60);
+  await page.evaluate(() => window.__subs['freshairiq/house_map/subscribe']({ ...window.__HOUSE, revision: 4 }));
+  await expect.poll(() => shown(page)).toEqual(['Schlafzimmer']);
 });
 
 test('hint mode keeps the floor and offers the other one', async ({ page }) => {
@@ -1459,13 +1500,21 @@ const addSecondCard = (page, config) => page.evaluate(async cfg => {
 const cardImpl = (page, i) => page.locator('freshairiq-house-card-impl').nth(i);
 const shownFloor = (page, i) => cardImpl(page, i).evaluate(el => el._floor);
 const floorButtons = (page, i) => cardImpl(page, i).evaluate(el => [...el.shadowRoot.querySelectorAll('.floors [data-floor]')].map(b => b.dataset.floor));
+// the floor a card visibly shows: every room drawn on its plan lies on it (null while nothing is drawn yet)
+const drawnFloor = (page, i) => cardImpl(page, i).evaluate(el => {
+  const info = el._layoutInfo, rooms = [...el.shadowRoot.querySelectorAll('svg.plan polygon.room[data-room]')];
+  const floors = new Set(rooms.map(p => ((info && info.layout.rooms.find(r => r.id === p.dataset.room)) || {}).floor_id));
+  return floors.size === 1 ? [...floors][0] : null;
+});
 
 test('UI hotfix 1–3: no "All floors"; two cards show different floors independently, each keeps its own choice', async ({ page }) => {
   await mount(page);
   await page.evaluate(() => localStorage.clear());
   await addSecondCard(page, { floor: 'upper_floor' });
   expect(await page.locator('freshairiq-house-card-impl').count()).toBe(2);
+  await expect.poll(() => drawnFloor(page, 1)).toBe('f_og');                                    // drawn, not just mounted
   expect([await shownFloor(page, 0), await shownFloor(page, 1)]).toEqual(['f_eg', 'f_og']);   // the second card's start floor
+  expect(await drawnFloor(page, 0)).toBe('f_eg');
   for (const i of [0, 1]) expect(await cardImpl(page, i).evaluate(el => !!el.shadowRoot.querySelector('[data-floor="__all"]') || el.shadowRoot.textContent.includes('Alle Etagen'))).toBe(false);
   expect([await floorButtons(page, 0), await floorButtons(page, 1)]).toEqual([['f_og'], ['f_eg']]);
   // switching the first card never switches the second (and the other way round)
@@ -1480,7 +1529,9 @@ test('UI hotfix 1–3: no "All floors"; two cards show different floors independ
   await page.evaluate(() => localStorage.setItem('freshairiq-house:default:upper_floor', JSON.stringify({ floor: '__all' })));
   await page.evaluate(() => document.getElementById('card2').remove());
   await addSecondCard(page, { floor: 'upper_floor' });
+  await expect.poll(() => drawnFloor(page, 1)).toBe('f_og');
   expect(await shownFloor(page, 1)).toBe('f_og');
+  expect([await shownFloor(page, 0), await drawnFloor(page, 0)]).toEqual(['f_og', 'f_og']);     // the first card is unchanged
 });
 
 const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
@@ -1738,8 +1789,25 @@ test('0.26.6.0(6) 4–8: no white boxes; labels readable and inside the room; si
   for (const id of ['r_bad', 'r_flur', 'r_wohnen']) expect(s[id].inside, id).toBe(true);
   // 0.26.6.0(7): readings are shown where they fit into the room's real outline (checked in the outline test) – name and
   // state always; the large hall carries the readings
-  for (const id of ['r_bad', 'r_flur', 'r_wohnen']) expect(s[id].rows.slice(0, 2), id).toEqual(['n', 'a pill-t']);
+  // Test note 0.26.7.3: a narrow room (the bath at 390 px, depending on the browser's font) may show its state symbol in
+  // front of the name instead of a capsule – both presentations are checked by meaning: right state, name, readings, inside
+  const meaning = await impl(page).evaluate(el => Object.fromEntries(el._layoutInfo.layout.rooms.filter(r => el.shadowRoot.querySelector(`polygon.room[data-room="${r.id}"]`)).map(r => {
+    const p = el.shadowRoot.querySelector(`polygon.room[data-room="${r.id}"]`), rb = p.getBoundingClientRect();
+    const tag = [...el.shadowRoot.querySelectorAll('.tag')].find(t => { const b = t.getBoundingClientRect(); return b.left >= rb.left - 1 && b.right <= rb.right + 1 && b.top >= rb.top - 1 && b.bottom <= rb.bottom + 1; });
+    const lines = el._roomLines(el._rooms[r.room_key], r), icon = String(lines.action).trim().split(' ')[0];
+    const names = tag ? [...tag.querySelectorAll('text.n')].map(t => t.textContent) : [], pill = tag && tag.querySelector('text.pill-t');
+    return [r.id, { icon, name: String(lines.name), names, pill: pill ? pill.textContent : null, values: tag ? tag.querySelectorAll('text.c').length : 0 }];
+  })));
+  for (const id of ['r_bad', 'r_flur', 'r_wohnen']) {
+    const m = meaning[id], shown = m.names.join(' ').replace(`${m.icon} `, '');
+    expect(m.pill ? m.pill.startsWith(m.icon) : (m.names[0] || '').startsWith(`${m.icon} `), `${id} state`).toBe(true);
+    expect(m.names.length, `${id} name`).toBeGreaterThan(0);
+    expect(m.name.replace(/-/g, '').includes(shown.replace(/-| /g, '')) || m.name.includes(shown), `${id} name ${shown}`).toBe(true);
+  }
+  // with room for it the state keeps its own capsule: the large rooms
+  for (const id of ['r_flur', 'r_wohnen']) expect(s[id].rows.slice(0, 2), id).toEqual(['n', 'a pill-t']);
   expect(s.r_flur.rows).toEqual(['n', 'a pill-t', 'c']);
+  expect(meaning.r_flur.values).toBeGreaterThan(0);
   // 7: the surface follows the state – close (rim), act (rim), ok (calm, no rim)
   expect([s.r_bad.fill, s.r_wohnen.fill, s.r_flur.fill]).toEqual(['url(#rf-close)', 'url(#rf-act)', 'url(#rf-ok)']);
   expect([s.r_bad.rim, s.r_wohnen.rim, s.r_flur.rim]).toEqual([true, true, false]);
@@ -1893,6 +1961,28 @@ test('order 7 / 5: weather around the house only from Home Assistant data – ra
   await page.evaluate(() => window.__subs['freshairiq/house_map/subscribe']({ ...window.__HOUSE, revision: 3, wind: { ...window.__HOUSE.wind, speed_ms: 0 } }));
   await settle(page, 60);
   expect(Number(await tilt())).toBe(0);
+});
+
+test('HACS review: a weather condition with markup stays attribute data, normal weather still draws', async ({ page }) => {
+  await mount(page);
+  const odd = 'x" onload="window.__pwned=1"><g id="wx-evil"></g><g data-x="';
+  // twilight glow is drawn for any condition, so the weather group with the unknown condition exists
+  await impl(page).evaluate(el => { el._hass = { ...el._hass, states: { 'sun.sun': { entity_id: 'sun.sun', state: 'above_horizon', attributes: { elevation: 2, azimuth: 250 } } } }; });
+  await push(page, { weather_now: { condition: odd } });
+  await settle(page, 60);
+  const state = await impl(page).evaluate(el => {
+    const g = el.shadowRoot.querySelector('g.weather');
+    return { weather: g && g.dataset.weather, evil: !!el.shadowRoot.querySelector('#wx-evil'), attrs: g ? g.getAttributeNames().sort() : [] };
+  });
+  expect(state.weather).toBe(odd);
+  expect(state.evil).toBe(false);
+  expect(state.attrs).toEqual(['class', 'data-weather', 'mask', 'pointer-events']);
+  expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
+  expect((await atmos(page)).weather).toEqual(['sunlight']);
+  await push(page, { weather_now: { condition: 'partlycloudy' } });
+  await settle(page, 60);
+  expect(await impl(page).evaluate(el => el.shadowRoot.querySelector('g.weather').dataset.weather)).toBe('partlycloudy');
+  expect((await atmos(page)).weather).toEqual(['clouds', 'sunlight']);
 });
 
 test('order 7 / 3: the rooms show their climate at rest – warm/cool, humid (rising)/dry, mould risk, moisture source, fan', async ({ page }) => {
@@ -4302,6 +4392,56 @@ test('R04: house card feedback keeps its draft across live updates, leaving and 
   expect(await q('#feedback-message')).toBe('Idee aus der Hauskarte');
 });
 
+// 05b/05c (0.26.7.3): the house map uses the same session draft as the dashboard card (also after a reload) and offers the
+// copy button next to the feedback ID.
+test('05b/05c: the house map shows the dashboard card\'s draft of this login and entry and copies the feedback ID', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => { sessionStorage.setItem('freshairiq-feedback:-:e1', JSON.stringify({ type: 'improvement', texts: { improvement: 'Aus der Classic-Karte' } }));
+    window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__copied.push(text); } } });
+    const el = document.querySelector('freshairiq-house-card-impl');
+    el._hass = { ...el._hass, callApi: async (method, path) => path.startsWith('freshairiq/feedback/') ? { feedback_id: 'FAIQ-FB-SHARED', accepted: true } : { registered: true } }; });
+  const q = (sel, fn = 'value') => impl(page).evaluate((el, [sel, fn]) => { const n = el.shadowRoot.querySelector(sel); return n ? n[fn] : null; }, [sel, fn]);
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.menudlg [data-support]').click());
+  await expect.poll(() => q('#feedback-message')).toBe('Aus der Classic-Karte');
+  expect(await q('#feedback-type')).toBe('improvement');
+  await impl(page).evaluate(el => el.shadowRoot.getElementById('feedback-send').click());
+  await expect.poll(() => q('#feedback-result', 'textContent')).toContain('FAIQ-FB-SHARED');
+  expect(JSON.parse(await page.evaluate(() => sessionStorage.getItem('freshairiq-feedback:-:e1')))).toEqual({ type: 'improvement', texts: {} });   // the sent text is gone
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('#feedback-result [data-feedback-copy]').click());
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['FAIQ-FB-SHARED']);
+  expect(await q('[data-feedback-copy]', 'textContent')).toBe('Kopiert ✓');
+});
+
+// 05c (0.26.7.3): the house map clears only the confirmed revision of the sent type, also after a reload.
+test('05c: the house map keeps another type edited during the send and the draft survives a reload', async ({ page }) => {
+  await mount(page);
+  const q = (sel, fn = 'value') => impl(page).evaluate((el, [sel, fn]) => { const n = el.shadowRoot.querySelector(sel); return n ? n[fn] : null; }, [sel, fn]);
+  const open = async () => { await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.menudlg [data-support]').click());
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] #feedback-message'))).toBe(true); };
+  const hold = () => page.evaluate(() => { window.__pending = []; const el = document.querySelector('freshairiq-house-card-impl');
+    el._hass = { ...el._hass, callApi: (method, path) => path.startsWith('freshairiq/feedback/') ? new Promise(resolve => window.__pending.push(resolve)) : Promise.resolve({ registered: true }) }; });
+  const choose = v => impl(page).evaluate((el, v) => { const s = el.shadowRoot.getElementById('feedback-type'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+  await page.evaluate(() => sessionStorage.setItem('freshairiq-feedback:-:e1', JSON.stringify({ type: 'bug', texts: { bug: 'Fehler aus der Hauskarte' } })));
+  await hold(); await open();
+  expect(await q('#feedback-message')).toBe('Fehler aus der Hauskarte');
+  await impl(page).evaluate(el => el.shadowRoot.getElementById('feedback-send').click());
+  await expect.poll(() => page.evaluate(() => window.__pending.length)).toBe(1);
+  await choose('improvement');
+  await impl(page).evaluate(el => el.shadowRoot.getElementById('feedback-message').focus());
+  await page.keyboard.insertText('Idee während des Sendens');
+  await page.evaluate(() => window.__pending.shift()({ feedback_id: 'FAIQ-FB-REV', accepted: true }));
+  await settle(page, 60);
+  expect(JSON.parse(await page.evaluate(() => sessionStorage.getItem('freshairiq-feedback:-:e1'))))
+    .toEqual({ type: 'improvement', texts: { improvement: 'Idee während des Sendens' } });
+  await mount(page);                                                                     // reload
+  await open();
+  expect([await q('#feedback-type'), await q('#feedback-message')]).toEqual(['improvement', 'Idee während des Sendens']);
+  await choose('bug');
+  expect(await q('#feedback-message')).toBe('');
+});
+
 // ---- floor plan editor order: room shapes easy to find, openings placed again and assigned to the configured contacts ----
 const CONTACT_ROOMS = { bad: { contact_entities: ['binary_sensor.bad_fenster'], inside_contact_entities: ['binary_sensor.bad_tuer'] },
   wohnen: { contact_entities: ['sensor.wohnen_lage', 'binary_sensor.wohnen_tuer'] }, schlaf: { contact_entities: ['binary_sensor.schlaf_fenster'] } };
@@ -5142,4 +5282,253 @@ test('0.26.7.2 a shared fan names the room whose automation started it – Germa
   // a fan switched on by hand or by another automation keeps its own wording, also with a name in the payload
   const external = 'Ablüfter wird gerade von einer anderen Automation gesteuert – FreshAirIQ schaltet ihn nicht aus';
   expect(await fanTile({ state: 'external', label_key: 'external', label: external, started_by: one }, { output_language: 'de' })).toContain(external);
+});
+
+// 0.26.7.3 audit: on a narrow phone the floor button ("Obergeschoss") and the "Räume"/menu buttons never overlap; when
+// they do not fit in one row the buttons move to a second row inside the bar.
+for (const width of [320, 360, 390]) {
+  test(`0.26.7.3 at ${width} px the floor button and the Räume and menu buttons do not overlap`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const errors = await mount(page, { config: { rooms_button: true } });
+    await settle(page, 120);
+    const boxes = await impl(page).evaluate(el => {
+      const card = el.shadowRoot.querySelector('.mapbar').getBoundingClientRect();
+      return { card: [card.left, card.right], buttons: [...el.shadowRoot.querySelectorAll('.mapbar button')].map(b => {
+        const r = b.getBoundingClientRect(); return { text: b.textContent.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom, clipped: b.scrollWidth > b.clientWidth + 1 }; }) };
+    });
+    expect(boxes.buttons.map(b => b.text)).toEqual(['Obergeschoss', '▦ Räume', '☰ Menü']);
+    for (const [i, a] of boxes.buttons.entries()) {
+      expect(a.clipped, a.text).toBe(false);
+      expect(a.left >= boxes.card[0] - 1 && a.right <= boxes.card[1] + 1, a.text).toBe(true);
+      for (const b of boxes.buttons.slice(i + 1)) {
+        const overlap = a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+        expect(overlap, `${a.text} / ${b.text}`).toBe(false);
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+// Offset fix: a card growing from 348 to 371 CSS px (no weather update) is drawn again at once; sky, weather, wind and the
+// plan keep one size, and a width flipping straight back does not start a render loop
+test('a width change below 25 px redraws the plan: sky, weather, wind and plan stay one box (348 → 371 px)', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await mount(page);
+  const boxes = () => impl(page).evaluate(el => {
+    const r = n => { if (!n) return null; const b = n.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 10) / 10); };
+    const root = el.shadowRoot;
+    return { map: r(root.querySelector('.map')), plan: r(root.querySelector('svg.plan')), under: r(root.querySelector('.map > .wxu')), sky: r(root.querySelector('svg.wxsky')),
+      air: r(root.querySelector('svg.wxair')), vb: root.querySelector('svg.plan').getAttribute('viewBox'), width: el._lastWidth };
+  });
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 0.6);
+  await page.evaluate(() => { const c = document.getElementById('card'); c.style.display = 'block'; c.style.width = '348px'; });
+  await settle(page, 200);
+  const before = await boxes();
+  await page.evaluate(() => { const el = document.querySelector('freshairiq-house-card-impl'); window.__renders = 0; const r = el._render.bind(el); el._render = v => { window.__renders += 1; return r(v); }; });
+  await page.evaluate(() => { document.getElementById('card').style.width = '371px'; });
+  await settle(page, 200);
+  const after = await boxes();
+  expect(after.vb).not.toBe(before.vb);                       // drawn again for the new width
+  expect(Math.abs(after.width - before.width)).toBeGreaterThan(20);
+  for (const key of ['under', 'sky']) expect(near(after[key], after.plan), `${key} ${after[key]} vs plan ${after.plan}`).toBe(true);
+  if (after.air) expect(near(after.air, after.plan)).toBe(true);
+  expect(after.map[2]).toBeGreaterThan(before.map[2]);
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => window.__renders)).toBeLessThanOrEqual(3);   // bundled, no loop
+  // a width flipping straight back (scrollbar) is not drawn again; the layers still match the plan
+  await page.evaluate(() => { const c = document.getElementById('card'); c.style.width = '356px'; requestAnimationFrame(() => { c.style.width = '371px'; }); });
+  await settle(page, 200);
+  const settled = await boxes();
+  expect(near(settled.under, settled.plan)).toBe(true);
+});
+
+// Top tiles while airing: "bisher ≈ 12 ml" in line 1, "88 Min. über Ziel" (or the time left) in line 2 of the same tile; the
+// weather tile stays right at the same height; the second line keeps its place while empty; one line outside an airing
+test('moisture tile while airing: amount and time one below the other, the weather tile keeps its place (348 and 371 px, DE/EN)', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await mount(page);
+  await page.waitForFunction(() => !!customElements.get('freshairiq-card'));
+  const rooms = await page.evaluate(() => window.__ROOMS), on = { ...rooms, bad: { ...rooms.bad, active: true } };
+  const weather = { outdoor_temperature: 6.2, outdoor_humidity: 81 };
+  const tile = () => impl(page).evaluate(el => {
+    const r = n => { const b = n.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, h: b.height }; };
+    const m = el.shadowRoot.querySelector('.moist'), w = el.shadowRoot.querySelector('.topbar .weather'), spans = [...m.children].filter(n => n.localName === 'span');
+    return { text: m.textContent.replace(/\s+/g, ' ').trim(), lines: spans.map(s => s.textContent.replace(/\s+/g, ' ').trim()), boxes: spans.map(r), tile: r(m), weather: w && r(w), two: m.classList.contains('two') };
+  });
+  for (const width of [348, 371]) {
+    await page.evaluate(w => { const c = document.getElementById('card'); c.style.display = 'block'; c.style.width = `${w}px`; }, width);
+    await push(page, { rooms, status: 'ventilate', potential_total_ml: 700, recommended_duration_min: 12, ...weather });
+    await settle(page, 1000);
+    const idle = await tile();
+    expect(idle.two).toBe(false);
+    expect(idle.tile.h).toBeLessThan(40);                                                     // one line outside an airing
+    await push(page, { rooms: on, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 12, recommended_duration_min: 12, remaining_duration_min: -88, ...weather });
+    await settle(page, 1000);
+    const over = await tile();
+    expect(over.lines).toEqual(['💧 bisher ≈ 12 ml', '⏱ 88 Min. über Ziel']);
+    expect(over.boxes[1].t).toBeGreaterThanOrEqual(over.boxes[0].b - 1);                     // one below the other
+    expect(Math.abs(over.weather.t - over.tile.t)).toBeLessThanOrEqual(1);                    // weather beside it, same height
+    expect(over.weather.l).toBeGreaterThanOrEqual(over.tile.r - 1);                           // not in a new row
+    if (Math.abs(idle.weather.t - idle.tile.t) <= 1) { expect(over.weather.t).toBeCloseTo(idle.weather.t, 0); expect(over.weather.r).toBeCloseTo(idle.weather.r, 0); }
+    // the time left in the same second line; a live update without a time keeps the line (same tile height)
+    await push(page, { rooms: on, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 15, recommended_duration_min: 12, remaining_duration_min: 4.2, ...weather });
+    await settle(page, 1000);
+    const left = await tile();
+    expect(left.lines).toEqual(['💧 bisher ≈ 15 ml', '⏱ noch 5 Min.']);
+    await push(page, { rooms: on, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 15, recommended_duration_min: 12, remaining_duration_min: null, remaining_duration_state: 'reassessing', ...weather });
+    await settle(page, 1000);
+    const none = await tile();
+    expect(none.lines).toEqual(['💧 bisher ≈ 15 ml', '']);
+    expect(Math.abs(none.tile.h - left.tile.h)).toBeLessThanOrEqual(1);
+    expect(none.weather.t).toBeCloseTo(over.weather.t, 0); expect(left.weather.t).toBeCloseTo(over.weather.t, 0); expect(none.weather.r).toBeCloseTo(over.weather.r, 0);
+  }
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, active: true } }, output_language: 'en',
+    status: 'ventilate', potential_total_ml: 700, live_balance_ml: 12, recommended_duration_min: 12, remaining_duration_min: -88 }));
+  await settle(page, 1000);
+  expect((await tile()).lines).toEqual(['💧 so far ≈ 12 ml', '⏱ 88 min over target']);
+});
+
+// Narrow phones: the live tile takes the room its two lines need; the weather tile moves below it (right-aligned)
+// when both do not fit side by side, and returns beside it when the card grows again – same airing, no new data
+test('moisture tile while airing on a narrow phone: amount and time fully readable, the weather tile moves below (320 ↔ 393 px, DE/EN)', async ({ page }, testInfo) => {
+  // a phone project has no meta viewport (980 px layout): the card gets the width it has on that screen
+  const size = async width => { await page.setViewportSize({ width, height: 760 }); if (testInfo.project.use.isMobile) await page.evaluate(w => { const c = document.getElementById('card'); c.style.display = 'block'; c.style.width = `${w}px`; }, width - 22); };
+  await page.setViewportSize({ width: 320, height: 760 });
+  await mount(page);
+  await size(320);
+  await page.waitForFunction(() => !!customElements.get('freshairiq-card'));
+  const weather = { outdoor_temperature: 6.2, outdoor_humidity: 81 };
+  const airing = lang => page.evaluate(([lang, weather]) => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, active: true } },
+    output_language: lang, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 12, recommended_duration_min: 12, remaining_duration_min: -88, ...weather }), [lang, weather]);
+  const tile = () => impl(page).evaluate(el => {
+    const r = n => { const b = n.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width }; };
+    const root = el.shadowRoot, m = root.querySelector('.moist'), w = root.querySelector('.topbar .weather'), bar = root.querySelector('.topbar');
+    const spans = [...m.children].filter(n => n.localName === 'span'), pad = parseFloat(getComputedStyle(bar).paddingRight);
+    return { lines: spans.map(s => s.textContent.replace(/\s+/g, ' ').trim()), cut: [m, ...spans].filter(n => n.scrollWidth > n.clientWidth + 0.5).length,
+      boxes: spans.map(r), tile: r(m), weather: r(w), barR: bar.getBoundingClientRect().right - pad, card: el.getBoundingClientRect().width };
+  });
+  const lines = { de: ['💧 bisher ≈ 12 ml', '⏱ 88 Min. über Ziel'], en: ['💧 so far ≈ 12 ml', '⏱ 88 min over target'] };
+  const check = (x, lang, below) => {
+    expect(x.lines, lang).toEqual(lines[lang]);
+    expect(x.cut, `${lang}: no line cut off`).toBe(0);
+    expect(x.boxes[1].t).toBeGreaterThanOrEqual(x.boxes[0].b - 1);                         // amount above, time below
+    for (const b of x.boxes) { expect(b.l).toBeGreaterThanOrEqual(x.tile.l - 0.5); expect(b.r).toBeLessThanOrEqual(x.tile.r + 0.5); }
+    expect(Math.abs(x.weather.r - x.barR)).toBeLessThanOrEqual(1);                          // weather right-aligned in either row
+    if (below) expect(x.weather.t).toBeGreaterThanOrEqual(x.tile.b - 1);                    // no room beside: below the live tile
+    else { expect(Math.abs(x.weather.t - x.tile.t)).toBeLessThanOrEqual(1); expect(x.weather.l).toBeGreaterThanOrEqual(x.tile.r - 1); }
+  };
+  for (const lang of ['de', 'en']) {
+    await size(320);
+    await airing(lang);
+    await settle(page, 1000);
+    const narrow = await tile();
+    expect(narrow.card).toBeLessThan(305);
+    check(narrow, lang, narrow.tile.w + narrow.weather.w + 8 > narrow.barR - narrow.tile.l);
+    expect(narrow.weather.t).toBeGreaterThanOrEqual(narrow.tile.b - 1);                     // 320 px: the weather tile gives way
+    // the same airing, the card grows and shrinks again: only the layout follows
+    await size(393);
+    await settle(page, 600);
+    const wide = await tile();
+    expect(wide.lines).toEqual(lines[lang]);
+    check(wide, lang, false);                                                                // 393 px: side by side
+    await size(320);
+    await settle(page, 600);
+    const back = await tile();
+    check(back, lang, true);
+    expect(back.weather.t).toBeCloseTo(narrow.weather.t, 0); expect(back.weather.r).toBeCloseTo(narrow.weather.r, 0);
+  }
+  // a longer value than the whole row: the text wraps inside the tile, nothing is cut off
+  await impl(page).evaluate(el => { const s = el.shadowRoot.querySelector('.moist.two .t2'); s.textContent = '⏱ 88 min over target – a much longer explanation of the airing time'; });
+  const long = await tile();
+  expect(long.cut).toBe(0);
+  expect(long.tile.r).toBeLessThanOrEqual(long.barR + 0.5);
+});
+
+// Start layout of a wide card: with a side column the plan is drawn for the real .map width from the start (no jump
+// with the next data packet); a column shown, hidden or resized later redraws until the measure is stable – no data needed
+test('a wide card with a side column fits at once and follows later .map width changes without a jump', async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 900 });
+  const errors = await mount(page, { config: { layout: 'info' } });
+  const state = () => impl(page).evaluate(el => {
+    const r = n => { if (!n) return null; const b = n.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 10) / 10); };
+    const root = el.shadowRoot, map = root.querySelector('.map');
+    return { side: !!root.querySelector('.wxside'), mapW: map.getBoundingClientRect().width, last: el._lastWidth, plan: r(root.querySelector('svg.plan')),
+      under: r(root.querySelector('.map > .wxu')), vb: root.querySelector('svg.plan').getAttribute('viewBox') };
+  });
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 0.6);
+  await settle(page, 300);
+  const start = await state();
+  expect(start.side).toBe(true);
+  expect(Math.abs(start.last - start.mapW)).toBeLessThanOrEqual(0.5);           // measured on the real .map
+  expect(near(start.under, start.plan)).toBe(true);
+  // the next data packet changes nothing in size
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, flur: { ...window.__ROOMS.flur, temperature: 22.2 } }, output_language: 'de' }));
+  await settle(page, 300);
+  const next = await state();
+  expect(next.plan[3]).toBeCloseTo(start.plan[3], 0); expect(next.vb).toBe(start.vb);
+  // the column takes more room later (a late layout): no data update – the plan is redrawn for the narrower .map
+  await impl(page).evaluate(el => { window.__renders = 0; const r = el._render.bind(el); el._render = v => { window.__renders += 1; return r(v); };
+    const s = document.createElement('style'); s.id = 'wide-side'; s.textContent = '.stage.side .duo{grid-template-columns:minmax(0,1fr) 520px !important}'; el.shadowRoot.appendChild(s); });
+  await settle(page, 300);
+  const narrow = await state();
+  expect(narrow.mapW).toBeLessThan(start.mapW - 50);
+  expect(Math.abs(narrow.last - narrow.mapW)).toBeLessThanOrEqual(0.5);
+  expect(narrow.vb).not.toBe(start.vb);
+  expect(near(narrow.under, narrow.plan)).toBe(true);
+  // and back: the column hidden again (a narrow config), the .map wide again – redrawn, bundled, no loop
+  await impl(page).evaluate(el => el.shadowRoot.getElementById('wide-side').remove());
+  await settle(page, 300);
+  const back = await state();
+  expect(Math.abs(back.last - back.mapW)).toBeLessThanOrEqual(0.5);
+  expect(near(back.under, back.plan)).toBe(true);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__renders)).toBeLessThanOrEqual(6);
+  // the narrow 348 → 371 px case stays covered by its own test; the watch ends with the card
+  const gone = await impl(page).evaluate(el => { el.remove(); return el._mapWatch; });
+  expect(gone).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+// Viewport height alone (same width): the plan's viewBox follows the screen height (78vh), so a lower or higher window is
+// drawn again at once – the drawn sky (not only the outer SVG box) covers the whole map; no weather or room update needed
+test('a viewport that only changes its height redraws: the drawn sky covers the whole map (393 × 852 → 450 → 852)', async ({ page }) => {
+  const TALL = { ...LAYOUT, floors: [{ id: 'f_eg', name: 'EG', level_key: 'ground_floor', order: 0 }],
+    rooms: [{ id: 'r_bad', room_key: 'bad', floor_id: 'f_eg', polygon: [[0, 0], [5, 0], [5, 7], [0, 7]], provenance: 'user' },
+      { id: 'r_flur', room_key: 'flur', floor_id: 'f_eg', polygon: [[0, 7], [5, 7], [5, 16], [0, 16]], provenance: 'user' }],
+    openings: [], connections: [] };
+  await page.setViewportSize({ width: 393, height: 852 });
+  const errors = await mount(page, { layout: TALL });
+  await page.evaluate(() => { const c = document.getElementById('card'); c.style.display = 'block'; c.style.width = '371px'; });
+  await settle(page, 300);
+  const look = () => impl(page).evaluate(el => {
+    const root = el.shadowRoot, map = root.querySelector('.map').getBoundingClientRect();
+    const sky = [...root.querySelectorAll('svg.wxsky .sky rect')].map(r => r.getBoundingClientRect());
+    const plan = root.querySelector('svg.plan').getBoundingClientRect(), under = root.querySelector('.map > .wxu').getBoundingClientRect();
+    return { map: [map.left, map.right], sky: [Math.min(...sky.map(b => b.left)), Math.max(...sky.map(b => b.right))], plan: [plan.left, plan.right, plan.width, plan.height],
+      under: [under.left, under.right, under.width, under.height], vb: root.querySelector('svg.plan').getAttribute('viewBox') };
+  });
+  const covers = s => s.sky[0] <= s.map[0] + 3.5 && s.sky[1] >= s.map[1] - 3.5;   // inside the 3 px map border
+  const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 0.6);
+  const tall = await look();
+  expect(covers(tall), JSON.stringify(tall)).toBe(true);
+  await page.evaluate(() => { const el = document.querySelector('freshairiq-house-card-impl'); window.__renders = 0; const r = el._render.bind(el); el._render = v => { window.__renders += 1; return r(v); }; });
+  for (const height of [450, 852, 450, 852]) {
+    await page.setViewportSize({ width: 393, height });
+    await settle(page, 300);
+    const now = await look();
+    expect(covers(now), `${height}: ${JSON.stringify(now)}`).toBe(true);    // no free strips left and right
+    expect(same(now.under, now.plan)).toBe(true);                             // sky, weather and wind on the plan's box
+  }
+  expect((await look()).vb).toBe(tall.vb);                                    // back to the same geometry
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__renders)).toBeLessThanOrEqual(8);  // one bundled render per change, no loop
+  // reconnected twice: one listener only (one render per height change)
+  await impl(page).evaluate(el => { const p = el.parentNode; p.removeChild(el); p.appendChild(el); p.removeChild(el); p.appendChild(el); });
+  await settle(page, 200);
+  await page.evaluate(() => { window.__renders = 0; });
+  await page.setViewportSize({ width: 393, height: 500 });
+  await settle(page, 300);
+  expect(await page.evaluate(() => window.__renders)).toBeLessThanOrEqual(2);
+  expect(covers(await look())).toBe(true);
+  expect(errors).toEqual([]);
 });

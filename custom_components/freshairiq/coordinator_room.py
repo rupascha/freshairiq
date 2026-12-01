@@ -52,13 +52,13 @@ from .climate_sources import aggregate_states
 from .contact_sides import inside_contacts
 from .coordinator_contacts import _contact_ids, _contact_specific_reference, _cover_openings, _unit_checked_reference
 from .coordinator_sources import _aggregate_state_proxy, _float_state, _humidity_value, _temperature_state
-from .goals import normalise_disabled_goals
+from .goals import CO2_CONFIRMATIONS, co2_airing_exhausted, normalise_disabled_goals
 from .intelligence import ensure_behaviour_defaults
 from .exhaust_reference import NEIGHBOUR_REFERENCE_REASON, REFERENCE_UNIT_REASON
 from .fan_automation import room_fan_automation
-from .intervention import build_interventions, voc_scale
-from .measurement_frame import build_measurement_frame
-from .model import absolute_humidity
+from .intervention import build_interventions, dehumidifier_running, voc_scale
+from .measurement_frame import build_measurement_frame, state_reported_at
+from .model import absolute_humidity, co2_release_ppm
 from .outdoor_air import outdoor_pm25_blocked
 from .robustness import finite_float
 from .sun_exposure import (
@@ -72,6 +72,57 @@ from .sun_exposure import (
 )
 
 
+def _aware(value: Any) -> datetime | None:
+    """A timezone-aware time (``datetime`` or ISO text); None for a naive, invalid or missing one – never compared."""
+    moment = value if isinstance(value, datetime) else None
+    if moment is None and value:
+        try:
+            moment = datetime.fromisoformat(str(value))
+        except (TypeError, ValueError):
+            moment = None
+    return moment if moment is not None and moment.tzinfo is not None and moment.utcoffset() is not None else None
+
+
+def _track_co2_plateau(mem: dict[str, Any], state: Any, entity: Any, co2: float | None, options: dict[str, Any], now: datetime) -> bool:
+    """GitHub #31: whether the CO2 hold of the running airing is released – the humidity benefit check's principle.
+
+    The first fresh CO2 report after the opening is the base; every later real report (``state_reported_at``, a later
+    timestamp; an unchanged value counts when it is reported again) judges the interval since the last valid report
+    once, from its real length – no minimum or maximum spacing, no fixed window. Two consecutive intervals with little
+    benefit (``co2_airing_exhausted``) release the hold after the room's minimum duration, inside ``co2_release_ppm`` <=
+    CO2 < ``co2_warn``; an interval with an effective fall or a clear rise ends the series. A refresh or a silent sensor
+    adds nothing; an invalid value, another sensor or another airing discard the open series. Returns whether ``mem``
+    changed.
+    """
+    session = mem.get("session_started") if mem.get("session_active") else None
+    old = mem.get("co2_reports") if isinstance(mem.get("co2_reports"), dict) else {}
+    keep = bool(session) and co2 is not None and old.get("session") == session and old.get("entity") == entity
+    # only an airing with a real CO2 need (the hold band from the warning threshold) is judged; a released one stays
+    need = bool(mem.get("co2_lead_latched")) or bool(keep and old.get("released"))
+    last, low = (old.get("last"), int(old.get("low") or 0)) if keep and need else (None, 0)
+    start = _aware(mem.get("session_physical_started") or session)  # a naive (older) start suspends this airing's check
+    previous = _aware(last[0]) if isinstance(last, list) and len(last) == 2 else None
+    low = low if previous is not None else 0  # without a comparable last report the series starts at its base again
+    stamp, release, warn = _aware(state_reported_at(state)), co2_release_ppm(options), float(options.get("co2_warn", 1000.0))
+    if need and co2 is not None and start is not None and stamp is not None and stamp >= start and (previous is None or stamp > previous):
+        if previous is not None:
+            slope = (float(co2) - float(last[1])) / ((stamp - previous).total_seconds() / 60.0)
+            low = low + 1 if co2_airing_exhausted(co2, slope, release, warn) else 0
+        last = [stamp.isoformat(), float(co2)]
+    band = co2 is not None and release <= co2 < warn
+    elapsed = (now - start).total_seconds() / 60.0 if start is not None and _aware(now) is not None else 0.0
+    released = band and need and start is not None and (bool(keep and old.get("released")) or (low >= CO2_CONFIRMATIONS and elapsed >= float(options.get("min_duration_min", 3.0))))
+    series = {"session": session, "entity": entity, "last": last, "low": low, "released": released} if session and co2 is not None and need and start is not None else None
+    missed = band and (bool(mem.get("co2_goal_missed")) or released)  # the CO2 target stays open and visible
+    changed = mem.get("co2_reports") != series or bool(mem.get("co2_goal_missed")) != missed
+    for name, value in (("co2_reports", series), ("co2_goal_missed", missed or None)):
+        if value is None:
+            mem.pop(name, None)
+        else:
+            mem[name] = value
+    return changed
+
+
 class RoomEvaluationMixin:
     """Per-room evaluation of the coordinator: sensor readings, stage order and room overlays."""
 
@@ -80,6 +131,11 @@ class RoomEvaluationMixin:
     def _fan_snapshot(self, key: str) -> dict[str, Any] | None:
         controller = getattr(self, "actuator_controller", None)
         return controller.fan_snapshot(key) if controller is not None else None
+
+    def _dehumidifier_running(self, cfg: dict[str, Any]) -> bool:
+        entity_id = str(cfg.get(CONF_ROOM_DEHUMIDIFIER) or "")
+        state = self.hass.states.get(entity_id) if entity_id else None
+        return state is not None and dehumidifier_running(entity_id, state.state, state.attributes)
 
     def _shading_context(self, now: datetime, options: dict[str, Any], temperature: Any, comfort_target: Any) -> dict[str, Any]:
         """Sun now / after the lead time, expected heat and clouds for the shading plan (0.26.5.1)."""
@@ -173,6 +229,10 @@ class RoomEvaluationMixin:
         # 0.26.5.4 (review A04): the wall (mould) model keeps the default reference, whatever air is drawn in
         self.__dict__.setdefault("_wall_reference_t", {})[str(cfg.get("key") or "")] = default_ref_t
 
+        # Issue #34: a dehumidifier that runs during an airing, even briefly, keeps the whole airing out of learning.
+        dehumidifier_on = self._dehumidifier_running(cfg)
+        if dehumidifier_on and mem.get("session_active"):
+            mem["session_dehumidifier_seen"] = True
         (changed, measurements_valid, ventilation_group) = await self._async_room_session_lifecycle(
             active_passage_contacts=active_passage_contacts, cfg=cfg, changed=changed,
             completed_sessions=completed_sessions, confirmed_close_seconds=confirmed_close_seconds,
@@ -190,8 +250,13 @@ class RoomEvaluationMixin:
             three_state_stale_contacts=three_state_stale_contacts,
             three_state_unknown_contacts=three_state_unknown_contacts, ventilation_group=ventilation_group,
         )
+        if dehumidifier_on and mem.get("session_active"):
+            mem["session_dehumidifier_seen"] = True  # also a device already running when the window was opened
+        changed = _track_co2_plateau(mem, self.hass.states.get(co2_entity) if co2_entity else None, co2_entity, co2, options, now) or changed
         return self._evaluate_room_outputs(
             _learning_v2_force_physics=_learning_v2_force_physics, calc_volume_total=calc_volume_total,
+            # hotfix 01.12.: the temperature hold of a CO2 airing needs every opening contact known and confirmed closed
+            contacts_closed=bool(contacts_known and configured_contact_ids and all(contact_modes.get(c) == "closed" for c in configured_contact_ids)),
             cfg=cfg, changed=changed, co2=co2, co2_available=co2_available, co2_display=co2_display,
             co2_entity=co2_entity, cover_learning_guard=cover_learning_guard, cross=cross,
             daily_generation_prior=daily_generation_prior, default_ref_rh=default_ref_rh,
@@ -223,7 +288,7 @@ class RoomEvaluationMixin:
         self,
         *,
         _learning_v2_force_physics: Any, calc_volume_total: Any, cfg: Any, changed: Any, co2: Any,
-        co2_available: Any, co2_display: Any, co2_entity: Any, cover_learning_guard: Any, cross: Any,
+        co2_available: Any, co2_display: Any, co2_entity: Any, contacts_closed: Any, cover_learning_guard: Any, cross: Any,
         daily_generation_prior: Any, default_ref_rh: Any, default_ref_t: Any,
         default_reference_humidity_entity: Any, default_reference_temperature_entity: Any,
         disabled_goals: Any, explicit_three_state: Any, explicit_tilted: Any, forecast_horizon: Any,
@@ -258,9 +323,10 @@ class RoomEvaluationMixin:
         )
         (
             changed, high_duration, humidity_trend, indirect_candidate, indirect_cooling_candidate,
-            reason_list,
+            reason_list, co2_temperature_hold, co2_temperature_hold_reason,
         ) = self._room_recommendation_state(
             airflow=airflow, cfg=cfg, changed=changed, co2=co2, cross=cross,
+            contacts_closed=contacts_closed,
             # U05 (0.26.7.1): the hint names the model really used – the tilt model only for a pure tilted opening
             explicit_tilted=("tilted" if explicit_tilted and specialist_opening_mode == "tilted" else "mixed" if explicit_tilted and opening_mode == "mixed" else None),
             has_ventilation_contact=has_ventilation_contact, is_open=is_open, mem=mem, now=now,
@@ -298,7 +364,8 @@ class RoomEvaluationMixin:
             room_threshold_effective_ml, room_threshold_mode, routine_response, routine_samples, season_ctx,
             seasonal_routine_rate, stabilizing,
         ) = self._room_cooldown_and_goals(
-            cfg=cfg, changed=changed, co2=co2, co2_available=co2_available, default_ref_rh=default_ref_rh,
+            cfg=cfg, changed=changed, co2=co2, co2_available=co2_available, co2_temperature_hold=co2_temperature_hold,
+            co2_temperature_hold_reason=co2_temperature_hold_reason, default_ref_rh=default_ref_rh,
             default_ref_t=default_ref_t, default_reference_humidity_entity=default_reference_humidity_entity,
             default_reference_temperature_entity=default_reference_temperature_entity,
             disabled_goals=disabled_goals, include=include, is_open=is_open, mem=mem,
@@ -371,6 +438,7 @@ class RoomEvaluationMixin:
         )
         self._shading_memory[key] = shading
         results[key]["shading"] = shading
+        results[key]["dehumidifier_running"] = self._dehumidifier_running(cfg)  # issue #34: shown in the room views
         interventions = build_interventions(
             room=results[key],
             config=cfg,
@@ -517,7 +585,9 @@ class RoomEvaluationMixin:
             default_humidity_entity=default_reference_humidity_entity,
             default_temp=default_ref_t, default_humidity=default_ref_rh, humidity_reader=_humidity_value, temperature_reader=_temperature_state,
         ))
-        reference_temperature_state = self.hass.states.get(reference_temperature_entity) if reference_temperature_entity else outdoor_temp_state
+        # 02a: the outdoor reference carries the report times of all outdoor temperature sensors actually used
+        outdoor_reference = not room_reference_temperature_entity and reference_temperature_entity == outdoor_temp_entity
+        reference_temperature_state = outdoor_temp_state if outdoor_reference or not reference_temperature_entity else self.hass.states.get(reference_temperature_entity)
         reference_humidity_state = self.hass.states.get(reference_humidity_entity) if reference_humidity_entity else outdoor_humidity_state
         t = temperature_source.value; rh = humidity_source.value
         measurement_frame = build_measurement_frame(

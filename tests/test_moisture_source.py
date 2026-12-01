@@ -171,3 +171,128 @@ def test_source_signature_matrix_covers_sauna_dryer_and_ironing_without_guessing
     assert dryer == [MOISTURE_SOURCE_DRYER]
     assert ironing == [MOISTURE_SOURCE_IRONING_STATION]
     assert washer == []
+
+
+# --- slowly drying laundry: the longer trend path (real reports, irregular battery sensors) --------------------------
+from custom_components.freshairiq.moisture_source import TREND_MAX_POINTS, laundry_trend  # noqa: E402
+
+LAUNDRY = ["laundry_drying"]
+T_LAUNDRY = datetime(2026, 11, 30, 20, 0, tzinfo=timezone.utc)
+
+
+def _replay(reports, *, minutes, mem=None, sources=LAUNDRY, volume=40.0, temp=21.0, open_until=None):
+    """One evaluation per minute; the sensor value is held between its (irregular) reports."""
+    mem = {} if mem is None else mem
+    outs = []
+    reports = sorted(reports)
+    for minute in range(minutes + 1):
+        now = T_LAUNDRY + timedelta(minutes=minute)
+        last = [r for r in reports if r[0] <= minute][-1]
+        outs.append(update_moisture_source(
+            mem, now=now, absolute_humidity_g_m3=last[1], reference_ah_g_m3=5.0, temperature_c=temp, volume_m3=volume,
+            window_open=open_until is not None and minute < open_until, learning_rate_per_min=0.03, airflow_factor=1.0,
+            cross_ventilation=False, configured_sources=sources, humidity_reported_at=(T_LAUNDRY + timedelta(minutes=last[0])).isoformat(),
+        ))
+    return mem, outs
+
+
+SLOW = [(0, 8.00), (6, 8.24), (13, 8.47), (17, 8.66), (26, 8.97), (31, 9.17), (40, 9.49), (47, 9.74), (55, 10.03)]   # ≈ 1.4 ml/min in 40 m³
+
+
+def test_slowly_drying_laundry_is_found_by_the_long_trend_with_irregular_reports():
+    mem, outs = _replay(SLOW, minutes=55)
+    # the fast 3–8 minute path alone never sees it (too slow per window) ...
+    _fast_mem, fast = _replay(SLOW, minutes=55, sources=["shower"])
+    assert not any(o["active"] for o in fast)
+    # ... the long trend does, from enough real reports over at least 20 minutes, named as the configured source
+    first = next(i for i, o in enumerate(outs) if o["active"])
+    assert 20 <= first <= 31
+    assert outs[-1]["active"] and outs[-1]["label"] == "Wäsche trocknen" and outs[-1]["identified_source"] == "laundry_drying"
+    assert outs[-1]["detection"] == "signature" and 60 <= outs[-1]["confidence"] <= 85
+    assert outs[-1]["source_rate_ml_min"] >= 1.0
+    assert len(mem["moisture_source_trend"]) == len(SLOW)   # one point per real report, not per evaluation
+
+
+def test_the_trend_ends_through_the_active_state_when_the_rise_stops():
+    flat = SLOW + [(62, 10.04), (70, 10.03), (79, 10.04), (88, 10.03)]
+    _mem, outs = _replay(flat, minutes=100)
+    assert outs[55]["active"]
+    end = next(i for i in range(56, 101) if not outs[i]["active"])
+    assert end <= 85 and outs[end]["last_ended_at"]
+    assert not any(o["active"] for o in outs[end:])
+
+
+def test_a_rebound_that_flattens_a_single_jump_and_noise_are_no_laundry():
+    rebound = [(0, 8.00), (3, 8.28), (6, 8.45), (10, 8.55), (15, 8.59), (21, 8.61), (28, 8.62), (36, 8.62)]
+    _m, outs = _replay(rebound, minutes=36, open_until=0)
+    assert not any(o["active"] for o in outs)
+    jump = [(0, 8.00), (8, 8.02), (15, 8.55), (22, 8.57), (30, 8.60), (38, 8.62)]
+    _m, outs = _replay(jump, minutes=38)
+    assert not any(o["active"] for o in outs)
+    noise = [(m, 8.0 + (0.06 if (m // 5) % 2 else -0.04)) for m in range(0, 61, 5)]
+    _m, outs = _replay(noise, minutes=60)
+    assert not any(o["active"] for o in outs)
+    warm = [(m, 8.0 + 0.035 * m) for m in range(0, 41, 6)]   # the same rise with clear heat: not hung laundry
+    mem = {}
+    for minute in range(41):
+        last = [r for r in warm if r[0] <= minute][-1]
+        out = update_moisture_source(mem, now=T_LAUNDRY + timedelta(minutes=minute), absolute_humidity_g_m3=last[1], reference_ah_g_m3=5.0,
+                                     temperature_c=21.0 + 0.04 * last[0], volume_m3=40.0, window_open=False, learning_rate_per_min=0.03,
+                                     airflow_factor=1.0, cross_ventilation=False, configured_sources=LAUNDRY,
+                                     humidity_reported_at=(T_LAUNDRY + timedelta(minutes=last[0])).isoformat())
+    assert out["active"] is False
+
+
+def test_a_renewed_sustained_rise_after_airing_counts_sooner():
+    # aired until minute 5, then the laundry keeps drying: the rise after the airing is an additional clue
+    after = [(0, 8.6), (5, 8.0), (9, 8.17), (14, 8.38), (17, 8.50), (21, 8.66)]
+    _m, outs = _replay(after, minutes=21, open_until=5)
+    assert outs[-1]["active"] is True
+    _m, plain = _replay([(m - 5, v) for m, v in after[1:]], minutes=16)   # the same reports without an airing before
+    assert plain[-1]["active"] is False
+
+
+def test_trend_history_is_bounded_reset_by_an_airing_and_kept_only_for_laundry_rooms():
+    reports = [(m, 8.0 + 0.001 * m) for m in range(0, 300, 2)]
+    mem, _outs = _replay(reports, minutes=298)
+    assert len(mem["moisture_source_trend"]) <= TREND_MAX_POINTS
+    oldest = datetime.fromisoformat(mem["moisture_source_trend"][0]["at"])
+    assert T_LAUNDRY + timedelta(minutes=298) - oldest <= timedelta(minutes=120)
+    _replay([(0, 9.0)], minutes=0, mem=mem, open_until=1)
+    assert mem["moisture_source_trend"] == []                     # an airing starts a new trend
+    _replay([(0, 9.0)], minutes=1, mem=mem, sources=["shower"])
+    assert "moisture_source_trend" not in mem                      # no laundry configured: no longer history
+    # older stored states (no trend key, a damaged one) keep working
+    for old in ({}, {"moisture_source_trend": "kaputt"}, {"moisture_source_trend": [None, {"at": "x"}]}):
+        _replay(SLOW[:2], minutes=6, mem=dict(old))
+    # a sensor that stopped reporting ends the trend
+    assert laundry_trend([{"at": (T_LAUNDRY + timedelta(minutes=m)).isoformat(), "ah": v, "temp": 21.0} for m, v in SLOW],
+                         now=T_LAUNDRY + timedelta(minutes=55 + 61), volume_m3=40.0, after_airing=False) is None
+    assert laundry_trend([{"at": "x", "ah": 1, "temp": 1}, {"at": T_LAUNDRY.isoformat(), "ah": "nan?", "temp": 1}], now=T_LAUNDRY,
+                         volume_m3=40.0, after_airing=False) is None
+
+
+def test_the_fast_detection_is_unchanged_for_laundry_rooms():
+    mem = {}
+    t0 = datetime(2026, 9, 10, 18, 0, tzinfo=timezone.utc)
+    for minute in range(6):
+        out = update_moisture_source(mem, now=t0 + timedelta(minutes=minute), absolute_humidity_g_m3=8.0 + 0.06 * minute, reference_ah_g_m3=5.0,
+                                     temperature_c=21.0, volume_m3=60.0, window_open=False, learning_rate_per_min=0.03,
+                                     airflow_factor=1.0, cross_ventilation=False, configured_sources=LAUNDRY)
+    assert out["active"] is True and out["identified_source"] == "laundry_drying"   # the existing short signature
+
+
+def test_a_value_reported_before_the_close_never_enters_the_new_trend():
+    """Repro: aired until minute 10; the sensor reported 9.0 g/m³ at minute 8 (still airing). Only reports since the
+    confirmed close count – the steady rise afterwards is found by minute 40."""
+    reports = [(0, 9.4), (8, 9.0), (14, 8.10), (19, 8.28), (25, 8.50), (30, 8.68), (36, 8.91), (40, 9.06)]
+    mem, outs = _replay(reports, minutes=40, open_until=10)
+    assert [p["ah"] for p in mem["moisture_source_trend"]] == [8.10, 8.28, 8.50, 8.68, 8.91, 9.06]
+    assert outs[40]["active"] is True and outs[40]["identified_source"] == "laundry_drying"
+    assert not any(o["active"] for o in outs[:14])
+    # until a fresh report arrives after the close, nothing is recorded (the held value from minute 8 is not taken)
+    mem, _outs = _replay(reports[:2], minutes=13, open_until=10)
+    assert mem["moisture_source_trend"] == [] and mem["moisture_source_trend_from"].startswith("2026-11-30T20:10")
+    # a room without drying laundry keeps neither the trend nor its start
+    _replay(reports[:3], minutes=14, mem=mem, sources=["shower"])
+    assert "moisture_source_trend" not in mem and "moisture_source_trend_from" not in mem

@@ -90,6 +90,7 @@ class RoomInput:
     co2_lead_latched: bool = False  # 0.26.5.4 (review A07): CO2 airing started, ends 50 ppm below the warning threshold
     session_co2_only: bool = False  # the running airing was asked for CO2 alone (a short, thorough airing)
     co2_sensor_missing: bool = False  # audit P1-04: CO2 goal on, sensor configured, but no readable value
+    co2_plateau: bool = False  # GitHub #31: confirmed CO2 plateau inside the release band – the CO2 hold of this airing ends
     # 0.26.5.3 (community: fan stuck at 59 % for half an hour): the humidity did
     # not fall noticeably during the last 15 minutes of this airing.
     humidity_plateau: bool = False
@@ -140,7 +141,7 @@ class RoomResult:
     # 0.26.5.3: the open window still cools the room towards its comfort target
     comfort_cooling_active: bool = False
     # R01/R02 (0.26.7.2): why a running airing closes – "temperature_limit", "goals_reached", "goals_held",
-    # "summer_warming", "air_no_longer_helps", "benefit_exhausted", "model_fallback"; None when there is no close.
+    # "summer_warming", "air_no_longer_helps", "benefit_exhausted", "co2_plateau", "model_fallback"; None without a close.
     # Later layers (room text, moisture-source and house presentation) use it so a protective close is never
     # rewritten without notice.
     close_kind: str | None = None
@@ -182,6 +183,8 @@ GOALS_HELD_CLOSE_REASON = "Room goals were reached; the close is kept while humi
 # the humidity target is still open, but confirmed IQ2 forecasts show that further airing hardly removes moisture
 BENEFIT_CLOSE_KIND = "benefit_exhausted"
 BENEFIT_EXHAUSTED_CLOSE_REASON = "Further airing hardly removes moisture any more; the humidity target is not reached"
+CO2_PLATEAU_CLOSE_KIND = "co2_plateau"  # GitHub #31: CO2 hardly falls any more, its target is not reached
+CO2_PLATEAU_CLOSE_REASON = "Further airing hardly lowers CO2 any more; the CO2 target is not reached"
 ROOM_TOO_DRY_CLOSE_REASON = "Room air is already dry; further airing would dry it out too much"
 # 0.26.7.0 (F11): a close stored because the air no longer helped is lifted once it is clearly drier again
 CLOSE_RELEASE_DELTA_G_M3 = 0.3
@@ -331,7 +334,7 @@ def _goals_reached_close(room: RoomInput, options: dict[str, Any], *, co2_held: 
     Humidity at or below ``target_rh`` (the raw reading – rounding never fakes a reached goal), no CO2 hold, no useful
     cooling left, no urgent protection. Only for rooms that chose ``goals_reached``; never on missing readings.
     """
-    if not options.get("room_close_on_goals") or urgent or co2_held or cooling_still_useful or room.co2_sensor_missing:
+    if not options.get("room_close_on_goals") or urgent or co2_held or cooling_still_useful or room.co2_sensor_missing or room.co2_plateau:
         return False
     target = float(options.get("target_rh", 55.0))
     return room.humidity <= target + (VENTILATION_HYSTERESIS_RH if hold else 0.0)
@@ -593,6 +596,12 @@ def evaluate_room(room: RoomInput, options: dict[str, Any], cross_ventilation: b
         moisture_effect_next5=moisture_effect_next5, next5=next5, min_return=min_return, sensor_confirmed=sensor_confirmed,
         close_decision_ready=close_decision_ready,
     ) if running else (False, False, False, None, (False, False))
+    # GitHub #31: a CO2-only airing whose CO2 hardly falls any more closes; protection, a source, cooling and a humidity
+    # goal the air still serves keep it open (the hold band is released all the same)
+    co2_close = bool(running and room.co2_plateau and not co2_held and not room.mechanical_only and not urgent and surf_rh < warn and not candidate
+                     and not source_keep_open and not cooling_still_useful and not comfort_cooling and not room.measurements_stale
+                     and not (delta > float(options.get("close_delta", 0.4)) and moisture_effect_next5 > 0 and (not options.get("room_close_on_goals") or room.humidity > float(options.get("target_rh", 55.0)))))
+    co2_only_close, close_signal = co2_close and not close_signal, close_signal or co2_close
 
     benefit_close_ready = bool(
         running and options.get("room_close_on_goals") and not room.mechanical_only and not source_keep_open
@@ -607,6 +616,8 @@ def evaluate_room(room: RoomInput, options: dict[str, Any], cross_ventilation: b
         # critical CO2 keeps the window open) – independent of the delta of the opening the room model happened to use
         if temperature_limit_reached(room, options) and not urgent:
             action, reason, close_kind = "Close", TEMPERATURE_LIMIT_CLOSE_REASON, "temperature_limit"
+        elif co2_only_close:
+            action, reason, close_kind = "Close", CO2_PLATEAU_CLOSE_REASON, CO2_PLATEAU_CLOSE_KIND
         elif model_fallback and future_moisture_risk_15:
             action, reason, close_kind = "Close", "Sensor updates are missing; forecast indicates the drying advantage will soon be lost", "model_fallback"
         elif model_fallback:
@@ -735,9 +746,10 @@ def _co2_state(room: "RoomInput", options: dict[str, Any], moisture_candidate: b
     """
     # audit P1-04: a CO2 airing whose sensor lost its value runs on the plan made when it was opened
     blind = room.session_co2_only and room.session_active and room.co2_sensor_missing and room.session_elapsed_min < float(room.session_target_min or 0.0)
-    co2_held = co2_lead(room.co2, options, room.co2_lead_latched) or blind
+    latched = room.co2_lead_latched and not room.co2_plateau  # GitHub #31: a confirmed plateau ends the hold band
+    co2_held = co2_lead(room.co2, options, latched) or blind
     co2_urgent = room.co2 is not None and room.co2 >= float(options.get("co2_critical", 1400.0))
-    co2_airing = (not moisture_candidate and not co2_urgent and co2_lead(room.co2, options, room.co2_lead_latched)
+    co2_airing = (not moisture_candidate and not co2_urgent and co2_lead(room.co2, options, latched)
                   and delta >= -float(options.get("close_delta", 0.4)))
     return co2_held, co2_urgent, co2_airing
 

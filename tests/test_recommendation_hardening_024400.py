@@ -230,3 +230,17 @@ def test_high_surface_risk_and_falling_humidity_still_marks_problem():
     out = build({"bed": r})
     # No ventilation candidate, but the risk must remain visible rather than be hidden by trend.
     assert out["kind"] in {"wait", "okay"}
+
+
+def test_a_room_held_at_its_minimum_airing_temperature_names_that_limit_not_the_humidity_difference():
+    """Hotfix 01.12.: the CO2 airing of a cold, closed room waits at its temperature limit; the house recommendation names it."""
+    limit = ("Deine Temperaturgrenze beim Lüften (20.0 °C) ist erreicht und die Referenzluft würde den Raum weiter abkühlen "
+             "– mit dem Lüften wegen CO₂ warten")
+    co2_goal = {"id": "co2", "active": True, "reached": False, "achievable_now": False, "temperature_hold_reason": limit}
+    held = room("wohnzimmer", action="Wait", co2=1024.0, delta_g_m3=2.4, goal_state={"goals": [co2_goal]})
+    rec = build({"wohnzimmer": held})
+    assert (rec["kind"], rec["status"], rec["room_keys"]) == ("wait", "wait", [])
+    assert rec["reasons"][0] == limit and not any("Feuchteunterschied" in reason for reason in rec["reasons"])
+    # without the hold the same room keeps the humidity explanation as before
+    plain = room("wohnzimmer", action="Wait", co2=1024.0, delta_g_m3=2.4, goal_state={"goals": [{**co2_goal, "temperature_hold_reason": None}]})
+    assert "Feuchteunterschied von 2.4 g/m³" in build({"wohnzimmer": plain})["reasons"][0]

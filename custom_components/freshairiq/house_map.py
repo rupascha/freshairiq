@@ -42,10 +42,17 @@ GET, PROPOSE, SAVE, SUBSCRIBE = (f"{DOMAIN}/house_map/{name}" for name in ("get"
 UNDERLAY_GET, UNDERLAY_SAVE, UNDERLAY_DELETE = (f"{DOMAIN}/house_map/underlay_{name}" for name in ("get", "save", "delete"))
 STORE_VERSION = 1
 MAX_LAYOUT_BYTES = 400_000
+EXTRAS = f"{DOMAIN}_house_map_extras"  # entry id → callable giving additional keys for the live channel
 
 
 def _signal(entry_id: str) -> str:
     return f"{DOMAIN}_house_map_{entry_id}"
+
+
+@callback
+def async_refresh_house_map(hass: HomeAssistant, entry_id: str) -> None:
+    """Push the live channel of this entry's open maps again."""
+    async_dispatcher_send(hass, _signal(entry_id))
 
 
 def _entry(hass: HomeAssistant, entry_id: str | None) -> Any:
@@ -347,7 +354,11 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
             return
         store = await _store(hass, entry_id)
         layout, _code = store.layout()
-        encoded = json_bytes({**live_payload(hass, current, layout), "revision": store.revision()})
+        payload = {**live_payload(hass, current, layout), "revision": store.revision()}
+        extras = hass.data.get(EXTRAS, {}).get(entry_id)
+        for key, value in (extras() if extras is not None else {}).items():
+            payload[key] = value
+        encoded = json_bytes(payload)
         if encoded != last[0]:
             last[0] = encoded
             connection.send_message(b'{"id":' + str(msg_id).encode() + b',"type":"event","event":' + encoded + b"}")

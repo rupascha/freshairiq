@@ -97,3 +97,32 @@ async def test_github_15_house_push_does_not_say_open_right_after_close(hass) ->
     assert len(calls) == 3
     await push(NOW + timedelta(minutes=121), "ventilate", "Bad lüften.", {**small, "action": "Ventilate"})
     assert len(calls) == 4 and "Bad lüften" in calls[-1].data["message"]
+
+
+async def test_house_push_follows_an_active_source_only_in_a_named_room(hass) -> None:
+    """Heinzel (slow laundry): an active source lifts the house hold only for a room the house push names."""
+    from pytest_homeassistant_custom_component.common import async_mock_service
+    from custom_components.freshairiq.notifications import process_notifications
+    from ha_tests.test_cov_notifications import NOW, Store, _options
+
+    calls = async_mock_service(hass, "notify", "phone")
+    options = _options(notification_scope="house", notification_cooldown_min=30, repeat_recommendation_cooldown_min=120)
+    bad = {"key": "bad", "name": "Bad", "action": "Close", "data_quality": "ok", "mould_level": "Low", "surface_rh": 70}
+    flur = {**bad, "key": "flur", "name": "Flur"}
+
+    async def push(store, at, kind, keys, rooms):
+        data = {"rooms": rooms, "intelligent_recommendation": {"kind": kind, "room_keys": keys, "instruction": "Lüften."}}
+        await process_notifications(hass, store, data, options, at, [])
+        await hass.async_block_till_done()
+
+    store = Store()
+    await push(store, NOW, "close", ["bad"], {"bad": bad, "flur": flur})
+    # the source runs in another room than the one the push names: still held
+    await push(store, NOW + timedelta(minutes=35), "ventilate", ["bad"], {"bad": {**bad, "action": "Ventilate"}, "flur": {**flur, "moisture_source_active": True}})
+    assert len(calls) == 1
+    # only the after-run of a source: held
+    await push(store, NOW + timedelta(minutes=36), "ventilate", ["bad"], {"bad": {**bad, "action": "Ventilate", "moisture_source_recovery": True}, "flur": flur})
+    assert len(calls) == 1
+    # the named room's own source is active: sent within the cooldown
+    await push(store, NOW + timedelta(minutes=37), "ventilate", ["bad"], {"bad": {**bad, "action": "Ventilate", "moisture_source_active": True}, "flur": flur})
+    assert len(calls) == 2

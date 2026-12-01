@@ -1,3 +1,297 @@
+## 0.26.7.3
+
+Hotfix after 0.26.7.2: the CO₂ plateau close (GitHub #31), repeated room pushes while the reason text changes
+(GitHub #33), further rooms under "Räume & Ziele" on the classic start card (simon42 #339), the two-contact window
+example, automatic diagnostics at a permanent daily time assigned by the diagnostics hub (GitHub #34 also: a running
+dehumidifier) and several sources for the automation lock (simon42 #343). No change to entity IDs, services, events or card options; one new
+option (`automation_lock_pauses_notifications`, default off);
+forecast and learning model are unchanged. Additive room memory: `co2_reports` (the open CO₂ series of the running airing)
+and `co2_goal_missed`.
+
+### CO₂ plateau close (#31)
+- `coordinator_room._track_co2_plateau`: the first CO₂ report after opening (`measurement_frame.state_reported_at`) is the
+  base; every later report with a later timestamp judges the interval since the last valid report once, from its real
+  length (ppm/min). `goals.co2_airing_exhausted`: little benefit inside `co2_release_ppm` <= CO₂ < `co2_warn`, no fall
+  faster than 20 ppm/min, no rise faster than 10 ppm/min, release level not reached within 2 min. Two consecutive such
+  intervals (`CO2_CONFIRMATIONS`) release the hold after `min_duration_min`; an effective fall or a clear rise ends the
+  series; an invalid value, another sensor or another airing discard it. No minimum or maximum spacing, no time window.
+- `model.RoomInput.co2_plateau`: ends the hold band (`_co2_state`) and blocks the goals-reached close; a CO₂-only airing
+  closes with `CO2_PLATEAU_CLOSE_KIND` / `CO2_PLATEAU_CLOSE_REASON` unless critical CO₂, mould protection, a source,
+  cooling, `keep_drying` or a humidity goal the drier air still serves keeps it open; fans only release the hold. The
+  physical close reasons keep their priority.
+- The CO₂ latch is cleared on the plateau, so CO₂ asks for air again only from `co2_warn`; the goal row keeps the release
+  level as open target (`co2_goal_missed`). Floor and house keep the room's close (`consolidation`) and name it
+  (`close_wording.close_cause`, push text in `language_confidence.ROOM_CLOSE_TEXT`, English in `text_en*`).
+- Only an airing with a real CO₂ need is judged: the hold band started at the warning threshold (`co2_lead_latched`) or
+  an already released series. A manual airing at a constant 690 ppm (warning 1000 ppm) never forms a series, never closes
+  for CO₂ and never shows a missed target of 600 ppm.
+- Time stamps are checked before they are compared (`_aware`): a naive or invalid session start or report time from
+  older data suspends the CO₂ check of that airing (no series, no release) and the coordinator update goes on; a stored
+  report time that cannot be compared starts the series at its base again.
+- Golden master re-recorded: the room memory of the CO₂ rooms during their airings gains `co2_reports`; all published
+  data identical.
+
+### Room push: no repeat while only the reason text changes (#33)
+- `notification_policy.push_message`: a room recommendation is one message while room, action (`event`) and
+  recommendation episode (`action_notified_at`) stay; its ledger signature no longer contains the text. A new reason
+  text keeps the recipients that accepted it and the first attempt; only open recipients are tried again, within the
+  30-minute retry window counted from the first attempt. Cooldown, retry window and new recommendations as before;
+  messages tied to no recommendation keep their text signature. Reproduced with v0.26.7.2 and the first 0.26.7.3 build
+  (recipient A got the push on every evaluation).
+- Update: `delivery_ledger(..., adopt=True)` takes over the open ledger 0.26.7.2 wrote for the same key and episode (its
+  text signature) under the new signature, with its accepted recipients and first attempt – A gets nothing more, B one
+  push within the original retry window, none after it. Checked with a ledger written by the v0.26.7.2 code.
+- A ledger is taken over under a changed signature only when it names the current recommendation (episode). A
+  0.26.7.1 ledger has no episode: it is kept only with the same signature and when it was not written before the
+  current recommendation began; a provably new recommendation (another episode, or one that began after the last
+  attempt) discards the old delivery history of that room action, also with the same text. Direct update from
+  0.26.7.1: after the old partial delivery and "Ventilate → Wait → Ventilate" both phones get the new recommendation
+  exactly once. Quiet hours, recipient filters and the original retry window are unchanged.
+
+### Automatic diagnostics: spread over the day, slot from the hub
+- `diagnostic_transport`: the daily/weekly upload time is a stable second of the whole local day per installation
+  (was 00:30–06:00); a time missed while Home Assistant was off is taken up after the restart. `upload_due`,
+  `daily_upload_time`, `last_daily_upload_time`, `next_daily_upload_time`, `next_upload_check`; `retry_after_seconds`,
+  `upload_slot`, `slot_phase`; `OUTAGE_RETRY_SECONDS` (1 h), `OUTAGE_MAX_ATTEMPTS` (3).
+- `telemetry` / `telemetry_slots` (new mixin, keeps `telemetry.py` within the line limit): a due automatic upload gets a
+  stable `request_id` and asks `POST /v1/diagnostics/slot` first (no diagnostic data); export and upload start only
+  once the slot is open, chunks carry `X-FreshAirIQ-Slot-ID`. Slot, pending upload (`upload_request_id`) and failed
+  attempts are kept in the existing store; after a restart the client continues, a missed slot is asked for again.
+- The open batch is stored with its `batch_id` and chunk IDs (`open_batch`, chunks in the own store
+  `freshairiq.diagnostics_open_batch.<entry>`); an interrupted send – also after a restart – completes the same batch,
+  confirmed chunks are answered by the hub's idempotent receive. `last_record_cursor` and `last_success_at` move only
+  when the hub reports the batch as complete for the same `batch_id`; with `complete: false` (a restored hub database,
+  a lost confirmation) the stored batch is sent again with the same chunk IDs. Success and cursor are stored before the
+  local batch file is removed (before, an interruption after chunk 1 plus a restart brought 9 of 10 records to the
+  analysis).
+- Hub unreachable, timeout, a slot refused again after one renewal, or an error without a time hint: a failed attempt.
+  Each automatic diagnosis has its first attempt and at most two retries, 60 minutes apart; the deadline is computed and
+  compared in UTC (a DST change neither shortens nor stretches it). A valid slot, a later slot offered by the hub and
+  `Retry-After` are planned waiting. The third failed attempt drops the open package, its slot and retry silently – no
+  push, dashboard or Home Assistant message – and stores the send as finished (`upload_settled_at`) without recording a
+  success; also after a restart it does not start again. The next regular send builds a new package; the local history
+  stays and the hub expires the incomplete batch.
+- Consent is checked again after preparing the export and right before every chunk POST, including the retry after a
+  401; a withdrawal ends the open automatic send and its timer. A hub without slots (before 0.3.3.99, HTTP 404/405)
+  receives the upload as before. Manual support send and feedback keep their interfaces.
+- Status: `next_scheduled_upload` (slot, retry or next daily time), `next_upload_slot`, `upload_slot_valid_until`,
+  `upload_pending`, `open_transmission`, `last_dropped_upload`; the support panels of both cards show the next time.
+  The option `daily` is shown as „Täglich“ / "Daily" (was „Täglich nachts“ / "Daily at night"); value and frequency
+  are unchanged.
+- Counterpart: Diagnostics Hub 0.3.3.99 (slot endpoint, shared upload limit, load check before reading a chunk).
+
+- The attempt is stored before anything is sent (`upload_attempt`: number and UTC time; waiting for a reserved slot is
+  no attempt); without a stored marker nothing goes out (`store_failed`). After a restart or a failed write an attempt
+  whose outcome was never stored counts as failed – the third one ends the send without sending again, and the drop is
+  stored once storage works again. The local batch file is removed only after the state is stored (`_batch_obsolete`);
+  a failed `_save_state()` keeps batch ID, chunks and progress for the resume and is written again with the next check.
+  Success is reported only when the hub confirmed the complete batch and cursor and success are stored.
+- Retry deadlines, timer candidates, slot windows and the daily send time are compared as absolute instants
+  (`_same_time_basis` normalises to UTC; a daily time inside the skipped spring hour is the real instant one hour later).
+  Failure on 25.10.2026 02:30 CEST: no attempt at 02:45 CEST, due at 02:30 CET.
+
+### Permanent daily time from the hub
+- Daily mode books the installation's time once with `POST /v1/diagnostics/schedule` (authenticated; `schedule_id`,
+  `daily_minute_utc`, `next_upload_at`) and stores it (`daily_schedule`). The daily send waits until it is stored, then
+  runs every day at the same UTC minute (shown in Home Assistant's local time, status `daily_upload_time`). A time missed
+  while Home Assistant was off is not caught up (no collection of missed days at a restart); booked again only when the
+  assignment is missing or revoked (409 `schedule_revoked` on the slot request, which then carries `schedule_id`).
+  Without a valid stored assignment nothing is sent daily: a failed booking – also 404/405 of a hub without the route –
+  is asked again an hour later, without a restart (timer). A time that passed before Home Assistant started is skipped
+  (slot 14:35, start 14:55: the next send is the next day's); a send begun before the restart goes on with its stored
+  retry. Weekly and error modes and manual support stay as they were.
+- Existing installations switch over at the first start after the update: the old daily timer stops before the booking,
+  a send that only waited for its old (e.g. 03:00) time or one-time slot is replaced, a begun one keeps its package and
+  retry counter; installation ID, registration and settings stay. The first send under the assignment comes no earlier
+  than 20 hours after the last one, so the switch adds no upload and no analysis; an unreachable hub only delays it.
+- A due daily send is opened together with moving the assignment to the next day, in one save before any network
+  attempt; a needed registration is part of the attempt and is stored before it goes out. The onboarding grace gives
+  back the attempt of a registration-only run.
+- An unclear outcome of the last attempt asks the hub for the exact batch (`GET /v1/status?batch_id=…`); a batch it
+  accepted completely moves the cursor on. A dropped package is never reported as sent; its progress is kept apart
+  (`dropped_record_cursor`) and its records are not sent again with the next regular send. When all three attempts already
+  fail at the slot request, its record boundary is the last record up to the first attempt (`package_bound_at`); the
+  records are read once, at the drop, never while waiting for a slot. The local ventilation log and the cursor of the
+  last successful send stay as they are. Without readable local records at the drop the time bound stays
+  (`dropped_record_bound_at`); it is applied to the same export the next package is built from, so a failed read sends
+  nothing and keeps the bound stored, and only records up to and including it are skipped (also after a write error
+  or a restart).
+- The first chunk goes out only once the package file, its batch ID and the state are stored; a failed write is a failed
+  attempt without a send. A stored batch whose package file is gone is settled with the hub's status of that batch:
+  complete there takes over the stored cursor, unknown there builds the package again, an unclear answer is a failed
+  attempt – never a new batch from the same records.
+- 409 `schedule_revoked`: a new assignment is booked and stored first; the open package and its retry counter stay, no
+  chunk goes out meanwhile, and the slot request goes on with the new `schedule_id` (also after the first confirmed chunk).
+- A failed read of the diagnostics store (I/O error, unlike a missing store) no longer counts as an empty store: nothing
+  is written over it – also not at stop or reload –, nothing is booked or registered, and the read is tried again with
+  every check; then the same time, token, open package and retry counter go on.
+- Counterpart: Diagnostics Hub 0.3.3.99 – daily assignments (table `diagnostic_daily_schedules`, spread over 24 hours
+  by occupation per hour and minute and the measured load, minute limit, atomic), analysis places reserved before the
+  body is read (`diagnostic_admissions`, header `X-FreshAirIQ-Batch-ID`), batch status for the client.
+
+### Dehumidifier (GitHub #34)
+- The room's dehumidifier is listened to: switch and fan count when `on`; a humidifier when `on` and – if it reports an
+  activity – `drying` (`idle` is not running). Room views show „Entfeuchter läuft“ / "Dehumidifier running" while it
+  runs (room payload `dehumidifier_running`); no hint to switch it on while it runs.
+- A run during a window airing – also a short on/off between two evaluations (noted at the state event) and a device
+  already running when the window opens – keeps the whole airing out of the learned model, IQ2 and the learning-relevant
+  forecast validation (`session_dehumidifier_seen`, kept until the airing is completed and over a restart; room field
+  `learning_dehumidifier_run`). Display and ventilation log stay; the next airing without it learns again.
+- The run is tied to the physical opening: every start and end of a run is stored with its time (`dehumidifier_run_at`),
+  and a new airing counts a run at or after its physical opening – also an on/off or a stop before the first room
+  evaluation. `_async_source_changed` is a Home Assistant callback again (immediate refresh and contact confirmation).
+- The time of a run is the time its activity changed (`last_updated`): a humidifier that stays `on` and only switches its
+  action idle → drying → idle after the opening counts as well, also before the first room evaluation.
+
+### Automation lock: several sources, optional message pause (simon42 #343)
+- „Benachrichtigungen & Energie → Automationssperre“ takes several entities (`EntitySelector`, `multiple`); the option
+  key stays `automation_lock_entity` and now holds a unique list. An old single value is read and preselected; an empty
+  selection removes the lock. Domains: input_boolean, switch, binary_sensor, timer, schedule.
+- `actuator_control.lock_entities()`, `automation_lock_state()`, `configured_automation_lock()`: one evaluation for
+  controller, status entity and notifications. `on`, `true`, `active` and `paused` lock; missing, `unknown` and
+  `unavailable` sources count as inactive; the lock ends only when no source is active.
+- `binary_sensor.*_automation_lock`: unique ID and the single attributes stay (`configured`, `lock_entity`,
+  `lock_entity_state` = first source); with several sources also `lock_entities`, `active_lock_entities`,
+  `lock_entity_states`. The first saved source enables the entity once if the integration had disabled it (a disable by
+  the user stays); a saved change of the sources rebinds the listeners of controller and status entity at once.
+- New option „Lüftungsmeldungen ebenfalls pausieren“ (`automation_lock_pauses_notifications`, default off): while the
+  lock is active the regular ventilation pushes and their `freshairiq_notification` events for room, house, reminders and
+  night strategy pause, also on the separate house and night paths. Sensor and mould warnings, dashboard
+  recommendations and diagnostics go on. After the lock only the current situation is reported; nothing is caught up.
+
+### Diagnostics Hub 0.3.3.99: analysis places before reading
+- A new batch (`X-FreshAirIQ-Batch-ID`) secures a place before its body is read; queued/analysed batches and admitted
+  ones still being received count together against `UPLOAD_QUEUE_LIMIT`, atomically across processes. A full queue
+  answers 429 with a later slot and `Retry-After` (`analysis_queue_full`), which the client treats as reserved waiting.
+  The resume needs the same installation and batch ID; an old, incomplete batch lets no new one through.
+- Clients without the batch header (before 0.26.7.3) take the same place once their batch ID is read, before anything is
+  stored, so old and new clients share one limit (each waiting, running or admitted batch counted once).
+- RAM pressure and a missing upload permit are checked before a place is taken: a refused upload holds no place; a
+  begun batch keeps its place and resumes.
+
+### Dashboard and house map
+- Room overview (E08): a render of the same view takes the list position from the old DOM, also before its scroll event
+  fired (WebKit jumped back 120 px on a live update); a delayed restore re-applies only a position WebKit dropped (0) and
+  never overwrites a newer one. The room anchor on a view change and the WebKit restore stay.
+- Room overview (E08): the room anchor is measured without the press effect (`.clickable:active`, scale .985). A tap held
+  until release left the room scaled when its click fired, so every Back put the list 1 px higher (reproduced in
+  Chromium and the Android WebView; regression test with a held press).
+- House map: a plan width that changes with its labels refits once instead of redrawing every frame (WebKit never became
+  idle; UI01/UI02 ran into the 30 s limit).
+- Room action entity: the per-room `history_14d` travels over the live channel only (`VOLATILE_ROOM_KEYS`), so the local
+  day change no longer writes a recorder row for the room. Without the live channel the room view loads it from the
+  existing room history API (`history_14d`, no recorder query); unknown values show as unavailable, not as zero.
+- House map: at 360 px the floor button („Obergeschoss“) and the „Räume“/menu buttons no longer overlap; the bar wraps.
+- The automation lock status entity of an update is enabled before the platforms are set up (no reload; the first
+  setup succeeds).
+- House map, 17b: in "auto" the card opens on the floor with the most relevant action that already exists, after the
+  first complete match of plan and live recommendation (also when the plan arrives after the rooms, and when the card is
+  opened again); an active manual lock is kept. `focusDecision` moved to `freshairiq-house-panels.js`.
+- Room charts, 07b: points are placed by their real measurement time (uneven gaps keep their width); start, middle and
+  end carry date/time marks in local time; on narrow cards the middle mark is left out.
+- Mould tiles, 09f: the percentage is named by its source – room air humidity, surface humidity estimated or from Home
+  Assistant's mould indicator (`surface_rh_source`) – and the risk level stands apart from it.
+- Freshy, 16: scope and chosen rooms come from the canonical payload as in Classic; further rooms with their own need to
+  air are listed after them and marked when they should wait; "house · all rooms" only when the house decision covers
+  every room.
+- Feedback, 05b/05c: a button copies the shown feedback ID (with a confirmation; the ID of the entry shown). Drafts are
+  kept in the browser session per Home Assistant login, entry and type (`freshairiq-feedback:<user>:<entry>`), shared by
+  the dashboard card and the house map, restored after a reload, kept on a failed send; a confirmed send clears exactly
+  the version sent.
+
+### Room messages and instructions
+- 13a: cooling messages are season-neutral ("Kühlen durch Lüften sinnvoll") and state where the moisture goes with its
+  sign ("dabei kommen etwa 40 ml Feuchtigkeit herein (Raumfeuchte +40 ml)"); the cooling logic is unchanged.
+- 15: opening instructions name windows and doors ("Bad: Fenster öffnen", "Bad: Fenster gekippt lassen" when the room is
+  tilted) – never entity IDs or technical contact names such as "… Opening state"; doors, several openings (with their
+  direction when the names are the same) and contacts without names included. German and English.
+
+### Outdoor temperature (02a)
+- Setup, reconfiguration and options take several outdoor temperature sensors (a single stored ID stays valid and a
+  single choice is stored as before; each ID once). Every valid reading is converted to °C and the mean is used; one
+  remaining valid sensor is used alone; with none the weather value applies as before. All chosen sensors are used for
+  updates, availability, repair issues and the final measurement; the reference's time basis comes from the sensors
+  actually used. The repair references name every chosen sensor also next to a weather entity; with no valid sensor the
+  temperature and its measurement time both come from the weather entity, so a fresh weather value stays fit for learning.
+- 05c: a confirmed feedback clears only the sent revision of its type; another type edited during the send and a newer
+  edit of the same type stay (dashboard card and house map, also after a reload).
+
+### Rooms imported from Home Assistant (GitHub #35)
+- Both import dialogs keep „In Berechnungen einbeziehen“ / "Include in FreshAirIQ calculations" off by default and now
+  say so before saving: the room stays visible, its FreshAirIQ room sensors show as unavailable even with valid
+  readings (the Home Assistant sensors stay usable), and the switch can be turned on now or later under "Edit room".
+  Manual rooms and stored rooms keep their setting. AUTOMATIONEN.md, AUTOMATIONS.md and INTERFACES.md: `monitor_only` is
+  an internal room status; `sensor.<room>_action` is `unavailable` then.
+
+### Classic start card (simon42 #339)
+- `_intelligentPanel()` passes the selection plus every further calculated room with "Ventilate" / "Ventilate for
+  cooling" (sorted as the cards, deduplicated by key) to `_decisionGoalOverview()`; rooms without goal data get a row with
+  their action, rooms held back by the house "Lüften möglich · noch warten" (`iq.room_waiting`). The counter is the number
+  of rows. House goals, forecast and scope stay with the selection.
+
+### Two contacts on one window
+- README, README_EN, README_DE, docs/AUTOMATIONS.md and docs/AUTOMATIONEN.md: the state template reports `unknown` unless
+  both contacts are `on` or `off`; the YAML availability checks for valid `on`/`off` values.
+
+### Documentation
+- README (Marketplace/HACS page) rebuilt: logo, what FreshAirIQ is for in two sentences, a house map picture of this
+  release with demo data (estimated air path marked), one Buy Me a Coffee button, the three cards (house map, Classic,
+  Freshy as the only experimental one, to become more compact), a short grouped feature list (airing with the moisture
+  let out, how much the room cools down and the estimated reheating cost from heating type and energy price; covers that
+  open with the window and sun protection ahead of direct sun in summer mode; the ventilation log as PDF or CSV), a
+  one-room quick start that names the house map as one of the three cards, IQ2 evidence with its limits, diagnostics & privacy, when the release, manual, HACS and hassfest checks run. The
+  beta status is gone; README.md and README_EN.md stay identical in English, README_DE.md is German again, both link each
+  other below the title and show only pictures of their language. New pictures: `docs/images/house_map_marketplace_de.png`,
+  `docs/images/house_map_marketplace_en.png`, `docs/images/buy_me_a_coffee.png`; `docs/images/house_map_sunny_*.png` now
+  shows the wide card with the weather beside the plan. QUALITY_GATES_1.0.md: test triggers and the edge check corrected.
+- Not reproduced: the 9.36 m³ bathroom case and the 22-minute case with a minimum temperature lowered to 14 °C – their
+  inputs are not available; the close logic is unchanged.
+
+### Tests
+- `frontend_tests/house.spec.mjs`: "two cards show different floors independently" waits until each card has drawn its
+  floor (the rooms on its plan) instead of reading the floor after a fixed 300 ms; a stored "all floors" of an older
+  version still falls back to the card's start floor, the first card stays unchanged.
+- `.github/workflows/quality.yml`: Jinja2 is installed in both pure Python jobs (core-quality, python-compatibility); the
+  template tests render the documented examples with it.
+- `tests/test_notification_hotfix_026505.py`: 90-minute cooldown, two recipients, a new reason text on every
+  evaluation – A gets exactly one push, B one when it comes back within the retry window, none after it; direct update
+  from 0.26.7.1 and ledgers of another or no recommendation.
+- `tests/test_diagnostics_client_runtime_025022.py`, `tests/test_diagnostics_transport_025022.py`,
+  `tests/test_arbeitsauftrag_20261014_nightly_uploads.py`, `ha_tests/test_cov_telemetry.py`: slot flow, later slot,
+  three attempts 60 minutes apart across a restart and the DST change and no fourth one, the next regular send with a new
+  package, an interruption after chunk 1 plus restart and a restored hub (all 10 records analysed once), a crash between
+  storing the success and removing the batch file, Retry-After and a busy hub without failures, an expired slot in the
+  middle of a batch, a hub without slots, consent withdrawn during the export and before a chunk retry; a hub that
+  accepted while the local write failed plus a restart (same batch ID, analysed once), the attempt marker, a failed save
+  of the drop plus restart (no fourth attempt), the October and March change, a reserved slot across a restart.
+- `tests/test_automation_lock_026700.py`, `ha_tests/test_automation_lock_026700.py`, `ha_tests/test_cov_notifications.py`:
+  several sources, the later enabled status entity and a changed source in a running Home Assistant, the message pause.
+- Release candidate: `tests/test_diagnostics_client_runtime_025022.py` (404/405 route asked again without a restart,
+  restart skip, slot-request drop boundary), `ha_tests/test_cov_coordinator_a.py` (real state events, several outdoor
+  sensors), `ha_tests/test_cov_coordinator_b.py` (dehumidifier before the first evaluation), `ha_tests/test_config_flow.py`,
+  `ha_tests/test_cov_options_flow.py`, `ha_tests/test_cov_http_apis.py` (room history contract), `ha_tests/test_automation_lock_026700.py`
+  (update case with a full diagnosis), `frontend_tests/house.spec.mjs`, `action_semantics.spec.mjs`, `feedback_draft.spec.mjs`,
+  `house_design.spec.mjs` (contrast per design and window).
+- `ha_tests/test_cov_telemetry.py` (support package with an anonymous installation ID), `ha_tests/test_recorder_load_026503.py`
+  and `tests/test_recorder_load_026503.py` (day change), `frontend_tests/e08-scroll.spec.mjs`, `frontend_tests/house.spec.mjs`
+  (state symbol or capsule checked by meaning), `frontend_tests/house_design.spec.mjs` (one test per window, refit once).
+
+### HACS review (hacs/default#14118)
+- Support diagnostics: `FreshAirIQSupportDiagnosticsView.post()` and `FreshAirIQFeedbackView.post()` check
+  `request["hass_user"].is_admin` first – no user 401, a non-admin 403, before any export or hub call. The support
+  package uses `build_analysis_export()` like the automatic upload (redacted metadata and records, client-context option
+  respected); room and floor labels, entity IDs and exact device models no longer leave Home Assistant. The local
+  diagnostics export is unchanged. Tests: `tests/test_diagnostics_client_runtime_025022.py` (gzip body checked),
+  `ha_tests/test_cov_http_apis.py` (403 for a non-admin on both endpoints, admin send).
+- House map weather: `weatherSvg()` writes `data-weather` with attribute escaping. Test: `frontend_tests/house.spec.mjs`.
+- Room tile icon: `roomVisual()` accepts a configured icon only as `^mdi:[a-z0-9-]+$`, otherwise the default symbol; the
+  `icon` attribute is escaped. Test: `frontend_tests/action_semantics.spec.mjs`.
+- `tests/test_issue29_co2_release_026700.py` (interval check, model, aggregate, coordinator replays: 20/25 s and 2/7 min
+  spacing, refreshes, same value, fall in between, sensor failure, warning threshold, new airing, humidity goal, manual
+  airing without CO₂ need, naive time stamps),
+  `ha_tests/test_co2_airing_026504.py`, `frontend_tests/action_semantics.spec.mjs`,
+  `tests/test_hotfix_025204_three_state_openings.py` and `ha_tests/test_geoeffnet_template_026502.py` (rendered templates).
+
 ## 0.26.7.2
 
 Release after 0.26.7.1: the close on an exhausted benefit with slowly reporting sensors (GitHub #30), the room push naming

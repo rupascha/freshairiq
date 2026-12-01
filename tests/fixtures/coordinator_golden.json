@@ -3,7 +3,7 @@
   "evening_ventilation_and_night": {
    "cycles": [
     {
-     "all": "e53029184bd3c18d",
+     "all": "c30faed0168afecb",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -22,7 +22,7 @@
       "decision_trace": "fdb85ab70a0f9f26",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "65169374b0f63261",
-      "diagnostics_upload": "30eafd6489ff83e8",
+      "diagnostics_upload": "522db0038275b78d",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -69,8 +69,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "a08e4970e6b663e4",
-      "iq_state": "4d6a6a09e311cb12",
+      "intelligent_recommendation": "a2cd20f1bf54537b",
+      "iq_state": "b8182c5f466c2cad",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "483284426ecf014c",
@@ -131,7 +131,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "310253bf75c01be6",
+      "rooms": "0415dc137eb1a261",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "dec27115ec6db514",
       "runtime_robustness": "d48c5cd3ce8eb94e",
@@ -142,7 +142,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -165,7 +165,7 @@
      "store": "215c9ae82267615e"
     },
     {
-     "all": "3f0f8186a0a8e219",
+     "all": "ef8b920cd8606687",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -184,7 +184,7 @@
       "decision_trace": "fdb85ab70a0f9f26",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "65169374b0f63261",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -231,8 +231,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "d5949593615d00c8",
-      "iq_state": "845ab8194e633556",
+      "intelligent_recommendation": "d11b43074e189ab5",
+      "iq_state": "66832f3c86b6f1f2",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -293,7 +293,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "fbcc97dbebccef6b",
+      "rooms": "a9733289cd83d685",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "32d793354e7a685f",
       "runtime_robustness": "ed027e3757180140",
@@ -304,7 +304,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -327,7 +327,7 @@
      "store": "5473f47ad1e086c1"
     },
     {
-     "all": "c20255ad6d9f1bba",
+     "all": "3b6187f15d40db86",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -346,7 +346,7 @@
       "decision_trace": "fdb85ab70a0f9f26",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "65169374b0f63261",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -393,8 +393,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "0f60902d9a3672a9",
-      "iq_state": "39d4c0d196569123",
+      "intelligent_recommendation": "7501074bf8d6b967",
+      "iq_state": "74598a79c368034b",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -455,7 +455,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "c8bd419609b91dde",
+      "rooms": "c61d43f9b29536db",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "8ddaec29c62dc16c",
       "runtime_robustness": "4bd5d87c75704ea7",
@@ -466,7 +466,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -489,7 +489,7 @@
      "store": "998e53586a036f2b"
     },
     {
-     "all": "ed1341c6ec3a4e51",
+     "all": "4c90f6eaa290b1a8",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -508,7 +508,7 @@
       "decision_trace": "fdb85ab70a0f9f26",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "65169374b0f63261",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -555,8 +555,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "746c2190d0e5d46b",
-      "iq_state": "900dbd8431346c7d",
+      "intelligent_recommendation": "c9935b3cac993153",
+      "iq_state": "5ef619e097828e89",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -617,7 +617,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "e044b92a5e459791",
+      "rooms": "e331c179215c1ce1",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "41b003613257c871",
       "runtime_robustness": "31899a6cfcb54135",
@@ -628,7 +628,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -651,7 +651,7 @@
      "store": "b9b86f8a7a71d45a"
     },
     {
-     "all": "3abfe2c3c44ffcdb",
+     "all": "51a5a4bdca28d1c4",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -670,7 +670,7 @@
       "decision_trace": "fdb85ab70a0f9f26",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "65169374b0f63261",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -717,8 +717,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "46b79be78696fce8",
-      "iq_state": "a4d2081806ea853f",
+      "intelligent_recommendation": "cd6a0997fca89206",
+      "iq_state": "5ed55b11116ac1e8",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -779,7 +779,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "94cdc78edf396140",
+      "rooms": "a0be8427eacb99e6",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "db537a4cd7a6db02",
       "runtime_robustness": "c1c2574d9f39e6c8",
@@ -790,7 +790,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -813,7 +813,7 @@
      "store": "8876deb9a7a94ea0"
     },
     {
-     "all": "8b73f062f3541570",
+     "all": "fe148ff9a6a0533a",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -832,7 +832,7 @@
       "decision_trace": "b0cb2a394af6f121",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "70324c4e2e5ff1b4",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -941,7 +941,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "255ba805d57fdc85",
+      "rooms": "0ddf9b5020afc748",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "36535a3dd0a694a2",
       "runtime_robustness": "af063c6ec3c0026d",
@@ -972,10 +972,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bath window open",
-     "store": "b32998df3de835e9"
+     "store": "a7b4544baae928bf"
     },
     {
-     "all": "54f3224aed564ebd",
+     "all": "61bdc6ed0d5cf39e",
      "keys": {
       "actionable_potential_ml": "5ef6fdf32513aa7c",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -994,7 +994,7 @@
       "decision_trace": "3def2b5d6f6ac6b3",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "70324c4e2e5ff1b4",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -1103,7 +1103,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "c485386750fe07a7",
+      "rooms": "85960aa526332523",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "1b7a05d5ee0db8fa",
       "runtime_robustness": "29f115f556de70e4",
@@ -1134,10 +1134,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 1",
-     "store": "4651250dd476a900"
+     "store": "66533417fd22f6a3"
     },
     {
-     "all": "91ac482fa8495da1",
+     "all": "279a5cc3883883ef",
      "keys": {
       "actionable_potential_ml": "454f63ac30c83229",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -1156,7 +1156,7 @@
       "decision_trace": "c19ac7140e4541e6",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8f92c980b606594f",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -1265,7 +1265,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "5d2e9cd17e822351",
+      "rooms": "76650cee81bef889",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "bf0dbbf849011a65",
       "runtime_robustness": "6175c0cc419e351a",
@@ -1296,10 +1296,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 2",
-     "store": "0b31cdba14491988"
+     "store": "cfe971ec2acc2d13"
     },
     {
-     "all": "d1b19f13cf812f93",
+     "all": "071deb611acb2ed8",
      "keys": {
       "actionable_potential_ml": "16dc368a89b428b2",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -1318,7 +1318,7 @@
       "decision_trace": "4de40d1642e2161a",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8f92c980b606594f",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -1427,7 +1427,7 @@
       "remaining_duration_reason": "0187a561b3b257c8",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "73d82a680a011187",
+      "rooms": "637701c4bf74097e",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "536c0b72bc2a091b",
       "runtime_robustness": "8e834cfa984cf8de",
@@ -1458,10 +1458,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 3",
-     "store": "dd69dd0f2959a09a"
+     "store": "4a6830029175c82d"
     },
     {
-     "all": "6b7494fd6ab47d92",
+     "all": "607e033d8da1db17",
      "keys": {
       "actionable_potential_ml": "ad57366865126e55",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -1480,7 +1480,7 @@
       "decision_trace": "c4d95423c04c526e",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "ce679a0a5bdf9cb7",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -1589,7 +1589,7 @@
       "remaining_duration_reason": "fd7bb7ba5a49dce2",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "94b8d81bc08ba683",
+      "rooms": "0d29ef1fa6af7871",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "dcc4dc3ff1cffd4b",
       "runtime_robustness": "9046ea0934315e89",
@@ -1620,10 +1620,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 4",
-     "store": "23cf620ac9bde039"
+     "store": "802bda82a884e326"
     },
     {
-     "all": "aa237df06b66d298",
+     "all": "47730cde5ff7f2ae",
      "keys": {
       "actionable_potential_ml": "8c1f1046219ddd21",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -1642,7 +1642,7 @@
       "decision_trace": "a79624245de90c39",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "2efd1c6790263f7d",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -1751,7 +1751,7 @@
       "remaining_duration_reason": "7f642b04b4259ca6",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "383e96b21981a8b3",
+      "rooms": "4dff462ed6bac6da",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "f339fd9756d3812a",
       "runtime_robustness": "62001acfbfdb8e07",
@@ -1782,10 +1782,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 5",
-     "store": "da6ded65f7a48968"
+     "store": "b92afcaa16d4cc0f"
     },
     {
-     "all": "346f08c936eba2d2",
+     "all": "361d3ab932214e98",
      "keys": {
       "actionable_potential_ml": "29db0c6782dbd500",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -1804,7 +1804,7 @@
       "decision_trace": "998266797932efd3",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "2efd1c6790263f7d",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -1913,7 +1913,7 @@
       "remaining_duration_reason": "fca1b105bf5ace7a",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "0d6e3b3d8e4bc450",
+      "rooms": "003f9954ed76f05e",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "e2faaaf10dbd59f6",
       "runtime_robustness": "584a0f5b2c35c096",
@@ -1944,10 +1944,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 6",
-     "store": "23152442859dd6dc"
+     "store": "762702b37e1edcb1"
     },
     {
-     "all": "35c48df9b2c41b22",
+     "all": "c3fdea083160a827",
      "keys": {
       "actionable_potential_ml": "d6d824abba4afde8",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -1966,7 +1966,7 @@
       "decision_trace": "06534d49abeb02c7",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f2961b0d6f8baf65",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -2075,7 +2075,7 @@
       "remaining_duration_reason": "67214601d7f2eb7b",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "47f75c50181553a2",
+      "rooms": "d9f01ff1c10620c8",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "6cf35b2c1e395ce9",
       "runtime_robustness": "c99f3f74a560520f",
@@ -2106,10 +2106,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 7",
-     "store": "a1ff96f27e5d3245"
+     "store": "500fa25abe44b8ba"
     },
     {
-     "all": "e28169428e266fc8",
+     "all": "a8a7f121ac1d9276",
      "keys": {
       "actionable_potential_ml": "7b1a278f5abe8e9d",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -2128,7 +2128,7 @@
       "decision_trace": "573c3b1a75159f2c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f2961b0d6f8baf65",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -2237,7 +2237,7 @@
       "remaining_duration_reason": "05e95cd47a3f6331",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "2c2e2c207f93b7ac",
+      "rooms": "850e41ac2427988d",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "3b3109139a92478b",
       "runtime_robustness": "b9ee76288d12dcba",
@@ -2268,10 +2268,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 8",
-     "store": "cf2b08001906cbc4"
+     "store": "2c11597161a820fb"
     },
     {
-     "all": "e862c192b12102da",
+     "all": "2e7cd05c1bf74460",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -2290,7 +2290,7 @@
       "decision_trace": "1f653bfce12f55c8",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "5adaec4f4f3d8306",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -2399,7 +2399,7 @@
       "remaining_duration_reason": "6bd9ee166da33f00",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "0f95fe999035c673",
+      "rooms": "7c60dac4124f4d16",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "8fd33fe261916427",
       "runtime_robustness": "83416cc5a28d64cc",
@@ -2430,10 +2430,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 9",
-     "store": "0eb235de268da93a"
+     "store": "5a208d675b8abbc2"
     },
     {
-     "all": "40edf9138a9faad8",
+     "all": "03971eb440c21fe4",
      "keys": {
       "actionable_potential_ml": "e3d6c4d4599e0088",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -2452,7 +2452,7 @@
       "decision_trace": "5998d196a9cfdff2",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "5adaec4f4f3d8306",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -2561,7 +2561,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "6cec2b1321ba6d15",
+      "rooms": "bd74fdfe9c516e9a",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "7a1ac79ce6e853d0",
       "runtime_robustness": "183527c6a35fb29d",
@@ -2592,10 +2592,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 10",
-     "store": "cbaa6b9e87756970"
+     "store": "f3c653bbb84b5a50"
     },
     {
-     "all": "44b2f806356fef08",
+     "all": "83b8eee662d86135",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -2614,7 +2614,7 @@
       "decision_trace": "afdb7a68dc793a5f",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "223adb9403f63c60",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -2723,7 +2723,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "c69a28242ffef70d",
+      "rooms": "1da7e0f0ba1ccb00",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "365374ee0c913ef8",
       "runtime_robustness": "c3391ce856cb1f86",
@@ -2754,10 +2754,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 11",
-     "store": "0f0ecf04e06b8138"
+     "store": "7f3d96d8083fcfc5"
     },
     {
-     "all": "bee7fca960f07d0d",
+     "all": "7212cfeecd2c92bb",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -2776,7 +2776,7 @@
       "decision_trace": "75876c1b3311cbe0",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "223adb9403f63c60",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -2885,7 +2885,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "e94c9fb06b894d10",
+      "rooms": "1fc40826656662e9",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "979d3963472ee30a",
       "runtime_robustness": "badf571473761219",
@@ -2916,10 +2916,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "airing 12",
-     "store": "9aede0d781dfae53"
+     "store": "82dc64ac315bbb71"
     },
     {
-     "all": "b9ce6b2db5284a27",
+     "all": "1cf27dfa4cd10335",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -2938,7 +2938,7 @@
       "decision_trace": "85813527c0298876",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "c70b5b88d2eb28f8",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -3047,7 +3047,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "9fe045c1ef205129",
+      "rooms": "7989f9a7f16cf7d1",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "21d5bf759c22e809",
       "runtime_robustness": "612fae74d584a339",
@@ -3078,10 +3078,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bath window closed",
-     "store": "a961823948ea4ade"
+     "store": "4df64af370100487"
     },
     {
-     "all": "58428ea9ebdd50ef",
+     "all": "e73e86d8924529a0",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -3100,7 +3100,7 @@
       "decision_trace": "51132d20b6e35406",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "fc8404de960a8d01",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -3147,8 +3147,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "2d1cc5f43002f94b",
-      "iq_state": "08c7cc281d856c03",
+      "intelligent_recommendation": "6b689ef15cc14265",
+      "iq_state": "c68ce1f2ca083f0b",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "3bb07494c2666d71",
@@ -3209,7 +3209,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "9ff26c7e1abe54b7",
+      "rooms": "69cbe8056bc9e76e",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "edf80c7a3a54d7c7",
       "runtime_robustness": "2443723f489576e1",
@@ -3220,7 +3220,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "c81078f1ef576490",
       "temperature_change_live_c": "f5f4cdfead7b7a5d",
       "theoretical_actionable_potential_ml": "97a6d21df7c51e82",
@@ -3240,10 +3240,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 1",
-     "store": "6c5f34a3f8ee4d74"
+     "store": "07fc5efabe954e5f"
     },
     {
-     "all": "4cd4a0b1ee3dd456",
+     "all": "df67c285c000eb39",
      "keys": {
       "actionable_potential_ml": "454f63ac30c83229",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -3262,7 +3262,7 @@
       "decision_trace": "e1b0ba8a02b81f11",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8bdb21f67d461bc6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -3309,8 +3309,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "b1aab050e670052a",
-      "iq_state": "3a116b0a6333aa3c",
+      "intelligent_recommendation": "428d8e1b4b8f9a36",
+      "iq_state": "18763964b819e7aa",
       "last_learning_diagnosis": "0dc6d606e9c17101",
       "last_ventilation": "9e391fa0762e7143",
       "learning_components": "ecf403e0d00d3bf4",
@@ -3371,7 +3371,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "6ec829c7bf78573f",
+      "rooms": "40310e8f1c862ca3",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "a521ae68d95f0e4f",
       "runtime_robustness": "4c62611656eefc89",
@@ -3382,7 +3382,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "9ee359a871cc8d38",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "97a6d21df7c51e82",
@@ -3402,10 +3402,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 2",
-     "store": "68623e977ce7ff20"
+     "store": "58213bf43a638405"
     },
     {
-     "all": "5b714d05c6001c37",
+     "all": "40d72a585deb6c85",
      "keys": {
       "actionable_potential_ml": "454f63ac30c83229",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -3424,7 +3424,7 @@
       "decision_trace": "932a5ec0727f32f7",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8bdb21f67d461bc6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -3471,8 +3471,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "c0fe8418697b7496",
-      "iq_state": "9c29103b3cf13679",
+      "intelligent_recommendation": "be24332687e06f1b",
+      "iq_state": "9e8f8285667799b6",
       "last_learning_diagnosis": "0dc6d606e9c17101",
       "last_ventilation": "9e391fa0762e7143",
       "learning_components": "ecf403e0d00d3bf4",
@@ -3533,7 +3533,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "17efeb36bfec73f4",
+      "rooms": "f877f68e6d97e488",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "431a961b86aefbb4",
       "runtime_robustness": "082c7dba58117914",
@@ -3544,7 +3544,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "9ee359a871cc8d38",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "97a6d21df7c51e82",
@@ -3564,10 +3564,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 3",
-     "store": "1c84b4c02ee7b62d"
+     "store": "56290374d8c5ba6c"
     },
     {
-     "all": "2c1ff3d81ada9770",
+     "all": "7f2b5051e7bcb7ad",
      "keys": {
       "actionable_potential_ml": "2abaca4911e68fa9",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -3586,7 +3586,7 @@
       "decision_trace": "245e2b539d659759",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8bdb21f67d461bc6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -3633,8 +3633,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "66bcebaa2f9514cd",
-      "iq_state": "97789c070304a386",
+      "intelligent_recommendation": "27047371d5b0f387",
+      "iq_state": "00f5bcc26d1e8ff1",
       "last_learning_diagnosis": "0dc6d606e9c17101",
       "last_ventilation": "9e391fa0762e7143",
       "learning_components": "0ce3f8164920dbb0",
@@ -3695,7 +3695,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "f57acfe8f92bf464",
+      "rooms": "a190346bcdbaf522",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "d01bd34d72ef4446",
       "runtime_robustness": "7792ae66ca5da760",
@@ -3706,7 +3706,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "9ee359a871cc8d38",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "d62a7b3da232bd0a",
@@ -3726,10 +3726,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 4",
-     "store": "55a248cda30ddc8f"
+     "store": "2cd0bd0c6aaea5d9"
     },
     {
-     "all": "38ec62d4dcb00670",
+     "all": "66c27ea72499c860",
      "keys": {
       "actionable_potential_ml": "2abaca4911e68fa9",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -3748,7 +3748,7 @@
       "decision_trace": "c235c4291f163cf6",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8bdb21f67d461bc6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -3795,8 +3795,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "3356d74ceea3d467",
-      "iq_state": "163a6324ad97e3f4",
+      "intelligent_recommendation": "c6765e89accc6dab",
+      "iq_state": "0ed48d4ef8be2243",
       "last_learning_diagnosis": "0dc6d606e9c17101",
       "last_ventilation": "9e391fa0762e7143",
       "learning_components": "0ce3f8164920dbb0",
@@ -3857,7 +3857,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "f9c7c5bfc0c3856b",
+      "rooms": "4d70764e445165ad",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "31ed09fb06d0a45d",
       "runtime_robustness": "53f38c7bf8340931",
@@ -3868,7 +3868,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "9ee359a871cc8d38",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "c22e1a4acbd2d996",
@@ -3888,10 +3888,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 5",
-     "store": "17249bbf00fab63c"
+     "store": "32770f21cc948b32"
     },
     {
-     "all": "5f9a9622b09e8712",
+     "all": "0709ed638217cca8",
      "keys": {
       "actionable_potential_ml": "89aa1e580023722d",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -3910,7 +3910,7 @@
       "decision_trace": "2a82da1b42085737",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8bdb21f67d461bc6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -3957,8 +3957,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "7b35f0fead8d38d1",
-      "iq_state": "8b61c15e56bc6585",
+      "intelligent_recommendation": "1b8c42108ec67a28",
+      "iq_state": "45db604e344f9530",
       "last_learning_diagnosis": "0dc6d606e9c17101",
       "last_ventilation": "9e391fa0762e7143",
       "learning_components": "6a87718973dcfa8f",
@@ -4019,7 +4019,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "78662246119c8dd0",
+      "rooms": "a0280ee1d1197628",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "35f25549a842e22d",
       "runtime_robustness": "bc87a765060a0980",
@@ -4030,7 +4030,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "b0db4a5418216b75",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "fc9e91cc78e1817d",
@@ -4050,10 +4050,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 6",
-     "store": "ceda5ba2d7437d51"
+     "store": "6171227ff7c651bb"
     },
     {
-     "all": "7e98d7cc0cb34a1a",
+     "all": "079ddead93c6130a",
      "keys": {
       "actionable_potential_ml": "454f63ac30c83229",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -4072,7 +4072,7 @@
       "decision_trace": "c4dae86b5f8cbf53",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8bdb21f67d461bc6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -4119,8 +4119,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "8bd80302a9bfe4ef",
-      "iq_state": "c196b1ebee7b4bbc",
+      "intelligent_recommendation": "1498ed6e528dd1fa",
+      "iq_state": "3941b55e77866f86",
       "last_learning_diagnosis": "0dc6d606e9c17101",
       "last_ventilation": "9e391fa0762e7143",
       "learning_components": "183ff66be349c21b",
@@ -4181,7 +4181,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "fe6d3e4c53dd7867",
+      "rooms": "b094111b294f3980",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "d06dcbb45f36f07f",
       "runtime_robustness": "638eb05540705586",
@@ -4192,7 +4192,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "b0db4a5418216b75",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "81f27f8a7d8766c7",
@@ -4212,10 +4212,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 7",
-     "store": "28bc71668a0e78ba"
+     "store": "ffe450fb2e5950ba"
     },
     {
-     "all": "9ff0b9e518b411f2",
+     "all": "95baa9a82060ae34",
      "keys": {
       "actionable_potential_ml": "454f63ac30c83229",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -4234,7 +4234,7 @@
       "decision_trace": "d3698d441c11bad0",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "8bdb21f67d461bc6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -4281,8 +4281,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "701a3697d5b0812c",
-      "iq_state": "4a6e9921e3293947",
+      "intelligent_recommendation": "063dadb97ca8940b",
+      "iq_state": "3cadec17d93667cd",
       "last_learning_diagnosis": "0dc6d606e9c17101",
       "last_ventilation": "9e391fa0762e7143",
       "learning_components": "96d55ae1f1f32d4c",
@@ -4343,7 +4343,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "03b4b3c7d31c0a6a",
+      "rooms": "e6047f7d89b07ef1",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "338a9d46ce5c20e4",
       "runtime_robustness": "645f561f68c585d4",
@@ -4354,7 +4354,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "b0db4a5418216b75",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "4b8ba4b13094beae",
@@ -4374,10 +4374,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "post close 8",
-     "store": "39fff3cc4a07564f"
+     "store": "8b5b95c5e9eeaa4b"
     },
     {
-     "all": "cb76a2f2d3f539a1",
+     "all": "d1dd36b179529269",
      "keys": {
       "actionable_potential_ml": "454f63ac30c83229",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -4396,7 +4396,7 @@
       "decision_trace": "cb16def0baf26548",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "597cd93ea4a74377",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -4505,7 +4505,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "4466aa40bf9d5e0e",
+      "rooms": "ce6e0b0b463c273f",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "3ec07059a3609942",
       "runtime_robustness": "29aef4daf3caeb1a",
@@ -4536,10 +4536,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "cross ventilation kitchen",
-     "store": "15bda7febdcec6d3"
+     "store": "0c9f77949e7bbe7e"
     },
     {
-     "all": "15d8bdaa6e97a4d4",
+     "all": "7e27642430d75142",
      "keys": {
       "actionable_potential_ml": "8c1f1046219ddd21",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -4558,7 +4558,7 @@
       "decision_trace": "f4d4ab03e95686c5",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "597cd93ea4a74377",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -4667,7 +4667,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "9ff94d73c7ca0841",
+      "rooms": "de0d00f3f2604848",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "fd0669d55425a613",
       "runtime_robustness": "2a4afe4c553b813a",
@@ -4698,10 +4698,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen airing 1",
-     "store": "07c1d8e45f642061"
+     "store": "950ab7f089997bee"
     },
     {
-     "all": "e48cec87fc77602c",
+     "all": "77a35225f180214b",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -4720,7 +4720,7 @@
       "decision_trace": "1f215670fdfb1dd7",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "6162187be8a9ce77",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -4829,7 +4829,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "b8fc36f724942be8",
+      "rooms": "81e557362227ef13",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "92d7ed9f7dea543b",
       "runtime_robustness": "91456cd274b8b20d",
@@ -4860,10 +4860,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen airing 2",
-     "store": "d568ed6f06e8eded"
+     "store": "99508a55f85a5235"
     },
     {
-     "all": "f0f742c4e7a930ea",
+     "all": "b8eb3d64d6dc22cc",
      "keys": {
       "actionable_potential_ml": "86e5014965866131",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -4882,7 +4882,7 @@
       "decision_trace": "aa06c117f7128a2a",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "6162187be8a9ce77",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -4991,7 +4991,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "ec37696690d2cf79",
+      "rooms": "c98e004017f01b71",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "263a79372faddb09",
       "runtime_robustness": "0762eac2d3e31f30",
@@ -5022,10 +5022,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen airing 3",
-     "store": "c63b454688ea2983"
+     "store": "82a4c85b1b51df9a"
     },
     {
-     "all": "2d106f737136f59e",
+     "all": "50d941c64cd2c875",
      "keys": {
       "actionable_potential_ml": "86e5014965866131",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -5044,7 +5044,7 @@
       "decision_trace": "0639d73ddaacad64",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "74b6457b36d1181b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -5153,7 +5153,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "97959247360c5f0b",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "2c0b1ecbf6b1cd2b",
+      "rooms": "807d4976370e5c8b",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "a704e2dfb0d530d2",
       "runtime_robustness": "6fdc1570e079590e",
@@ -5184,10 +5184,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen airing 4",
-     "store": "c8c31aa79e0b01e2"
+     "store": "2f892fc29967715a"
     },
     {
-     "all": "58dddcdfb4774d1d",
+     "all": "abfe58851f0e1e04",
      "keys": {
       "actionable_potential_ml": "86e5014965866131",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -5206,7 +5206,7 @@
       "decision_trace": "61d8e84d308d2d62",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "74b6457b36d1181b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -5315,7 +5315,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "97959247360c5f0b",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "2b36a6dd45528da6",
+      "rooms": "855430eee9bf794d",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "9f5e21358ad1f7e3",
       "runtime_robustness": "1f46a0627a2c45bd",
@@ -5346,10 +5346,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen airing 5",
-     "store": "f9f2740f63a191e9"
+     "store": "271a7e9cae139c9f"
     },
     {
-     "all": "5ae76f2f66968766",
+     "all": "9530fd2d12ada145",
      "keys": {
       "actionable_potential_ml": "86e5014965866131",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -5368,7 +5368,7 @@
       "decision_trace": "5903253a09677cd5",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "54471e0e13fb2d49",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -5477,7 +5477,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "703ea7f29ab1d2bc",
+      "rooms": "4e172d127e4f147f",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "0e0bed05bf17c095",
       "runtime_robustness": "1811b552db020b0f",
@@ -5508,10 +5508,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen airing 6",
-     "store": "b289554063ed0e24"
+     "store": "d836cc6512e3d2ac"
     },
     {
-     "all": "3757d653d2f1c508",
+     "all": "45b42103c5f2aad4",
      "keys": {
       "actionable_potential_ml": "86e5014965866131",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -5530,7 +5530,7 @@
       "decision_trace": "07b0bcd8a538a41b",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "54471e0e13fb2d49",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -5639,7 +5639,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "4567c7e474f94aae",
+      "rooms": "2f834388fc4f93ed",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "1f0625426901fb5b",
       "runtime_robustness": "194f78e585b3330a",
@@ -5670,10 +5670,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen closed",
-     "store": "d374d78b25ce5cb6"
+     "store": "7261ae677e6e4cd3"
     },
     {
-     "all": "104d03188b113a4a",
+     "all": "98a757ef3cc2c2ec",
      "keys": {
       "actionable_potential_ml": "86e5014965866131",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -5692,7 +5692,7 @@
       "decision_trace": "4f18ccb55f01dce9",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f7e42f0f8e8394f8",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -5801,7 +5801,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "252e603afdaf09b4",
+      "rooms": "a6b0a7a4f0190779",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "a6bd57daa3efdc62",
       "runtime_robustness": "d4fc5611c1942d9f",
@@ -5832,10 +5832,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 1",
-     "store": "8da611768949ea3f"
+     "store": "8a8dac2b094fe39c"
     },
     {
-     "all": "99151591859ae037",
+     "all": "519f4165142d276d",
      "keys": {
       "actionable_potential_ml": "76a50887d8f1c2e9",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -5854,7 +5854,7 @@
       "decision_trace": "99dc49b6466a78e4",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "dcee12a28bf44652",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -5963,7 +5963,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "647f902433d9b499",
+      "rooms": "90a35cd9a1c9fb81",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "eb5db890285c94ce",
       "runtime_robustness": "4385a5fd49331b25",
@@ -5994,10 +5994,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 2",
-     "store": "5257054369592ea4"
+     "store": "7c9e03527c774371"
     },
     {
-     "all": "10c41e024fe5ad65",
+     "all": "82aa8d38a90c2f3b",
      "keys": {
       "actionable_potential_ml": "0b918943df0962bc",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -6016,7 +6016,7 @@
       "decision_trace": "c7e227c0a2f8113d",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "ce6b2171fa5f0524",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -6125,7 +6125,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "72b47add2c5f07fd",
+      "rooms": "44343005770f7762",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "283bb443ac0163b6",
       "runtime_robustness": "fa1ba57aefbe8a5b",
@@ -6156,10 +6156,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 3",
-     "store": "cff4079666d089d0"
+     "store": "28c0f46805a9e1d6"
     },
     {
-     "all": "f99881dbde104274",
+     "all": "1fc48f3805c8afb8",
      "keys": {
       "actionable_potential_ml": "d59eced1ded07f84",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -6178,7 +6178,7 @@
       "decision_trace": "bbaf4073f72d5687",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "91c006dc66e14607",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -6287,7 +6287,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "5f2accb6b12bb988",
+      "rooms": "eba3913bb44c8187",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "447ab91d32bdf99a",
       "runtime_robustness": "34e97f8904bb0a06",
@@ -6318,10 +6318,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 4",
-     "store": "65ea64bcce38dc19"
+     "store": "bd617c64e27c139f"
     },
     {
-     "all": "57d90ef591ad73d5",
+     "all": "6afd483de0ba9f3f",
      "keys": {
       "actionable_potential_ml": "3d914f9348c9cc0f",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -6340,7 +6340,7 @@
       "decision_trace": "25145ee8057507cd",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "df2426fc425ce505",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -6449,7 +6449,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "e8850c54ddbbdb95",
+      "rooms": "5f77162c6ca2925b",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "628e0331c7461026",
       "runtime_robustness": "9295f44ce817700e",
@@ -6480,10 +6480,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 5",
-     "store": "9f91e0db708c7a41"
+     "store": "e28f5aa5a7fb108f"
     },
     {
-     "all": "2cbd03d93bbdf1fa",
+     "all": "b5da6379c780e7c2",
      "keys": {
       "actionable_potential_ml": "73475cb40a568e8d",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -6502,7 +6502,7 @@
       "decision_trace": "b362e22fcc0c19b1",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "abaf02b5dd9f3746",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -6611,7 +6611,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "7f90977678f42da7",
+      "rooms": "294f657b4ed22470",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "07ca56ef03aff2e5",
       "runtime_robustness": "5b219ef371e1e1d7",
@@ -6642,10 +6642,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 6",
-     "store": "c2f7a52f2cb67515"
+     "store": "f5f0a3854183debf"
     },
     {
-     "all": "3a7957d1b20f25b9",
+     "all": "cda9b2b8272f1685",
      "keys": {
       "actionable_potential_ml": "ff5a1ae012afa5d4",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -6664,7 +6664,7 @@
       "decision_trace": "475ce73bd9dafab3",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "50e40e7021428d5c",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -6773,7 +6773,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "bb7261de14a3922b",
+      "rooms": "20bde65983983619",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "5358f69aa38a3746",
       "runtime_robustness": "d99855371b6ec168",
@@ -6804,10 +6804,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 7",
-     "store": "aba599d084ace705"
+     "store": "63359788ec68b994"
     },
     {
-     "all": "6a2fb07fc8c61791",
+     "all": "736031f3c627f1e6",
      "keys": {
       "actionable_potential_ml": "96061e92f58e4bdc",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -6826,7 +6826,7 @@
       "decision_trace": "aa95c139a4bad320",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "1b43c37232c61580",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -6935,7 +6935,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "3d9cf6734cfa3ea7",
+      "rooms": "80f42f009f84c65a",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "7d752455145d60e3",
       "runtime_robustness": "ae34d6cf65e6cf5d",
@@ -6966,10 +6966,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 8",
-     "store": "b8ae8704d2aa4da7"
+     "store": "25894104460891f5"
     },
     {
-     "all": "7b5c0b4d03db58cf",
+     "all": "1ad948164ff9fc74",
      "keys": {
       "actionable_potential_ml": "f369cb89fc627e66",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -6988,7 +6988,7 @@
       "decision_trace": "f217ced469d83845",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "bf5adefab8649b58",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -7097,7 +7097,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "1cf2d8c5036826a5",
+      "rooms": "966883139c6866ea",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "6b1d26c9f4733b8b",
       "runtime_robustness": "64e1791f67f16173",
@@ -7128,10 +7128,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 9",
-     "store": "4b12b61609e26f4e"
+     "store": "43b00145eee6a269"
     },
     {
-     "all": "83c14b63a6d19546",
+     "all": "4f83ac537cd0e421",
      "keys": {
       "actionable_potential_ml": "349c41201b62db85",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -7150,7 +7150,7 @@
       "decision_trace": "af248f7e770b4370",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "e54bc16ae2e733b8",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -7259,7 +7259,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "aa509b25f2cac369",
+      "rooms": "62d93f39e5f237c2",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "c812e2e266efceb9",
       "runtime_robustness": "a68d107ef932fa61",
@@ -7290,10 +7290,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "night 10",
-     "store": "d20c53487f0da0d8"
+     "store": "3e51b906674ee510"
     },
     {
-     "all": "86ecf27d3e01f585",
+     "all": "c425cb584157b79b",
      "keys": {
       "actionable_potential_ml": "48449a14a4ff7d79",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -7312,7 +7312,7 @@
       "decision_trace": "10dce6bbfdab6b0f",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "a5e151c2c5348c6b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -7421,7 +7421,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "418aa9fb130db9bb",
+      "rooms": "c7128d26652c7663",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "ea2899884dbe808a",
       "runtime_robustness": "d3752a7c48fc6f33",
@@ -7452,10 +7452,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "morning",
-     "store": "8406c49a5b15b898"
+     "store": "2857be1374106242"
     },
     {
-     "all": "9b687ae1c5cdf004",
+     "all": "bdb67c28b9461f67",
      "keys": {
       "actionable_potential_ml": "48449a14a4ff7d79",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -7474,7 +7474,7 @@
       "decision_trace": "75c76d160dac17d2",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "a9772c041ec95f1a",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -7583,7 +7583,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "a59940b68a315247",
+      "rooms": "50d8e502be400690",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "b952e26248c9a503",
       "runtime_robustness": "822ee4da2e790cbc",
@@ -7614,10 +7614,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom window open",
-     "store": "ca25afcfa4974247"
+     "store": "e21d97628a570db6"
     },
     {
-     "all": "691e9e46729ff94e",
+     "all": "944e65599064a6d4",
      "keys": {
       "actionable_potential_ml": "349c41201b62db85",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -7636,7 +7636,7 @@
       "decision_trace": "25f8e16a9a807ac2",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "a9772c041ec95f1a",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -7745,7 +7745,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "b817de298d258561",
+      "rooms": "f29a67a653db555c",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "6d8095dd7bfbbe34",
       "runtime_robustness": "520adb9b972149d5",
@@ -7776,10 +7776,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom airing 1",
-     "store": "3a665088e77bac37"
+     "store": "855f77d85dac2f0b"
     },
     {
-     "all": "bee15c3f0079de4a",
+     "all": "0378d913e9e2dafc",
      "keys": {
       "actionable_potential_ml": "f74efabef12ea619",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -7798,7 +7798,7 @@
       "decision_trace": "5e4a0d8829cd36e7",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "7786e0496307757b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -7907,7 +7907,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "0d190ca57f526476",
+      "rooms": "132b4e965ea4e8c2",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "3777a57a9303f097",
       "runtime_robustness": "c21fb23b4427ed6b",
@@ -7938,10 +7938,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom airing 2",
-     "store": "d94aa0a5e1cf1078"
+     "store": "dd8a271cb7db0d60"
     },
     {
-     "all": "01a39bfc72cb6357",
+     "all": "f86805863114794e",
      "keys": {
       "actionable_potential_ml": "25fc0e7096fc6537",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -7960,7 +7960,7 @@
       "decision_trace": "9aa0fed89b5ae832",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "7786e0496307757b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -8069,7 +8069,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "5d1419b9c5470210",
+      "rooms": "022b51b32a6f5015",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "f34f677401960db1",
       "runtime_robustness": "dd180db36af86cef",
@@ -8100,10 +8100,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom airing 3",
-     "store": "49aafdc15d6f5b1e"
+     "store": "c9c0ba95e91d1b64"
     },
     {
-     "all": "24b1ba583acda3c3",
+     "all": "ad92ae1d1004660e",
      "keys": {
       "actionable_potential_ml": "25fc0e7096fc6537",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -8122,7 +8122,7 @@
       "decision_trace": "524219d147682561",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f2e4ce819572e9c1",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -8231,7 +8231,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "922240461ee60d1d",
+      "rooms": "6b3e2e52f1188ad2",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "c0037b9f217a481c",
       "runtime_robustness": "7c0a9ab5bc84c462",
@@ -8262,10 +8262,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom airing 4",
-     "store": "a18b52b104f62993"
+     "store": "fc33d21572f0ca12"
     },
     {
-     "all": "ac336906447768b5",
+     "all": "033b764feaa6369b",
      "keys": {
       "actionable_potential_ml": "25fc0e7096fc6537",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -8284,7 +8284,7 @@
       "decision_trace": "a373da07d21132ba",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f2e4ce819572e9c1",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -8393,7 +8393,7 @@
       "remaining_duration_reason": "9757ba8c83252010",
       "remaining_duration_state": "9171355adb80bef4",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "b88481eb419a246b",
+      "rooms": "a6853c44b0ae1c6d",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "cf2b91501dbb236e",
       "runtime_robustness": "e0efe11766928737",
@@ -8424,10 +8424,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom airing 5",
-     "store": "faa52d4fed7eecba"
+     "store": "e9973161814e3f53"
     },
     {
-     "all": "cbcbcb3c3b6a048c",
+     "all": "6f862aa3830f7711",
      "keys": {
       "actionable_potential_ml": "25fc0e7096fc6537",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -8446,7 +8446,7 @@
       "decision_trace": "eb4836638e668206",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "d7728eeb80ba1943",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -8555,7 +8555,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "114af57afd57faf3",
+      "rooms": "87602fbad881d5b8",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "62d1ebf23f4c8e42",
       "runtime_robustness": "0c3c414f22a70229",
@@ -8586,16 +8586,16 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom closed",
-     "store": "200b294b82adcbc6"
+     "store": "78876c8a25a6a3ea"
     }
    ],
    "network_calls": [],
-   "persisted": "92c53c20427dc868"
+   "persisted": "fae1189ff9db7522"
   },
   "no_rooms": {
    "cycles": [
     {
-     "all": "44f9e35548c5392d",
+     "all": "e8bd448d74548876",
      "keys": {
       "actionable_potential_ml": "5feceb66ffc86f38",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -8614,7 +8614,7 @@
       "decision_trace": "f904507fcdb5ac5c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "a57d23afbbfad9c1",
-      "diagnostics_upload": "f044dce38f29d036",
+      "diagnostics_upload": "76e0b001628643b0",
       "effective_adults": "86169bcf42397928",
       "effective_children": "16522468b17d5af6",
       "effective_occupants": "86169bcf42397928",
@@ -8757,7 +8757,7 @@
      "store": "9efbe40c3767f779"
     },
     {
-     "all": "fa4782a3d428b945",
+     "all": "08d378882afa87a5",
      "keys": {
       "actionable_potential_ml": "5feceb66ffc86f38",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -8776,7 +8776,7 @@
       "decision_trace": "f904507fcdb5ac5c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "a57d23afbbfad9c1",
-      "diagnostics_upload": "241e26bf37e53ab3",
+      "diagnostics_upload": "2d17a1e71a052e0a",
       "effective_adults": "86169bcf42397928",
       "effective_children": "16522468b17d5af6",
       "effective_occupants": "86169bcf42397928",
@@ -8919,7 +8919,7 @@
      "store": "9efbe40c3767f779"
     },
     {
-     "all": "75f72b627db20719",
+     "all": "f7bb50ff34bfb6d3",
      "keys": {
       "actionable_potential_ml": "5feceb66ffc86f38",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -8938,7 +8938,7 @@
       "decision_trace": "f904507fcdb5ac5c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "a57d23afbbfad9c1",
-      "diagnostics_upload": "241e26bf37e53ab3",
+      "diagnostics_upload": "2d17a1e71a052e0a",
       "effective_adults": "86169bcf42397928",
       "effective_children": "16522468b17d5af6",
       "effective_occupants": "86169bcf42397928",
@@ -9087,7 +9087,7 @@
   "sensor_trouble": {
    "cycles": [
     {
-     "all": "ca72441263191fa7",
+     "all": "ea644de256b5957d",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -9106,7 +9106,7 @@
       "decision_trace": "d571b4368b2dae79",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f9e64f165c01b77a",
-      "diagnostics_upload": "30eafd6489ff83e8",
+      "diagnostics_upload": "522db0038275b78d",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -9153,8 +9153,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "7ac6a4938043a0db",
-      "iq_state": "5d541dfaf784d906",
+      "intelligent_recommendation": "390bf28388c2a2f8",
+      "iq_state": "a6019330ed1294fe",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "483284426ecf014c",
@@ -9215,7 +9215,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "a21f6aa7f9d487b5",
+      "rooms": "cb894570150de2fb",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "a99f62983bcbeb52",
       "runtime_robustness": "1f626a2e42ae35fe",
@@ -9226,7 +9226,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -9249,7 +9249,7 @@
      "store": "372b401071fb2fbe"
     },
     {
-     "all": "05b318a5ffaad6c4",
+     "all": "32dd4eb4ce669657",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -9268,7 +9268,7 @@
       "decision_trace": "d571b4368b2dae79",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f9e64f165c01b77a",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -9315,8 +9315,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "0caf7525502535ee",
-      "iq_state": "f6558a029d33c31c",
+      "intelligent_recommendation": "cf94526132895067",
+      "iq_state": "9aeaafc10b513d4f",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -9377,7 +9377,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "493a0ed1dc91f55c",
+      "rooms": "208298509409d99f",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "c9db919d628811b3",
       "runtime_robustness": "699ccf32a6ef1a44",
@@ -9388,7 +9388,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -9411,7 +9411,7 @@
      "store": "341cefc5319ee34b"
     },
     {
-     "all": "b0e007e6f82598da",
+     "all": "222fbfde3757aec4",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -9430,7 +9430,7 @@
       "decision_trace": "d571b4368b2dae79",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f9e64f165c01b77a",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -9477,8 +9477,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "081bb69d700f9f5d",
-      "iq_state": "69e924731d0100bf",
+      "intelligent_recommendation": "2074b4a64a96030e",
+      "iq_state": "658290a075516f41",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -9539,7 +9539,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "07e93fa02dbbfecd",
+      "rooms": "078118842a3767c7",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "20ea8874975d06cf",
       "runtime_robustness": "55f05d56575e3f87",
@@ -9550,7 +9550,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ccbcd0d62f439eac",
@@ -9573,7 +9573,7 @@
      "store": "8756da897fe93ddc"
     },
     {
-     "all": "c81a950e68b9635f",
+     "all": "194cf02d1ade949b",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -9592,7 +9592,7 @@
       "decision_trace": "ce75065e685d13e9",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "6da9ebc0e85ada9d",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -9639,8 +9639,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "ef9c196db5d1897c",
-      "iq_state": "7e01478f80c5e903",
+      "intelligent_recommendation": "b48504e61635ca41",
+      "iq_state": "fdcd77b65a9a7de7",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -9701,7 +9701,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "701d40d14bc67cf3",
+      "rooms": "102596e7e66cae3b",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "87b81f2a6bfd20cf",
       "runtime_robustness": "62419a103bfc4c84",
@@ -9712,7 +9712,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "8924f77dda7d7b97",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "97a6d21df7c51e82",
@@ -9735,7 +9735,7 @@
      "store": "31252cec0c92c754"
     },
     {
-     "all": "5ddf351cae3cf7b0",
+     "all": "9a6ed9e48eb33237",
      "keys": {
       "actionable_potential_ml": "ad48ff99415b2f00",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -9754,7 +9754,7 @@
       "decision_trace": "918aef528eb7c418",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "6da9ebc0e85ada9d",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -9801,8 +9801,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "8c160485b860f673",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "d30eb7f833a1d1ce",
-      "iq_state": "13d14d005d41427e",
+      "intelligent_recommendation": "aeb3de044c28649b",
+      "iq_state": "9c49cba7c0b6b89e",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "fbd7c5a9bcfc190d",
@@ -9863,7 +9863,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "5904a38046b690c3",
+      "rooms": "f31269c77d208c84",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "19fdbfb53574d131",
       "runtime_robustness": "0863c0236fec910c",
@@ -9874,8 +9874,8 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
-      "system_check": "edcf25bd6c15d6cc",
+      "status_text": "dbaa8df3bbbda123",
+      "system_check": "8924f77dda7d7b97",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "085b2a38876eeddc",
       "theoretical_potential_total_ml": "afa472a961fbcb09",
@@ -9897,7 +9897,7 @@
      "store": "cf7e4e6c554ffa34"
     },
     {
-     "all": "f038e614ee5afd61",
+     "all": "e64d5e33fae47a7e",
      "keys": {
       "actionable_potential_ml": "6f4b6612125fb3a0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -9916,7 +9916,7 @@
       "decision_trace": "e09b6e972e640516",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "5543572bd66d397b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -10025,7 +10025,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "1b1e2d9b157ad577",
+      "rooms": "24b9d035646e57ae",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "db38f960cd306294",
       "runtime_robustness": "bed68d010ad11020",
@@ -10037,7 +10037,7 @@
       "statistics_days": "8527a891e2241369",
       "status": "f3010736707aae1a",
       "status_text": "be87de301612a835",
-      "system_check": "c6a4921288f97876",
+      "system_check": "19b2a8dd48986023",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "922c7954216ccfe7",
       "theoretical_potential_total_ml": "a4e987d17584557e",
@@ -10059,7 +10059,7 @@
      "store": "f3960d045a9a5de0"
     },
     {
-     "all": "21714a244ed80741",
+     "all": "79b02cd1e26106d6",
      "keys": {
       "actionable_potential_ml": "6f4b6612125fb3a0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -10078,7 +10078,7 @@
       "decision_trace": "a51aea1186b6461e",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "5543572bd66d397b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -10187,7 +10187,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "28a01d1b293c69ed",
+      "rooms": "d688ec4626c6bba4",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "b6baf49c1ee77ea4",
       "runtime_robustness": "365c58c9550f3eb2",
@@ -10199,7 +10199,7 @@
       "statistics_days": "8527a891e2241369",
       "status": "f3010736707aae1a",
       "status_text": "be87de301612a835",
-      "system_check": "c6a4921288f97876",
+      "system_check": "7fda5fbb855a4cd3",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "922c7954216ccfe7",
       "theoretical_potential_total_ml": "a4e987d17584557e",
@@ -10221,7 +10221,7 @@
      "store": "5d313cef7b6ab23d"
     },
     {
-     "all": "abf75888826169ac",
+     "all": "2b4221c62a966310",
      "keys": {
       "actionable_potential_ml": "aea92132c4cbeb26",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -10240,7 +10240,7 @@
       "decision_trace": "a2fa4d5ac9624925",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "e6197d1a7117f254",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -10287,7 +10287,7 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "5cc31a244d7ddd1e",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "453fc1ca1ec6c5bf",
+      "intelligent_recommendation": "8dddce3c30a91eba",
       "iq_state": "1957e66084bb4107",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
@@ -10307,7 +10307,7 @@
       "night_model_samples": "5feceb66ffc86f38",
       "night_recommendation": "a6ed80196268907a",
       "night_start_hour": "312b38dae6e996f2",
-      "night_strategy": "748e8c00601e48aa",
+      "night_strategy": "2ba27015e21fbdfd",
       "notifications_enabled": "fcbcf165908dd18a",
       "occupants": "4e07408562bedb8b",
       "operating_profile": "28ab16bed06d30fc",
@@ -10326,7 +10326,7 @@
       "overnight_hours_remaining": "2254617afd5eb0f0",
       "overnight_routine_adjustment_ml": "5feceb66ffc86f38",
       "overnight_routine_projection_ml": "219de1387a6743e5",
-      "overnight_trend_effect_ml": "03b26944890929ff",
+      "overnight_trend_effect_ml": "a770d3270c9dcded",
       "overnight_weather_effect_ml": "6feda894de06b23f",
       "pets_in_household": "fcbcf165908dd18a",
       "planner_engine": "161078e42e8fef3b",
@@ -10349,7 +10349,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "36646c133341ddd4",
+      "rooms": "ba373b5f1aa17a4c",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "fcf85fbe7b7816b2",
       "runtime_robustness": "c665f053af038172",
@@ -10361,7 +10361,7 @@
       "statistics_days": "8527a891e2241369",
       "status": "654499b4c64a7d5b",
       "status_text": "364e4e6f13fdb682",
-      "system_check": "b461376449fb72e8",
+      "system_check": "dd960e5e341051b8",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "8acc23987b8960d8",
       "theoretical_potential_total_ml": "826e27285307a923",
@@ -10380,10 +10380,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bath humidity back",
-     "store": "be711d3821b16921"
+     "store": "c10f6bf0784a43a9"
     },
     {
-     "all": "cfea440323837afe",
+     "all": "745d798a9c9c7eeb",
      "keys": {
       "actionable_potential_ml": "0b918943df0962bc",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -10402,7 +10402,7 @@
       "decision_trace": "d0527a233b35c388",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "3ad675c1c26afecf",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -10511,7 +10511,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "93db8146524ab4d3",
+      "rooms": "a10563ee16605796",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "e5e883a00b3914a8",
       "runtime_robustness": "da109e8d31626854",
@@ -10542,10 +10542,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "all recovered",
-     "store": "5c9c6927f0827217"
+     "store": "ff0ad108a886b4fd"
     },
     {
-     "all": "0bf5ee573e560c8c",
+     "all": "c11cda3209e7b2e4",
      "keys": {
       "actionable_potential_ml": "0b918943df0962bc",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -10564,7 +10564,7 @@
       "decision_trace": "3e73046d6216afcb",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "3ad675c1c26afecf",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -10673,7 +10673,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "0f63ffba1baf1f08",
+      "rooms": "abf9c75223a0b26f",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "b5aec4de78298bee",
       "runtime_robustness": "578449656bc8f9c7",
@@ -10704,10 +10704,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "closed",
-     "store": "506545fed0079d96"
+     "store": "09a1d47885de995b"
     },
     {
-     "all": "ec9ac08e9f119fd7",
+     "all": "5d52713430eaba10",
      "keys": {
       "actionable_potential_ml": "0b918943df0962bc",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -10726,7 +10726,7 @@
       "decision_trace": "59fb2e6827d4dae1",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "1f2ebcdb2d37e03b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -10835,7 +10835,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "ac6e7d08f41e64bb",
+      "rooms": "042d5f084cce68d5",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "c0771d28b9c308f0",
       "runtime_robustness": "3993d3c6ee46f9a7",
@@ -10866,10 +10866,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "recovery 1",
-     "store": "c6742b695e4432a0"
+     "store": "1baf3139d454ccad"
     },
     {
-     "all": "64513ce302aff8ad",
+     "all": "2fb155fbb64e5403",
      "keys": {
       "actionable_potential_ml": "0b918943df0962bc",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -10888,7 +10888,7 @@
       "decision_trace": "f7b05b864f7d6f88",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "4ad791a79dbdc30d",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -10997,7 +10997,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "ef3da4373e89af0d",
+      "rooms": "275d7b3d635bb358",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "adb94f570800c78a",
       "runtime_robustness": "d3bb337062e3a6e1",
@@ -11028,10 +11028,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "recovery 2",
-     "store": "23f4782ef03c48ec"
+     "store": "b277eb0eed80ce23"
     },
     {
-     "all": "85be16e63b6b45f5",
+     "all": "7b2e2c59ffa42d2c",
      "keys": {
       "actionable_potential_ml": "0b918943df0962bc",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -11050,7 +11050,7 @@
       "decision_trace": "0c8fc937b28dc1b9",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "4ad791a79dbdc30d",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -11159,7 +11159,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "cdb084e63b77af0c",
+      "rooms": "ae5fcdf06e75ffd7",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "e9fa31f5bb483fca",
       "runtime_robustness": "01392c69dddb7ee1",
@@ -11190,16 +11190,16 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "recovery 3",
-     "store": "cfff7e79d3862fad"
+     "store": "ecea58254afcd754"
     }
    ],
    "network_calls": [],
-   "persisted": "81a0596932dd2f33"
+   "persisted": "b1b5deaaa133ed09"
   },
   "structure_room_only": {
    "cycles": [
     {
-     "all": "907a2b8df47584cf",
+     "all": "7a0344521a28a0fc",
      "keys": {
       "actionable_potential_ml": "5feceb66ffc86f38",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -11218,7 +11218,7 @@
       "decision_trace": "f904507fcdb5ac5c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "69dd48e401a6d2f6",
-      "diagnostics_upload": "f044dce38f29d036",
+      "diagnostics_upload": "76e0b001628643b0",
       "effective_adults": "86169bcf42397928",
       "effective_children": "16522468b17d5af6",
       "effective_occupants": "86169bcf42397928",
@@ -11361,7 +11361,7 @@
      "store": "7420f88d4bf431d7"
     },
     {
-     "all": "36303e488030ce07",
+     "all": "cd472f2b57b142cb",
      "keys": {
       "actionable_potential_ml": "5feceb66ffc86f38",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -11380,7 +11380,7 @@
       "decision_trace": "f904507fcdb5ac5c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "69dd48e401a6d2f6",
-      "diagnostics_upload": "241e26bf37e53ab3",
+      "diagnostics_upload": "2d17a1e71a052e0a",
       "effective_adults": "86169bcf42397928",
       "effective_children": "16522468b17d5af6",
       "effective_occupants": "86169bcf42397928",
@@ -11523,7 +11523,7 @@
      "store": "7420f88d4bf431d7"
     },
     {
-     "all": "c82bfb0b162298b4",
+     "all": "46871714ccbca8bb",
      "keys": {
       "actionable_potential_ml": "5feceb66ffc86f38",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -11542,7 +11542,7 @@
       "decision_trace": "f904507fcdb5ac5c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "69dd48e401a6d2f6",
-      "diagnostics_upload": "241e26bf37e53ab3",
+      "diagnostics_upload": "2d17a1e71a052e0a",
       "effective_adults": "86169bcf42397928",
       "effective_children": "16522468b17d5af6",
       "effective_occupants": "86169bcf42397928",
@@ -11685,7 +11685,7 @@
      "store": "7420f88d4bf431d7"
     },
     {
-     "all": "aff6ac3b5d7d9256",
+     "all": "ca3adc4192c5a5e2",
      "keys": {
       "actionable_potential_ml": "5feceb66ffc86f38",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -11704,7 +11704,7 @@
       "decision_trace": "f904507fcdb5ac5c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "69dd48e401a6d2f6",
-      "diagnostics_upload": "241e26bf37e53ab3",
+      "diagnostics_upload": "2d17a1e71a052e0a",
       "effective_adults": "86169bcf42397928",
       "effective_children": "16522468b17d5af6",
       "effective_occupants": "86169bcf42397928",
@@ -11853,7 +11853,7 @@
   "summer_cooling_and_exhaust": {
    "cycles": [
     {
-     "all": "92c8b0d8467c5f3a",
+     "all": "12074d24fdce99c6",
      "keys": {
       "actionable_potential_ml": "8722616204217edd",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -11872,7 +11872,7 @@
       "decision_trace": "00a9d00450e7cf74",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "c2a34d64aa8cfea8",
-      "diagnostics_upload": "30eafd6489ff83e8",
+      "diagnostics_upload": "522db0038275b78d",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -11919,8 +11919,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "920a0e14c4b077a8",
-      "iq_state": "9603154b244edc16",
+      "intelligent_recommendation": "b3d8d394f3008e06",
+      "iq_state": "ab316cc347771892",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "483284426ecf014c",
@@ -11981,7 +11981,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "ac946b9cbe438a3d",
+      "rooms": "1634488e65132d4b",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "b12d102452dfdd22",
       "runtime_robustness": "e308e595ebfb6e84",
@@ -11992,7 +11992,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "f457880c97cd9527",
+      "status_text": "3a9cf66800e85fa7",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "67e9c3acebb154a2",
@@ -12015,7 +12015,7 @@
      "store": "8c56320a2295e414"
     },
     {
-     "all": "7266c843d146af9a",
+     "all": "12f7ef1c3af9a21c",
      "keys": {
       "actionable_potential_ml": "8722616204217edd",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -12034,7 +12034,7 @@
       "decision_trace": "05bf4466072ab869",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "c2a34d64aa8cfea8",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -12081,8 +12081,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "c4faf3b38997add8",
-      "iq_state": "bab4b959237fee00",
+      "intelligent_recommendation": "71e21778e29bb41f",
+      "iq_state": "5a83b34839607841",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "c890a655e357c861",
@@ -12143,7 +12143,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "d47cccf4aa390430",
+      "rooms": "7a2b9e47d346d32f",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "d720619ce31f84c4",
       "runtime_robustness": "8f4ee1863363bf60",
@@ -12154,7 +12154,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "f457880c97cd9527",
+      "status_text": "3a9cf66800e85fa7",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "67e9c3acebb154a2",
@@ -12177,7 +12177,7 @@
      "store": "8ad8996b79be75c1"
     },
     {
-     "all": "390397a30c277dff",
+     "all": "a97eef77bc7fc004",
      "keys": {
       "actionable_potential_ml": "8722616204217edd",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -12196,7 +12196,7 @@
       "decision_trace": "06bc65892fd5d961",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "c2a34d64aa8cfea8",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -12243,8 +12243,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "e71dc1c0cebdadf1",
-      "iq_state": "f11c542595c3e922",
+      "intelligent_recommendation": "6460216882cc7de6",
+      "iq_state": "b1cb8f2b8357ca46",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "092bce0b7879d3ee",
@@ -12305,7 +12305,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "a691fc0e833f2ab4",
+      "rooms": "f3287f1e7a8028a2",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "015ef0843566d94c",
       "runtime_robustness": "4339d59f58aac8ce",
@@ -12316,7 +12316,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "f457880c97cd9527",
+      "status_text": "3a9cf66800e85fa7",
       "system_check": "e2f7fec69e887db3",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "67e9c3acebb154a2",
@@ -12339,7 +12339,7 @@
      "store": "0c41dc27caf26b1f"
     },
     {
-     "all": "99c65f4fb2c138f6",
+     "all": "c10027275b4fd055",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -12358,7 +12358,7 @@
       "decision_trace": "1a3154851447e21d",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "a2ebcbbb5c9b7237",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -12405,8 +12405,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "bd8a8f86863435bc",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "cb8cc8255f409113",
-      "iq_state": "7564451f53c9e32a",
+      "intelligent_recommendation": "b60997fd466f5369",
+      "iq_state": "479f9d0953e6d237",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "2d468575538e6f7e",
@@ -12467,7 +12467,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "cc5d55979ba7b466",
+      "rooms": "35d6bb89fc9b7d84",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "cd8b3a545c75e72e",
       "runtime_robustness": "80dceca20d96a319",
@@ -12478,7 +12478,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "f457880c97cd9527",
+      "status_text": "3a9cf66800e85fa7",
       "system_check": "a7dbb6879039ae28",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "2c69bc9b34fb0800",
@@ -12501,7 +12501,7 @@
      "store": "8da6d197c548620a"
     },
     {
-     "all": "6c9ea2f62dd14d55",
+     "all": "f747e18251c40929",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -12520,7 +12520,7 @@
       "decision_trace": "204d48c26bd99da8",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "fb73536aee6f5edb",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -12629,7 +12629,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "8c5ba23f2424e5ed",
+      "rooms": "697b3557962cc57c",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "a4a34d87e9773d8c",
       "runtime_robustness": "c9ce073f15c893cc",
@@ -12660,10 +12660,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom open for cooling",
-     "store": "09c1bb993f23049d"
+     "store": "9db2edf3aa554374"
     },
     {
-     "all": "1e315cae7c72a3f5",
+     "all": "9636da3880463fcc",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -12682,7 +12682,7 @@
       "decision_trace": "ca58e11ad55d8e36",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "2f9d3d2c82264f1b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -12791,7 +12791,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "ba6415a7ade0a988",
+      "rooms": "b07cf8917cdbc48a",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "a2dea3f5a6f05df0",
       "runtime_robustness": "abd452f44d916490",
@@ -12822,10 +12822,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "cooling 1",
-     "store": "fe25762ef572794c"
+     "store": "f4da47b8996ca073"
     },
     {
-     "all": "b4dcf1efdd2bbea0",
+     "all": "d8ad237517821ae8",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -12844,7 +12844,7 @@
       "decision_trace": "63f0eee0841a4031",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "943dfd4219b5dc29",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -12953,7 +12953,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "3aa7c1e74a29b331",
+      "rooms": "e2b0ef18de5a9aea",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "9ac17e4c1cd838d9",
       "runtime_robustness": "2896163e6a16e4b4",
@@ -12984,10 +12984,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "cooling 2",
-     "store": "3bd14fe72422128f"
+     "store": "ae41598ab0bc817b"
     },
     {
-     "all": "1dc5f14c1a8c1021",
+     "all": "1871c9a7d5de80f7",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -13006,7 +13006,7 @@
       "decision_trace": "ce3324de93c2e9c4",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "75ff9ddff7967f64",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -13115,7 +13115,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "96fe8e5185f1f787",
+      "rooms": "db6a312aed862131",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "c52f9cfd6f0012c7",
       "runtime_robustness": "6950951f9083173f",
@@ -13146,10 +13146,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "cooling 3",
-     "store": "2b52b213f83b7654"
+     "store": "eca2a82b82b84f3f"
     },
     {
-     "all": "7522538e74f4f9e4",
+     "all": "ea4562a4e79e6647",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -13168,7 +13168,7 @@
       "decision_trace": "e36d861b9c186dff",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f1326a4bd6c68723",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -13277,7 +13277,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "5fdf17403c497adf",
+      "rooms": "0014c8ef6e1ba112",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "1b92e10a6ffb4256",
       "runtime_robustness": "3515e236671554de",
@@ -13308,10 +13308,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "cooling 4",
-     "store": "9f894af16d7c9196"
+     "store": "c1578c89511ebb02"
     },
     {
-     "all": "1a981f200fce6a06",
+     "all": "3981324449010193",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -13330,7 +13330,7 @@
       "decision_trace": "dd9993c8961b7bda",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "d4b078cd3f8da34e",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -13439,7 +13439,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "fb4809d6e9733a8b",
+      "rooms": "3bdedd9699832f95",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "4beacf82b98e0114",
       "runtime_robustness": "83b63f300d9a4e22",
@@ -13470,10 +13470,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "cooling 5",
-     "store": "07f5026370a8ea58"
+     "store": "395ea865a97409a7"
     },
     {
-     "all": "1e1a1d551593d099",
+     "all": "1e1d0031e0e1acbf",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -13492,7 +13492,7 @@
       "decision_trace": "a726e658340d8c54",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "b648a693dd1c639a",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -13601,7 +13601,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "ef496fdc4f1914e9",
+      "rooms": "6d5d16743398bd43",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "c54b2ee90c7abbb8",
       "runtime_robustness": "ccff539bee9e2a01",
@@ -13632,10 +13632,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "cooling 6",
-     "store": "bfa78799f69f19fe"
+     "store": "3349eecae52bd5a9"
     },
     {
-     "all": "0dc41e43d9798d3f",
+     "all": "f44c529197fbf4aa",
      "keys": {
       "actionable_potential_ml": "5d389f5e2e34c6b0",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -13654,7 +13654,7 @@
       "decision_trace": "efb3d31cf4eff016",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "852f88b80d28ded7",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -13763,7 +13763,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "b9b8f67f93bf78e2",
+      "rooms": "0c15b10ea91bf472",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "4f2e5aed6d40eaa7",
       "runtime_robustness": "7e07a4f9f45b36f6",
@@ -13794,10 +13794,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "bedroom closed, exhaust on",
-     "store": "5f4c921444755248"
+     "store": "8c7c34e8f28924ca"
     },
     {
-     "all": "43693cb021d1e3b0",
+     "all": "4903c047b2713f17",
      "keys": {
       "actionable_potential_ml": "eeca91fd439b6d5e",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -13816,7 +13816,7 @@
       "decision_trace": "a6c9da86d1ae5644",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "fbb62e78f6b83b8c",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -13925,7 +13925,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "a84a5f1ae073ad9b",
+      "rooms": "df19505f1598c690",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "628d8583b58eb649",
       "runtime_robustness": "0c31da2060437b42",
@@ -13956,10 +13956,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "exhaust 1",
-     "store": "c45efd6b93fed373"
+     "store": "801f15ab8edd909a"
     },
     {
-     "all": "cd7bb95e99cd40d9",
+     "all": "1b57a0fb58f081c8",
      "keys": {
       "actionable_potential_ml": "6566230e3a3ce377",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -13978,7 +13978,7 @@
       "decision_trace": "70b1bc1d3a07d322",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "541281438cd56ece",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -14087,7 +14087,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "9d8d4d854762a35b",
+      "rooms": "dda87c1c3601a4f9",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "bf453b995f807f0e",
       "runtime_robustness": "103857733e7d6d3a",
@@ -14118,10 +14118,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "exhaust 2",
-     "store": "370135df130e3352"
+     "store": "c4c0ef7b48cbc562"
     },
     {
-     "all": "52dc6c29baf138db",
+     "all": "831fd3754d633de5",
      "keys": {
       "actionable_potential_ml": "2747b7c718564ba5",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -14140,7 +14140,7 @@
       "decision_trace": "5eea82ce8bfb7d1b",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "fd361b2d5132b8b6",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -14249,7 +14249,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "66465979e3515eb2",
+      "rooms": "257409c3d2b518fb",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "cb5ba45004137509",
       "runtime_robustness": "8dfecc3f5379d32b",
@@ -14280,10 +14280,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "exhaust 3",
-     "store": "bc51f4f4202fc074"
+     "store": "e73f295173234685"
     },
     {
-     "all": "7a9ed5629ad44d59",
+     "all": "d114f7202f9a9b9b",
      "keys": {
       "actionable_potential_ml": "65a699905c026193",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -14302,7 +14302,7 @@
       "decision_trace": "391f9cd4cddcacd6",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "767e96d4d8acfb9b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -14411,7 +14411,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "591e1fb47a37b5c9",
+      "rooms": "ccfa626582d365fe",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "d6d28f26d58bebc5",
       "runtime_robustness": "55ed83c7dc52c5b1",
@@ -14442,10 +14442,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "exhaust 4",
-     "store": "2781e9095be3feb9"
+     "store": "a402f68a310d74be"
     },
     {
-     "all": "041fdf769fc1f8dc",
+     "all": "4d619a13ea3635aa",
      "keys": {
       "actionable_potential_ml": "922c7954216ccfe7",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -14464,7 +14464,7 @@
       "decision_trace": "03bd0b5c23dd5f93",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "767e96d4d8acfb9b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -14573,7 +14573,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "cf870e61f8db5895",
+      "rooms": "d1b329ffc6eee9ab",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "578c3747b2f10a50",
       "runtime_robustness": "d4e1b602a576d7d2",
@@ -14604,10 +14604,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "exhaust off",
-     "store": "19b143978855dc19"
+     "store": "b7fe02c068efcb67"
     },
     {
-     "all": "d05b6f29530c6bec",
+     "all": "b29258c42495f423",
      "keys": {
       "actionable_potential_ml": "922c7954216ccfe7",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -14626,7 +14626,7 @@
       "decision_trace": "341ba74f77c3f764",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "5450436aa4de9cee",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -14673,8 +14673,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "bd8a8f86863435bc",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "6bb4a443699cd099",
-      "iq_state": "c8c01db441dee73f",
+      "intelligent_recommendation": "4a640f3a8c82441f",
+      "iq_state": "a9d33ce9893ea63f",
       "last_learning_diagnosis": "a2514aac0b310686",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "dcfeb5f28c6eb914",
@@ -14735,7 +14735,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "11fcf9a384ebf5f1",
+      "rooms": "020e6911a93f93be",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "6da3cbd04d67ce0a",
       "runtime_robustness": "fa0a3a671d06519d",
@@ -14746,7 +14746,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6ad763fd8875e6a1",
-      "status_text": "88783142f8ddd468",
+      "status_text": "dbaa8df3bbbda123",
       "system_check": "a7dbb6879039ae28",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "064c3e311ef63912",
@@ -14766,16 +14766,16 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "settle",
-     "store": "5cabd6541cdbce67"
+     "store": "8b9a24b09f0f945f"
     }
    ],
    "network_calls": [],
-   "persisted": "e52eaa32a4e3fe4c"
+   "persisted": "1c8c7c91c28fb2ea"
   },
   "tilt_dropout_and_passive": {
    "cycles": [
     {
-     "all": "01c02a3f51c89f58",
+     "all": "0de52eee33501317",
      "keys": {
       "actionable_potential_ml": "0f8ef3377b30fc47",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -14794,7 +14794,7 @@
       "decision_trace": "a0f63ae4a8c69d6a",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "742c280a162e6793",
-      "diagnostics_upload": "30eafd6489ff83e8",
+      "diagnostics_upload": "522db0038275b78d",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -14841,8 +14841,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "91482ff11234daef",
-      "iq_state": "4d6a6a09e311cb12",
+      "intelligent_recommendation": "c99bce1428bea883",
+      "iq_state": "b8182c5f466c2cad",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "483284426ecf014c",
@@ -14903,7 +14903,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "c447a4435f5ce8a6",
+      "rooms": "e8a50ee85cbe03e4",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "eb48b928e2a22b15",
       "runtime_robustness": "d0c7e5d28b951022",
@@ -14914,7 +14914,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "000f21ac06aceb9c",
@@ -14937,7 +14937,7 @@
      "store": "96baabba5eaf02ff"
     },
     {
-     "all": "9969f9011d59b03e",
+     "all": "9bae83cd34bdfc3d",
      "keys": {
       "actionable_potential_ml": "0f8ef3377b30fc47",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -14956,7 +14956,7 @@
       "decision_trace": "0679c7b5b648262c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "742c280a162e6793",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -15003,8 +15003,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "1c9c0dbf68f5319f",
-      "iq_state": "845ab8194e633556",
+      "intelligent_recommendation": "569f016ee39557e4",
+      "iq_state": "66832f3c86b6f1f2",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -15065,7 +15065,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "41bac607154652ff",
+      "rooms": "6cd4f4ae370de87c",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "f86dd7303bd8fba9",
       "runtime_robustness": "1fd50771f32321d1",
@@ -15076,7 +15076,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "000f21ac06aceb9c",
@@ -15099,7 +15099,7 @@
      "store": "17f9fa24576b7406"
     },
     {
-     "all": "32555ce46d1672ff",
+     "all": "bfa20bc4ae60fa70",
      "keys": {
       "actionable_potential_ml": "0f8ef3377b30fc47",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -15118,7 +15118,7 @@
       "decision_trace": "0679c7b5b648262c",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "742c280a162e6793",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -15165,8 +15165,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "24591ad539814a26",
-      "iq_state": "39d4c0d196569123",
+      "intelligent_recommendation": "dc304095035e7422",
+      "iq_state": "74598a79c368034b",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -15227,7 +15227,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "d3b0cf1b3062a06d",
+      "rooms": "a220e8df752bb31a",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "e5ef7703648bf092",
       "runtime_robustness": "8f98a1e80a756aea",
@@ -15238,7 +15238,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "000f21ac06aceb9c",
@@ -15261,7 +15261,7 @@
      "store": "1792230e6c169a97"
     },
     {
-     "all": "3ae8a577b824cd88",
+     "all": "fe95363c541aeffa",
      "keys": {
       "actionable_potential_ml": "0f8ef3377b30fc47",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -15280,7 +15280,7 @@
       "decision_trace": "c9b9d3f7b8f418af",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "742c280a162e6793",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -15327,8 +15327,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "86034c95288e08bc",
-      "iq_state": "900dbd8431346c7d",
+      "intelligent_recommendation": "7caaa43101be9b6b",
+      "iq_state": "5ef619e097828e89",
       "last_learning_diagnosis": "12ae32cb1ec02d01",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "1e1c409f378910da",
@@ -15389,7 +15389,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "7fa81bb1db88dbef",
+      "rooms": "1105289b6fbc01c8",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "ec27c5083e521f34",
       "runtime_robustness": "a13980f2972a9442",
@@ -15400,7 +15400,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "82ddacb6f7359749",
+      "status_text": "ac503929b677f33c",
       "system_check": "6fe418db605269eb",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "000f21ac06aceb9c",
@@ -15423,7 +15423,7 @@
      "store": "609886d37505cfdc"
     },
     {
-     "all": "fe44f12f69ccecac",
+     "all": "8f19d2f41ecc5ef5",
      "keys": {
       "actionable_potential_ml": "28dae7c8bde2f3ca",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -15442,7 +15442,7 @@
       "decision_trace": "bb3daffa58c819aa",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f6ca9d8c744312fb",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -15551,7 +15551,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "3fabcd4f82567d88",
+      "rooms": "c2c7186fbbe86aef",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "e48a6f5e99404c59",
       "runtime_robustness": "304014a5a55ce7d7",
@@ -15582,10 +15582,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "tilted 1",
-     "store": "3b6eb048e335d475"
+     "store": "ced2b49ea1b72e80"
     },
     {
-     "all": "7ed90f79d6a0680c",
+     "all": "1da7ab24ec6b758d",
      "keys": {
       "actionable_potential_ml": "28dae7c8bde2f3ca",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -15604,7 +15604,7 @@
       "decision_trace": "6904749a595ca147",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "9d04f0e519b7832a",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -15713,7 +15713,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "59bb703559813a9c",
+      "rooms": "9e0ccd81350a09e4",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "3153e63227b3a900",
       "runtime_robustness": "c12eb79b5c11f584",
@@ -15744,10 +15744,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "tilted 2",
-     "store": "c37357425c16eb46"
+     "store": "6100250ee67b70c7"
     },
     {
-     "all": "7621361ece45b904",
+     "all": "80057696e0e5f310",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -15766,7 +15766,7 @@
       "decision_trace": "b7bfad4dd371240b",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "db61f42ac3540596",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -15875,7 +15875,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "d895137f43eb84c1",
+      "rooms": "546687b140393187",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "cb79aecf4df1e37a",
       "runtime_robustness": "3adec81b28e0eab3",
@@ -15906,10 +15906,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "tilted 3",
-     "store": "6e027d2a64c20a0f"
+     "store": "37b93a12a079d4b5"
     },
     {
-     "all": "df178eea86cc1149",
+     "all": "a4d3af7a7008cbfe",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -15928,7 +15928,7 @@
       "decision_trace": "2ab649cf6621985b",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "377f3fd9c0c3eceb",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -16037,7 +16037,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "aa71bb15c730b447",
+      "rooms": "9f96167dd4fdd591",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "64e0b4f2b119f7be",
       "runtime_robustness": "5d9a8ddd94c35957",
@@ -16068,10 +16068,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "tilted 4",
-     "store": "9864806e2f2701ee"
+     "store": "ca0101e99d2d54c1"
     },
     {
-     "all": "39c51c9504b059c3",
+     "all": "2421b46918c5ba09",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -16090,7 +16090,7 @@
       "decision_trace": "44a2a313190735c9",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "37f2523a6254731b",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -16199,7 +16199,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "33e1a238d0b99f84",
+      "rooms": "5b5fbced8672f5a6",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "47e53707c7a75b55",
       "runtime_robustness": "17b79560ff51f352",
@@ -16230,10 +16230,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "tilted 5",
-     "store": "3e0ac9394f05e98f"
+     "store": "a396f992789127fc"
     },
     {
-     "all": "518a940fff7430e5",
+     "all": "b4b96c85f439ae61",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -16252,7 +16252,7 @@
       "decision_trace": "913b6aa2b166b747",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "05642852f38acae9",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -16361,7 +16361,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "5ab73f709888022e",
+      "rooms": "6275fce77184d3d5",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "9e06c1f6089b0f9e",
       "runtime_robustness": "9e6804bf3ee52eab",
@@ -16392,10 +16392,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "tilted 6",
-     "store": "9afa428f9ab3c904"
+     "store": "fd7b71a73630383c"
     },
     {
-     "all": "f6234e50a9fe1212",
+     "all": "d402d54867224c07",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -16414,7 +16414,7 @@
       "decision_trace": "913b6aa2b166b747",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "05642852f38acae9",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -16523,7 +16523,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "1ada6459385007b8",
+      "rooms": "db8e27bf1c9129ce",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "2dda91c6b026cbc3",
       "runtime_robustness": "a3b389038701f9c6",
@@ -16554,10 +16554,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "radio drop-out",
-     "store": "fbe47758fa4d00fb"
+     "store": "de3e258270a329af"
     },
     {
-     "all": "dfc661eeac7683c4",
+     "all": "67b65ee1ad84dd02",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -16576,7 +16576,7 @@
       "decision_trace": "67b519143eda857a",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "7b3e6970de738c61",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -16685,7 +16685,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "8443fd8a90b627e6",
+      "rooms": "e71a9e93bd92a2d9",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "b25cf99a433ff49a",
       "runtime_robustness": "87acfe6c096e7998",
@@ -16716,10 +16716,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "still dropped",
-     "store": "33d050ba1f7519c1"
+     "store": "2574fe5b0777925b"
     },
     {
-     "all": "91cc329aed2974f0",
+     "all": "ecdb58bb89ab6262",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -16738,7 +16738,7 @@
       "decision_trace": "67b519143eda857a",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "7b3e6970de738c61",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -16847,7 +16847,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "7e489264cd1995da",
+      "rooms": "c1812693d3f0508f",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "f3ab3867b131b82c",
       "runtime_robustness": "3b0a45bbd9f04342",
@@ -16878,10 +16878,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "back: fully open",
-     "store": "454c355e6b1b5225"
+     "store": "96433a44dea91ed7"
     },
     {
-     "all": "f2a21e99bcb6ebdd",
+     "all": "84f3f7f848a62e82",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -16900,7 +16900,7 @@
       "decision_trace": "7333341dfbf2fdf3",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "2bbb9e7d56486958",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -17009,7 +17009,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "f412d76728e1b355",
+      "rooms": "83830851cad70429",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "5db7b502c75558cc",
       "runtime_robustness": "b019d3325d318b06",
@@ -17040,10 +17040,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "open 1",
-     "store": "7a86429b11b40b55"
+     "store": "1aecb283f57ac242"
     },
     {
-     "all": "e1a04ee860954838",
+     "all": "f04bf2811ca92a01",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -17062,7 +17062,7 @@
       "decision_trace": "f7180d1ce0d700af",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "2bbb9e7d56486958",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -17171,7 +17171,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "3b698f46cffd49a7",
+      "rooms": "c15f912702a918fc",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "8c1d4fa7980060cc",
       "runtime_robustness": "98658b60e1e5947b",
@@ -17202,10 +17202,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "open 2",
-     "store": "18962884cc70785f"
+     "store": "634ccf4c2d46fbbd"
     },
     {
-     "all": "b0a69f236d7a6368",
+     "all": "6053bfdc219946ac",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -17224,7 +17224,7 @@
       "decision_trace": "20c3c3d6c26f42b5",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "35b8bd2ce8240958",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -17333,7 +17333,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "6f9bce566469c143",
+      "rooms": "6578ebe3c29b9ee0",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "005f9bcab578c86b",
       "runtime_robustness": "1fdba1069c171a33",
@@ -17364,10 +17364,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "open 3",
-     "store": "424a5a6723ecf868"
+     "store": "72cc2e8d788c2a00"
     },
     {
-     "all": "54ec5c9967b48404",
+     "all": "98a1df873964bff4",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -17386,7 +17386,7 @@
       "decision_trace": "6bf192e75ea52a4d",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "35b8bd2ce8240958",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -17495,7 +17495,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "0080da69fffd6b01",
+      "rooms": "f9e0aa71b2d396a3",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "0bb2e900d31e40a0",
       "runtime_robustness": "2f936f4a73351a60",
@@ -17526,10 +17526,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "open 4",
-     "store": "0f3eec1ac20a5b4f"
+     "store": "02abc325f2963407"
     },
     {
-     "all": "93a323d777f3e0da",
+     "all": "ff40d70c1f00d239",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -17548,7 +17548,7 @@
       "decision_trace": "6bf192e75ea52a4d",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "21ad148b8080c91e",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -17657,7 +17657,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "a1aade04deb0f91e",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "77800394c0db85f3",
+      "rooms": "fbeb0daf1fc16dd0",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "9d2b57769645cfa9",
       "runtime_robustness": "db0099342b52b50d",
@@ -17688,10 +17688,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "closed",
-     "store": "f8c52591e17389c9"
+     "store": "d3e23a539563155f"
     },
     {
-     "all": "ecd462f087022309",
+     "all": "3034c10d00ff1ec0",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -17710,7 +17710,7 @@
       "decision_trace": "9a1381d907a4f8ee",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "fb710a837d32324c",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -17819,7 +17819,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "04d213f399ec51f5",
+      "rooms": "0f0bee3fe652b073",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "b339243d23188143",
       "runtime_robustness": "cf13f235fcfd5d45",
@@ -17850,10 +17850,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen flap open",
-     "store": "f1553391bc6289e1"
+     "store": "a0776b4eccc81862"
     },
     {
-     "all": "d91c8d6f243eff25",
+     "all": "0ad6e045b44c0bb0",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -17872,7 +17872,7 @@
       "decision_trace": "9a1381d907a4f8ee",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "fb710a837d32324c",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -17981,7 +17981,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "8019d69538e509ee",
+      "rooms": "ba6e4b6315511a45",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "40f92d9cbdc8550f",
       "runtime_robustness": "5e8f155db98f9058",
@@ -18012,10 +18012,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "kitchen flap closed",
-     "store": "ac7f8c0517055a42"
+     "store": "cf697601f863af14"
     },
     {
-     "all": "010107276a3078a6",
+     "all": "3381ac3ab3fef133",
      "keys": {
       "actionable_potential_ml": "1253e9373e781b75",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -18034,7 +18034,7 @@
       "decision_trace": "d5daff57e7b3878f",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "43896f6f0961b735",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -18143,7 +18143,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "2a26dd954f9653af",
+      "rooms": "04516e8f2f0ae805",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "8f0c27aaa8d9e55f",
       "runtime_robustness": "173980f570e02aed",
@@ -18174,10 +18174,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "front door open",
-     "store": "f6a44b5871f3c41e"
+     "store": "49b299f8e249c001"
     },
     {
-     "all": "3ba6551c95457a75",
+     "all": "b385b4d8bda85328",
      "keys": {
       "actionable_potential_ml": "5ef6fdf32513aa7c",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -18196,7 +18196,7 @@
       "decision_trace": "41e66965a69656a2",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "94ea0594fd081484",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -18305,7 +18305,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "3569767bac9570ad",
+      "rooms": "550772ba52033f09",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "9293e1554a9005d3",
       "runtime_robustness": "49602fa27226135a",
@@ -18336,10 +18336,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "door open 1",
-     "store": "c2c3d7f80655a7a5"
+     "store": "3258e4706c22f883"
     },
     {
-     "all": "7b189b85d81a35ec",
+     "all": "9436c7b48e9e80a5",
      "keys": {
       "actionable_potential_ml": "bdd2d3af3a5a1213",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -18358,7 +18358,7 @@
       "decision_trace": "4f247ee2877d2da7",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f0be2deb3a7038b3",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -18467,7 +18467,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "dd434421013ebdcf",
+      "rooms": "22739b66b9cfe358",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "d80f2fc3fa621228",
       "runtime_robustness": "b66a7962adaf8785",
@@ -18498,10 +18498,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "door open 2",
-     "store": "7f23cd5b98dbb1e3"
+     "store": "ca4ad6bb7df8e952"
     },
     {
-     "all": "1fa5ad052d2d4069",
+     "all": "58e710022e62504c",
      "keys": {
       "actionable_potential_ml": "bdd2d3af3a5a1213",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -18520,7 +18520,7 @@
       "decision_trace": "3d2075eb57389768",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f5ea2d95e809f46c",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -18629,7 +18629,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "e1beb7b57a0168b7",
+      "rooms": "60abaf84934b1318",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "63e4c8db9cf6bbf7",
       "runtime_robustness": "332122901293bbf0",
@@ -18660,10 +18660,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "door open 3",
-     "store": "e446279e61993bb3"
+     "store": "af5ea1ed3e93bcd2"
     },
     {
-     "all": "a20fa83b4d27ec89",
+     "all": "2dccf840a9dd61d0",
      "keys": {
       "actionable_potential_ml": "bdd2d3af3a5a1213",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -18682,7 +18682,7 @@
       "decision_trace": "3d2075eb57389768",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "f5ea2d95e809f46c",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -18791,7 +18791,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "7b4dd2fddf7f69ad",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "4fb8d6b0fb8e3aa6",
+      "rooms": "1d36b1a8f15fda46",
       "routine_night_maturity": "6b86b273ff34fce1",
       "runtime_health": "e11a89b24eed3a60",
       "runtime_robustness": "3288db0c7d86ad37",
@@ -18822,10 +18822,10 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "front door closed",
-     "store": "ef8f29e92b306b88"
+     "store": "83c056ca6dabe2e7"
     },
     {
-     "all": "606d49d2db3996eb",
+     "all": "9836b8c92e921e27",
      "keys": {
       "actionable_potential_ml": "bdd2d3af3a5a1213",
       "active_presence_sensors": "4f53cda18c2baa0c",
@@ -18844,7 +18844,7 @@
       "decision_trace": "0a2a8c1afd2bcb33",
       "decision_trace_engine": "161078e42e8fef3b",
       "diagnostics": "d561b2cce82928f4",
-      "diagnostics_upload": "9bf19186dfd208d5",
+      "diagnostics_upload": "b90f0a21c7b20075",
       "effective_adults": "86169bcf42397928",
       "effective_children": "a51162aeeb057ca4",
       "effective_occupants": "1c1ffc8112d9b134",
@@ -18891,8 +18891,8 @@
       "house_ventilation_mode": "fcbcf165908dd18a",
       "initial_duration_estimate_min": "1c1ffc8112d9b134",
       "intelligence_engine": "0ac875d28fe84771",
-      "intelligent_recommendation": "081b88e1faec85a6",
-      "iq_state": "bd942e60a38cc124",
+      "intelligent_recommendation": "43a5188f33038c8f",
+      "iq_state": "45d65e147c0bbb7a",
       "last_learning_diagnosis": "fe0e2c12fbc8a65e",
       "last_ventilation": "74234e98afe7498f",
       "learning_components": "3250160442f66784",
@@ -18953,7 +18953,7 @@
       "remaining_duration_reason": "74234e98afe7498f",
       "remaining_duration_state": "dbf9868785714c25",
       "room_sort_order": "3f1fef185f2d4284",
-      "rooms": "a45553e9823b3c2e",
+      "rooms": "23fb07f03e035162",
       "routine_night_maturity": "5feceb66ffc86f38",
       "runtime_health": "015fb09b57da150f",
       "runtime_robustness": "bbb4639ad8a005e9",
@@ -18964,7 +18964,7 @@
       "soft_presence_score": "16522468b17d5af6",
       "statistics_days": "8527a891e2241369",
       "status": "6f953e7316590ef0",
-      "status_text": "a0f04041183cd52b",
+      "status_text": "11e12fa4bd8137f5",
       "system_check": "a7dbb6879039ae28",
       "temperature_change_live_c": "16522468b17d5af6",
       "theoretical_actionable_potential_ml": "ee377871c73631fd",
@@ -18984,11 +18984,11 @@
       "wind_speed": "2894248d90b05c55"
      },
      "label": "settle",
-     "store": "ee811ab975ba3914"
+     "store": "cbb44efa95b79b25"
     }
    ],
    "network_calls": [],
-   "persisted": "7326c4304cd8f5f5"
+   "persisted": "403fd9710df01aeb"
   }
  },
  "schema": 1

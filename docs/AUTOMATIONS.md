@@ -20,7 +20,7 @@ FreshAirIQ **decides** – and does **not** switch devices on its own. Only cove
 
 | Entity (example) | States / value | Typical use |
 | --- | --- | --- |
-| `sensor.<room>_action` | `ventilate`, `continue_ventilating`, `close`, `wait`, `do_not_ventilate`, `ventilate_for_cooling`, `okay`, `check_sensor`, `monitor_only`, `ventilate_indirectly` (room without its own opening contact: air via a connected room), `open_fully` (reserved) | **Most important trigger** per room |
+| `sensor.<room>_action` | `ventilate`, `continue_ventilating`, `close`, `wait`, `do_not_ventilate`, `ventilate_for_cooling`, `okay`, `check_sensor`, `ventilate_indirectly` (room without its own opening contact: air via a connected room), `open_fully` (reserved); for a room without “Include in FreshAirIQ calculations” (internal room status `monitor_only`, the default when imported from Home Assistant) the state is `unavailable` – an automation cannot react to `monitor_only` | **Most important trigger** per room |
 | `sensor.<room>_recommendation` | every action value plus `ventilate_later` and `monitor_open` (long opening is being monitored) | Effective recommendation taking the whole-home decision into account |
 | `binary_sensor.<room>_close_recommended` | `on` / `off` | "Close the window" announcement |
 | `binary_sensor.<room>_moisture_source_active` (0.26.5.1+) | `on` while an internal moisture source is detected (shower, bath, cooking …); attributes `source` (`shower`, `bath`, `sauna`, `cooking`, `washing_machine`, `dryer`, `ironing_station`, `laundry_drying` or empty = not identified), `confidence`, `rate_ml_min`, `generated_ml`, `started_at`, `last_ended_at`, `recovery` | bathroom fan only after showering; enabled for rooms with a configured moisture source, otherwise present but disabled |
@@ -116,7 +116,7 @@ Only for rooms with the fan's "Automatic control". Fires when the state, the com
 
 From 0.26.5.5 the room result's `fan_automation` also carries `follow_up_until` (end of the follow-up time while it runs) and `runtime_limit_at` (latest automatic stop by the maximum runtime) – fixed points in time that do not change every minute. With the room setting "Other automation controls the fan" (switch, helper or timer, e.g. for Alexa after the dryer) FreshAirIQ leaves the fans to that automation while it is on and never switches them off.
 
-**From 0.26.7.0: global automation lock.** Under Notifications & energy → "Automation lock" an entity can be chosen (e.g. `input_boolean.holidays`; a switch, binary sensor, timer or schedule works too). While it is on FreshAirIQ starts no automatic device action: no covers, no exhaust fan switched on. A fan FreshAirIQ switched on itself is switched off once (its result is followed); devices switched by hand or by other automations are left alone. Recommendations, warnings, messages and diagnostics keep running – `fan_automation.state` is then `locked` (or `stopping` while its own switch-off runs), so the fan is your task again. When the lock ends FreshAirIQ decides the situation anew; no commands are queued. An unavailable or deleted lock entity does not lock. Your own automations can read the status entity "Automation lock" (attributes `lock_entity`, `lock_entity_state`, `configured`) – FreshAirIQ cannot pause other automations by itself.
+**From 0.26.7.0: global automation lock.** Under Notifications & energy → "Automation lock" an entity can be chosen (e.g. `input_boolean.holidays`; a switch, binary sensor, timer or schedule works too). While it is on FreshAirIQ starts no automatic device action: no covers, no exhaust fan switched on. A fan FreshAirIQ switched on itself is switched off once (its result is followed); devices switched by hand or by other automations are left alone. Recommendations, warnings, messages and diagnostics keep running – `fan_automation.state` is then `locked` (or `stopping` while its own switch-off runs), so the fan is your task again. When the lock ends FreshAirIQ decides the situation anew; no commands are queued. An unavailable or deleted lock entity does not lock. Your own automations can read the status entity "Automation lock" (attributes `lock_entity`, `lock_entity_state`, `configured`) – FreshAirIQ cannot pause other automations by itself. **From 0.26.7.3:** several entities can be chosen (e.g. holidays, a short absence, a party); the lock is on while one of them is `on`, `true`, `active` or `paused`, and it ends only when none is active any more. Unknown, unavailable or deleted sources count as inactive. A single entity saved earlier is taken over. With several sources the status entity also shows `lock_entities`, `active_lock_entities` and `lock_entity_states`; it is enabled when the first source is saved (one you disabled stays off), and a changed source takes effect at once. Optional "Pause ventilation notifications as well" (default: off): while locked there are no regular ventilation notifications for rooms, the house, reminders and the night strategy and no matching `freshairiq_notification` events; sensor and mould warnings, the dashboard and diagnostics continue. When the lock ends only the current situation is reported, missed notifications are not sent afterwards.
 
 ### Which signal for what?
 
@@ -279,9 +279,11 @@ FreshAirIQ understands **3-state contacts** (`closed` / `tilted` / `open`) and l
 
 | bottom contact | top contact | helper shows |
 | --- | --- | --- |
-| open | any | `open` |
+| open | open or closed | `open` |
 | closed | open | `tilted` |
 | closed | closed | `closed` |
+| unknown, unavailable or missing | any | `unknown` |
+| any | unknown, unavailable or missing | `unknown` |
 
 ```yaml
 template:
@@ -290,19 +292,21 @@ template:
         unique_id: bedroom_window_state
         device_class: enum
         state: >
-          {% if is_state('binary_sensor.bedroom_window_bottom', 'on') %}open
-          {% elif is_state('binary_sensor.bedroom_window_top', 'on') %}tilted
+          {% set bottom = states('binary_sensor.bedroom_window_bottom') %}
+          {% set top = states('binary_sensor.bedroom_window_top') %}
+          {% if bottom not in ['on', 'off'] or top not in ['on', 'off'] %}unknown
+          {% elif bottom == 'on' %}open
+          {% elif top == 'on' %}tilted
           {% else %}closed{% endif %}
         availability: >
-          {{ states('binary_sensor.bedroom_window_bottom') not in ['unknown', 'unavailable']
-             and states('binary_sensor.bedroom_window_top') not in ['unknown', 'unavailable'] }}
+          {{ states('binary_sensor.bedroom_window_bottom') in ['on', 'off'] and states('binary_sensor.bedroom_window_top') in ['on', 'off'] }}
         attributes:
           options: "{{ ['closed', 'tilted', 'open'] }}"
 ```
 
 Without YAML: **Settings → Devices & services → Helpers → Create helper → Template → Template sensor**, paste just the state template and replace both entity IDs with yours; FreshAirIQ then recognises the sensor as a 3-state contact at the latest on the first tilt. Step by step: [README.md](../README.md).
 
-Logic: bottom open → window **open** (when the window is turned open, both contacts open); only top open → **tilted**; both closed → **closed**. Please **don't** enable the "Passage door" option for helpers like this.
+Logic: the template first checks that both contacts report `on` or `off` – otherwise (unknown, unavailable, entity missing) it reports `unknown`, never "closed". Then: bottom open → window **open** (when the window is turned open, both contacts open); only top open → **tilted**; both closed → **closed**. Please **don't** enable the "Passage door" option for helpers like this.
 
 ### Rooms without their own window (hallway, guest WC, utility room, storage room)
 

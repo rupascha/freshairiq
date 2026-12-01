@@ -14,16 +14,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientTimeout
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from custom_components.freshairiq import telemetry as telemetry_module
 from custom_components.freshairiq import telemetry_reports
 from custom_components.freshairiq.const import DOMAIN
-from custom_components.freshairiq.diagnostic_transport import next_nightly_upload_time
 from custom_components.freshairiq.diagnostics import FreshAirIQDiagnosticsRecorder
 from custom_components.freshairiq.telemetry import (
     FreshAirIQDiagnosticsClient,
@@ -45,9 +45,10 @@ class Hub:
         self.calls: list[tuple[str, Any, Any]] = []
         self.blocker: asyncio.Event | None = None
         self.reached = asyncio.Event()
-        for path in ("/v1/enroll", "/v1/activity", "/v1/diagnostics/chunks", "/v1/feedback",
-                     "/v1/client-errors", "/v1/support/diagnostics"):
+        for path in ("/v1/enroll", "/v1/activity", "/v1/diagnostics/schedule", "/v1/diagnostics/slot", "/v1/diagnostics/chunks",
+                     "/v1/feedback", "/v1/client-errors", "/v1/support/diagnostics"):
             aioclient_mock.post(f"{HUB}{path}", side_effect=self._answer)
+        aioclient_mock.get(f"{HUB}/v1/status", side_effect=self._answer)
 
     def queue(self, path: str, **kwargs: Any) -> None:
         self.queues[path].append(kwargs)
@@ -61,8 +62,26 @@ class Hub:
             self.reached.set()
             await self.blocker.wait()
         self.calls.append((path, data, None))
-        spec = self.queues[path].pop(0) if self.queues[path] else self.defaults.get(path, {"json": {"ok": True}})
+        spec = self.queues[path].pop(0) if self.queues[path] else self.defaults.get(path, self._default(path, data))
         return AiohttpClientMockResponse(method=method, url=url, **spec)
+
+    @staticmethod
+    def _default(path: str, data: Any = None) -> dict[str, Any]:
+        if path == "/v1/diagnostics/chunks" and data:
+            # 0.26.7.3: the reply names the batch; its last chunk completes it.
+            chunk = _gunzip_json(data)
+            last = chunk["chunk_index"] + 1 == chunk["chunk_count"]
+            return {"json": {"accepted": True, "batch_id": chunk["batch_id"], "chunk_id": chunk["chunk_id"],
+                             "received_chunks": chunk["chunk_index"] + 1, "chunk_count": chunk["chunk_count"], "complete": last}}
+        if path in ("/v1/diagnostics/schedule", "/v1/status"):
+            # a hub without daily assignments and batch status (before 0.3.3.99): daily sends wait for an assignment
+            return {"status": 404}
+        if path != "/v1/diagnostics/slot":
+            return {"json": {"ok": True}}
+        # 0.26.7.3: the hub has free capacity and releases the upload at once.
+        now = dt_util.utcnow()
+        return {"json": {"slot_id": "slot-ha-test", "upload_at": now.isoformat(),
+                         "valid_until": (now + timedelta(minutes=30)).isoformat(), "immediate": True, "reused": False}}
 
     def paths(self) -> list[str]:
         return [path for path, _data, _headers in self.calls]
@@ -112,6 +131,19 @@ class FakeRecorder:
         return dict(self.export)
 
 
+def _diagnosis(installation_id: str) -> dict[str, Any]:
+    """A complete local test diagnosis of this anonymous installation (one record)."""
+    return {
+        "schema_version": 10, "freshairiq_version": "0.26.7.3", "exported_at": "2026-11-27T01:00:00+00:00",
+        "field_test": {"anonymous_installation_id": installation_id, "runtime_environment": {"home_assistant_version": "2026.11.2"},
+                       "observation": {"record_count": 1}, "freshairiq_version_history": [], "home_assistant_version_history": [],
+                       "known_clients": []},
+        "test_dossier": {"record_count": 1, "configuration": {"rooms": [{"key": "living", "name": "Wohnzimmer"}]},
+                         "forecast_validation": {}, "forecast_backtest": {}},
+        "records": [{"timestamp": "2026-11-27T00:30:00+00:00", "rooms": [{"key": "living", "name": "Wohnzimmer"}]}],
+    }
+
+
 def _client(hass, entry, recorder, endpoint: str = HUB, **kwargs) -> FreshAirIQDiagnosticsClient:
     return FreshAirIQDiagnosticsClient(hass, entry, recorder, endpoint=endpoint, **kwargs)
 
@@ -145,14 +177,13 @@ def test_normalise_hub_base_accepts_only_safe_endpoints(endpoint: str, expected:
 # --------------------------------------------------------------------------- scheduled uploads
 
 
-async def test_start_heartbeat_and_nightly_slot_timer_upload(hass, berlin, hass_storage, hub, freezer) -> None:
+async def test_start_heartbeat_and_daily_time_timer_upload(hass, berlin, hass_storage, hub, freezer) -> None:
     freezer.move_to("2026-10-15T12:00:00+02:00")
     entry = _entry(hass)
     recorder = FreshAirIQDiagnosticsRecorder(hass, entry.entry_id, "test")
-    identity = await recorder.async_get_identity()
     _seed(hass_storage, entry, {
         "diagnostics_first_seen_at": "2026-10-01T10:00:00+02:00",
-        "last_success_at": "2026-10-14T03:00:00+02:00",
+        "last_success_at": "2026-10-14T12:00:00+02:00",
         "client_token": TOKEN,
         "hub_enrolled": True,
     })
@@ -160,19 +191,29 @@ async def test_start_heartbeat_and_nightly_slot_timer_upload(hass, berlin, hass_
     await client.async_start()
     await hass.async_block_till_done()
 
-    # Daytime start: heartbeat only, no diagnostic payload, slot timer armed for tonight.
-    assert hub.paths() == ["/v1/activity"]
-    assert client.status["state"] == "waiting"
-    slot = next_nightly_upload_time(dt_util.now(), identity["installation_id"])
-    assert client._slot_armed_for == slot.isoformat()
-    assert dt_util.as_local(slot).date().isoformat() == "2026-10-16"
-    assert timedelta(minutes=30) <= slot - dt_util.start_of_local_day(slot) < timedelta(hours=6)
+    # Start: heartbeat and the question for a daily assignment; this hub has no route yet (404). No diagnostic
+    # payload and no local daily time: the timer is armed for the next question an hour later.
+    assert hub.paths() == ["/v1/activity", "/v1/diagnostics/schedule"]
+    assert client.status["state"] == "schedule_pending" and client.status["daily_upload_time"] is None
+    retry = dt_util.now() + timedelta(hours=1)
+    assert datetime.fromisoformat(client._slot_armed_for) == retry  # the same instant, whatever its ISO offset
 
-    # A second check at the same time must not re-arm or re-send the heartbeat.
+    # A second check at the same time must not re-arm, re-send the heartbeat or ask again.
     client.request_check()
     await hass.async_block_till_done()
-    assert hub.paths() == ["/v1/activity"]
-    assert client._slot_armed_for == slot.isoformat()
+    assert hub.paths() == ["/v1/activity", "/v1/diagnostics/schedule"]
+    assert datetime.fromisoformat(client._slot_armed_for) == retry
+
+    # The route is back, without a restart: the timer asks again and stores the hub's time.
+    slot = datetime(2026, 10, 15, 15, 20, tzinfo=dt_util.get_default_time_zone())
+    hub.queue("/v1/diagnostics/schedule", **_assignment(slot, "sched-timer-0001"))
+    freezer.move_to(retry + timedelta(seconds=1))
+    async_fire_time_changed(hass, retry + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    assert hub.paths() == ["/v1/activity", "/v1/diagnostics/schedule", "/v1/diagnostics/schedule"]
+    assert datetime.fromisoformat(client._slot_armed_for) == slot
+    assert client.status["next_scheduled_upload"] == dt_util.as_utc(slot).isoformat()
+    assert client.status["daily_upload_time"] == "15:20"
 
     # Test note (0.26.6.1): the check task starts eagerly in the slot callback; moving the clock by 2 s right after
     # firing (while the upload could still be running) made the recorded upload time depend on scheduling (slot or
@@ -183,7 +224,7 @@ async def test_start_heartbeat_and_nightly_slot_timer_upload(hass, berlin, hass_
     async_fire_time_changed(hass, fired)
     await hass.async_block_till_done()
 
-    assert "/v1/diagnostics/chunks" in hub.paths()
+    assert hub.paths()[-2:] == ["/v1/diagnostics/slot", "/v1/diagnostics/chunks"]
     status = client.status
     assert status["state"] == "sent"
     assert status["last_success_at"] == dt_util.now().isoformat()
@@ -193,10 +234,12 @@ async def test_start_heartbeat_and_nightly_slot_timer_upload(hass, berlin, hass_
     assert headers["Content-Encoding"] == "gzip"
     assert headers["Authorization"] == f"Bearer {TOKEN}"
     assert headers["Idempotency-Key"] == headers["X-FreshAirIQ-Chunk-ID"]
+    assert headers["X-FreshAirIQ-Slot-ID"] == "slot-ha-test"
     chunk = _gunzip_json(hub.calls[[p for p, *_ in hub.calls].index("/v1/diagnostics/chunks")][1])
     assert chunk["batch_id"] == status["last_batch_id"]
-    # Next night's slot is armed again after the upload.
-    assert client._slot_armed_for == (slot + timedelta(days=1)).isoformat()
+    # The next day's time is armed again after the upload.
+    assert datetime.fromisoformat(client._slot_armed_for) == slot + timedelta(days=1)
+    assert json.loads(hub.calls[[p for p, *_ in hub.calls].index("/v1/diagnostics/slot")][1])["schedule_id"] == "sched-timer-0001"
     assert hass_storage[_store_key(entry)]["data"]["last_success_at"] == status["last_success_at"]
 
     await client.async_stop()
@@ -223,19 +266,27 @@ async def test_start_twice_is_idempotent_and_first_start_records_first_seen(hass
     await client.async_stop()
 
 
-async def test_start_survives_unreadable_state_store(hass, berlin, hub, monkeypatch) -> None:
-    entry = _entry(hass, {"diagnostics_consent": "unset"})
+async def test_start_survives_unreadable_state_store(hass, berlin, hass_storage, hub, monkeypatch) -> None:
+    entry = _entry(hass)
+    kept = {"diagnostics_first_seen_at": "2026-01-01T00:00:00+01:00", "client_token": TOKEN, "hub_enrolled": True,
+            "daily_schedule": {"schedule_id": "sched-kept-0001", "daily_minute_utc": 540, "next_upload_at": "2026-11-28T09:00:00+00:00"}}
+    _seed(hass_storage, entry, dict(kept))
     client = _client(hass, entry, FakeRecorder())
+    real_load = client._store.async_load
 
     async def broken_load():
-        raise ValueError("corrupt json")
+        raise OSError("read error")
 
     monkeypatch.setattr(client._store, "async_load", broken_load)
     await client.async_start()
     await hass.async_block_till_done()
-    assert client._started is True
-    assert "diagnostics_first_seen_at" in client._state
+    assert client._started is True and client._state_unreadable is True
+    assert hub.calls == []  # neither registered nor booked from the unread state
     await client.async_stop()
+    assert hass_storage[_store_key(entry)]["data"] == kept  # the store was not overwritten
+    monkeypatch.setattr(client._store, "async_load", real_load)
+    assert await client._async_load_state() is True
+    assert client._state["client_token"] == TOKEN and client._state["daily_schedule"] == kept["daily_schedule"]
 
 
 async def test_first_sync_waits_for_onboarding_grace_then_uploads(hass, berlin, hass_storage, hub, freezer) -> None:
@@ -247,11 +298,12 @@ async def test_first_sync_waits_for_onboarding_grace_then_uploads(hass, berlin, 
     client = _client(hass, entry, recorder)
     await client._store.async_load()
     client._state = dict(hass_storage[_store_key(entry)]["data"])
+    hub.queue("/v1/diagnostics/schedule", **_assignment(datetime(2026, 10, 15, 10, 0, tzinfo=dt_util.UTC), "sched-grace-0001"))
 
     assert await client.async_maybe_upload() is False
     assert client.status["state"] == "onboarding_grace"
     assert client.status["hub_enrolled"] is True  # registration happens before the grace gate
-    assert hub.paths() == ["/v1/enroll"]
+    assert hub.paths() == ["/v1/enroll", "/v1/diagnostics/schedule"]
     enroll = json.loads(hub.calls[0][1])
     assert enroll["client_token"] == client._state["client_token"]
     assert enroll["anonymous_installation_id"].startswith("faiq-install-")
@@ -270,26 +322,27 @@ async def test_hub_429_retry_after_and_backoff_gate(hass, berlin, hub, freezer) 
     client._state = {"client_token": TOKEN, "hub_enrolled": True, "diagnostics_first_seen_at": "2026-10-01T00:00:00+02:00"}
     hub.queue("/v1/diagnostics/chunks", status=429, headers={"Retry-After": "7200"})
 
+    # 0.26.7.3: a server Retry-After is planned waiting, not a failure.
     assert await client.async_maybe_upload(force=True) is False
     status = client.status
-    assert status["state"] == "error"
+    assert status["state"] == "backoff"
     assert status["last_status_code"] == 429
-    assert status["last_error_type"] == "RuntimeError"
-    assert status["consecutive_failures"] == 1
+    assert status["consecutive_failures"] == 0
     next_retry = datetime.fromisoformat(status["next_retry_at"])
-    assert next_retry - dt_util.now() >= timedelta(seconds=7200)
+    assert next_retry - dt_util.now() == timedelta(seconds=7200)
 
     # Inside the server-requested backoff a scheduled check does nothing.
     assert await client.async_maybe_upload() is False
     assert client.status["state"] == "backoff"
 
-    # 503 with an unparsable Retry-After falls back to the exponential delay.
+    # 503 with an unparsable Retry-After counts as an outage: exactly one hour.
     hub.queue("/v1/diagnostics/chunks", status=503, headers={"Retry-After": "soon"})
     assert await client.async_maybe_upload(force=True) is False
     assert client._retry_after_seconds is None
     delay = datetime.fromisoformat(client.status["next_retry_at"]) - dt_util.now()
-    assert timedelta(seconds=600) <= delay <= timedelta(seconds=750)
-    assert client.status["consecutive_failures"] == 2
+    assert delay == timedelta(hours=1)
+    assert client.status["last_error_type"] == "RuntimeError"
+    assert client.status["consecutive_failures"] == 1
 
     # Naive persisted retry timestamp is aligned to local time before comparison.
     client._state["next_retry_at"] = (dt_util.now() + timedelta(minutes=5)).replace(tzinfo=None).isoformat()
@@ -430,7 +483,7 @@ async def test_waiting_outside_window_and_errors_mode_without_problem(hass, berl
     client = _client(hass, entry, FakeRecorder())
     assert await client.async_maybe_upload() is False
     assert client.status["state"] == "waiting"
-    # Errors mode does not use the night slot timer.
+    # Errors mode without a slot or retry has no timer.
     client._started = True
     client._unsub_slot = lambda: None
     client._slot_armed_for = "x"
@@ -467,6 +520,77 @@ async def test_stop_cancels_running_upload(hass, berlin, hub, freezer) -> None:
     assert client.status["state"] == "stopped"
     assert client.status["last_success_at"] is None
     assert client.status["consecutive_failures"] == 0
+
+
+@pytest.mark.parametrize("stop", [{"diagnostics_consent": "declined", "diagnostics_reporting_mode": "daily"},
+                                  {"diagnostics_consent": "granted", "diagnostics_reporting_mode": "off"}], ids=["consent_withdrawn", "sending_off"])
+async def test_a_stop_while_the_last_chunk_is_answered_posts_no_queued_client_error(hass, berlin, hass_storage, hub, freezer, stop) -> None:
+    """Hotfix 01.12.: the daily upload waits for the hub's answer to its last chunk when consent is withdrawn or the
+    sending is switched off. Once the answer arrives, no queued client error is posted and the queue is kept; the
+    batch the hub confirmed stays recorded. An explicit error report still delivers the queue as before."""
+    freezer.move_to("2026-10-15T12:00:00+02:00")
+    entry = _entry(hass)
+    recorder = FreshAirIQDiagnosticsRecorder(hass, entry.entry_id, "test")
+    queued = [{"fingerprint": "f1", "code": "A"}, {"fingerprint": "f2", "code": "B"}]
+    _seed(hass_storage, entry, {
+        "diagnostics_first_seen_at": "2026-10-01T10:00:00+02:00",
+        "last_success_at": "2026-10-14T12:00:00+02:00",
+        "client_token": TOKEN,
+        "hub_enrolled": True,
+        "client_error_queue": [dict(item) for item in queued],
+    })
+    slot = datetime(2026, 10, 15, 15, 20, tzinfo=dt_util.get_default_time_zone())
+    hub.queue("/v1/diagnostics/schedule", **_assignment(slot, "sched-stop-0001"))
+    client = _client(hass, entry, recorder, health_provider=lambda: {"robustness": {}})
+    await client.async_start()
+    await hass.async_block_till_done()
+    assert datetime.fromisoformat(client._slot_armed_for) == slot
+
+    hub.blocker = asyncio.Event()
+    fired = slot + timedelta(seconds=2)
+    freezer.move_to(fired)
+    async_fire_time_changed(hass, fired)
+    await asyncio.wait_for(hub.reached.wait(), timeout=10)   # the last chunk waits for the hub's answer
+    assert client._runtime_state == "uploading"
+    hass.config_entries.async_update_entry(entry, options=stop)
+    hub.blocker.set()
+    await hass.async_block_till_done()
+
+    chunks = [_gunzip_json(data) for path, data, _headers in hub.calls if path == "/v1/diagnostics/chunks"]
+    assert len(chunks) == 1 and chunks[0]["chunk_index"] + 1 == chunks[0]["chunk_count"]
+    assert "/v1/client-errors" not in hub.paths()
+    assert client._state["client_error_queue"] == queued
+    assert hass_storage[_store_key(entry)]["data"]["client_error_queue"] == queued
+    assert client._state["last_batch_id"] == chunks[0]["batch_id"] and client.status["last_success_at"] == dt_util.now().isoformat()
+
+    # an explicit report keeps its flow: it is sent and delivers the kept queue
+    await client.async_report_client_error(code="C", component="test", operation="explicit", message="sent by hand")
+    assert hub.paths().count("/v1/client-errors") == 3 and client._state["client_error_queue"] == []
+    await client.async_stop()
+
+
+@pytest.mark.parametrize("stop", [{"diagnostics_consent": "declined", "diagnostics_reporting_mode": "daily"},
+                                  {"diagnostics_consent": "granted", "diagnostics_reporting_mode": "off"}], ids=["consent_withdrawn", "sending_off"])
+async def test_a_stop_between_two_queued_error_posts_keeps_the_rest_queued(hass, berlin, hass_storage, hub, monkeypatch, stop) -> None:
+    """The automatic send delivers the first queued client error; consent is withdrawn or the sending switched off before
+    the second POST: no further POST starts and every entry not sent yet stays queued and stored."""
+    entry = _entry(hass)
+    client = _client(hass, entry, FakeRecorder())
+    queued = [{"fingerprint": "f1", "code": "A"}, {"fingerprint": "f2", "code": "B"}, {"fingerprint": "f3", "code": "C"}]
+    client._state = {"client_token": TOKEN, "hub_enrolled": True, "client_error_queue": [dict(item) for item in queued]}
+    real = client._automatic_revoked
+
+    def stopped_after_the_first_post() -> bool:
+        if "/v1/client-errors" in hub.paths() and dict(entry.options) != stop:
+            hass.config_entries.async_update_entry(entry, options=stop)
+        return real()
+
+    monkeypatch.setattr(client, "_automatic_revoked", stopped_after_the_first_post)
+    await client._async_flush_client_error_queue(async_get_clientsession(hass), {"Authorization": f"Bearer {TOKEN}"},
+                                                 ClientTimeout(total=10), automatic=True)
+    assert hub.paths() == ["/v1/client-errors"]
+    assert client._state["client_error_queue"] == queued[1:]
+    assert hass_storage[_store_key(entry)]["data"]["client_error_queue"] == queued[1:]
 
 
 # --------------------------------------------------------------------------- heartbeat
@@ -586,6 +710,62 @@ async def test_state_persistence_failures_are_contained(hass, berlin, hub, monke
         await client._async_client_token()
     assert "client_token" not in client._state
     assert hub.calls == []
+
+
+async def test_a_state_write_that_failed_is_saved_again_with_the_next_check(hass, berlin, hass_storage, hub, freezer, monkeypatch) -> None:
+    freezer.move_to("2026-10-15T12:00:00+02:00")
+    entry = _entry(hass)
+    client = _client(hass, entry, FakeRecorder())
+    tomorrow = datetime(2026, 10, 16, 12, 0, tzinfo=dt_util.get_default_time_zone())
+    schedule = _assignment(tomorrow, "sched-dirty-0001")["json"]
+    schedule.pop("reused")
+    client._state = {"client_token": TOKEN, "hub_enrolled": True, "diagnostics_first_seen_at": "2026-10-01T00:00:00+02:00",
+                     "last_activity_heartbeat_at": dt_util.now().isoformat(), "daily_schedule": schedule}
+    real_save = client._store.async_save
+
+    async def broken(_data):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(client._store, "async_save", broken)
+    assert await client._save_state() is False and client._state_dirty is True
+    monkeypatch.setattr(client._store, "async_save", real_save)
+    client._started = True
+    try:
+        assert await client._async_periodic_check() is False  # waiting for tomorrow's time
+        assert client._state_dirty is False
+        stored = hass_storage[_store_key(entry)]["data"]
+        assert stored["client_token"] == TOKEN and stored["daily_schedule"] == schedule
+        assert "/v1/diagnostics/slot" not in hub.paths() and "/v1/diagnostics/chunks" not in hub.paths()
+    finally:
+        await client.async_stop()
+
+
+async def test_no_slot_request_or_upload_goes_out_without_a_stored_attempt(hass, berlin, hass_storage, hub, freezer, monkeypatch) -> None:
+    freezer.move_to("2026-10-15T12:00:00+02:00")
+    entry = _entry(hass)
+    client = _client(hass, entry, FakeRecorder(export=_diagnosis("faiq-install-fake")))
+    now = datetime(2026, 10, 15, 12, 0, tzinfo=dt_util.get_default_time_zone())
+    schedule = _assignment(now, "sched-attempt-0001")["json"]
+    schedule.pop("reused")
+    client._state = {"client_token": TOKEN, "hub_enrolled": True, "diagnostics_first_seen_at": "2026-10-01T00:00:00+02:00",
+                     "last_success_at": "2026-10-14T12:00:00+02:00", "daily_schedule": schedule}
+    real_save = client._store.async_save
+
+    async def refuse_attempt(data):
+        if "upload_attempt" in data:
+            raise OSError("disk full")
+        await real_save(data)
+
+    monkeypatch.setattr(client._store, "async_save", refuse_attempt)
+    assert await client.async_maybe_upload() is False
+    assert client.status["state"] == "store_failed" and client.status["consecutive_failures"] == 0
+    assert "/v1/diagnostics/slot" not in hub.paths() and "/v1/diagnostics/chunks" not in hub.paths()
+    stored = hass_storage[_store_key(entry)]["data"]
+    assert stored["upload_request_id"] and "upload_attempt" not in stored  # the send stays open, no attempt counted
+    monkeypatch.setattr(client._store, "async_save", real_save)
+    assert await client.async_maybe_upload() is True
+    assert hub.paths().count("/v1/diagnostics/slot") == 1 and "/v1/diagnostics/chunks" in hub.paths()
+    assert hass_storage[_store_key(entry)]["data"]["last_success_at"] == dt_util.now().isoformat()
 
 
 # --------------------------------------------------------------------------- feedback
@@ -753,7 +933,9 @@ async def test_support_diagnostics_success_and_cooldown(hass, berlin, hub, freez
 
 async def test_support_diagnostics_401_retry_and_http_errors(hass, berlin, hub) -> None:
     entry = _entry(hass)
-    client = _client(hass, entry, FakeRecorder(export={"records": []}))
+    # the support package is the redacted analysis export, which needs the anonymous installation id
+    export = {"records": [], "field_test": {"anonymous_installation_id": "faiq-install-fake"}}
+    client = _client(hass, entry, FakeRecorder(export=export))
     client._state = {"client_token": TOKEN, "hub_enrolled": True}
     hub.queue("/v1/support/diagnostics", status=401)
     hub.queue("/v1/support/diagnostics", status=202)
@@ -803,3 +985,146 @@ async def test_support_diagnostics_validation_and_preflight_errors(hass, berlin,
         await broken.async_submit_support_diagnostics("Please help me")
     assert broken._state["client_error_queue"][0]["message"] == "OSError: OSError"
     assert hub.calls == []
+
+
+async def test_three_failed_slot_attempts_drop_the_package_without_a_message(hass, berlin, hub, freezer) -> None:
+    freezer.move_to("2026-10-15T12:00:00+02:00")
+    entry = _entry(hass)
+    recorder = FreshAirIQDiagnosticsRecorder(hass, entry.entry_id, "test")
+    client = _client(hass, entry, recorder)
+    start = datetime(2026, 10, 15, 12, 0, tzinfo=dt_util.get_default_time_zone())
+    client._state = {"client_token": TOKEN, "hub_enrolled": True, "diagnostics_first_seen_at": "2026-10-01T00:00:00+02:00",
+                     "daily_schedule": _assignment(start, "sched-drop-0001")["json"]}
+    client._state["daily_schedule"].pop("reused")
+    hub.default("/v1/diagnostics/slot", exc=ClientError("unreachable"))
+    for hour in range(2):
+        freezer.move_to(start + timedelta(hours=hour))
+        assert await client.async_maybe_upload() is False
+        assert client.status["consecutive_failures"] == hour + 1
+        assert datetime.fromisoformat(client.status["next_retry_at"]) - dt_util.now() == timedelta(hours=1)
+    freezer.move_to(start + timedelta(hours=2))
+    assert await client.async_maybe_upload() is False
+    status = client.status
+    assert status["consecutive_failures"] == 0 and status["next_retry_at"] is None and status["last_error_type"] is None
+    assert status["last_dropped_upload"] == dt_util.now().isoformat() and status["last_successful_upload"] is None
+    assert status["upload_pending"] is False and status["open_transmission"] is None
+    assert hub.paths().count("/v1/diagnostics/slot") == 3 and "/v1/diagnostics/chunks" not in hub.paths()
+    assert not hass.states.async_entity_ids("persistent_notification")
+    del hub.defaults["/v1/diagnostics/slot"]
+    regular = start + timedelta(days=1)  # the assigned minute on the next day
+    assert datetime.fromisoformat(client._state["daily_schedule"]["next_upload_at"]) == regular
+    freezer.move_to(regular - timedelta(seconds=1))
+    assert await client.async_maybe_upload() is False  # no fourth attempt for the same package
+    assert hub.paths().count("/v1/diagnostics/slot") == 3
+    freezer.move_to(regular)
+    assert await client.async_maybe_upload() is True
+    assert client.status["last_successful_upload"] == dt_util.now().isoformat()
+
+
+# --------------------------------------------------------------------------- 0.26.7.3: the hub's daily assignment
+
+
+def _assignment(at: datetime, schedule_id: str) -> dict[str, Any]:
+    at = dt_util.as_utc(at)
+    return {"json": {"schedule_id": schedule_id, "daily_minute_utc": at.hour * 60 + at.minute,
+                     "next_upload_at": at.isoformat(), "reused": False}}
+
+
+async def test_upgrade_of_0300_plans_books_the_hubs_time_and_keeps_it_after_restarts(hass, berlin, hass_storage, hub, freezer) -> None:
+    freezer.move_to("2026-11-27T02:50:00+01:00")
+    old_slot = datetime(2026, 11, 27, 3, 0, tzinfo=dt_util.get_default_time_zone())
+    started: list[FreshAirIQDiagnosticsClient] = []
+    try:
+        for index in range(3):  # several existing installations with the old 03:00 plan
+            entry = _entry(hass)
+            _seed(hass_storage, entry, {
+                "diagnostics_first_seen_at": "2026-01-01T00:00:00+01:00", "client_token": TOKEN, "hub_enrolled": True,
+                "last_success_at": "2026-11-26T03:00:00+01:00", "upload_request_id": f"auto-old-0300-{index}",
+                "upload_slot": {"slot_id": f"slot-0300-{index}", "upload_at": dt_util.as_utc(old_slot).isoformat(),
+                                "valid_until": dt_util.as_utc(old_slot + timedelta(minutes=30)).isoformat()},
+            })
+            recorder = FakeRecorder(installation_id=f"faiq-install-upgrade-{index}", export=_diagnosis(f"faiq-install-upgrade-{index}"))
+            # The hub cannot be reached at the first start after the update.
+            hub.queue("/v1/diagnostics/schedule", exc=ClientError("unreachable"))
+            client = _client(hass, entry, recorder)
+            started.append(client)
+            await client.async_start()
+            await hass.async_block_till_done()
+            stored = hass_storage[_store_key(entry)]["data"]
+            assert "upload_slot" not in stored and "upload_request_id" not in stored and "daily_schedule" not in stored
+            assert client.status["state"] == "schedule_pending"
+            rebook = dt_util.now() + timedelta(hours=1)
+            assert datetime.fromisoformat(client._slot_armed_for) == rebook  # the old 03:00 timer is gone
+            freezer.move_to(old_slot + timedelta(seconds=1))
+            async_fire_time_changed(hass, old_slot + timedelta(seconds=1))
+            await hass.async_block_till_done()
+            assert "/v1/diagnostics/slot" not in hub.paths() and "/v1/diagnostics/chunks" not in hub.paths()
+            assert hub.paths().count("/v1/diagnostics/schedule") == 1
+            # The hub is back: one booking an hour after the failed one (no restart), with the existing registration;
+            # the first send is at the assigned time.
+            assigned = datetime(2026, 11, 27, 9, 12 + index, tzinfo=dt_util.UTC)
+            hub.queue("/v1/diagnostics/schedule", **_assignment(assigned, f"sched-upgrade-{index:04d}"))
+            freezer.move_to(rebook + timedelta(seconds=1))
+            async_fire_time_changed(hass, rebook + timedelta(seconds=1))
+            await hass.async_block_till_done()
+            stored = hass_storage[_store_key(entry)]["data"]
+            assert stored["daily_schedule"] == {"schedule_id": f"sched-upgrade-{index:04d}", "daily_minute_utc": 9 * 60 + 12 + index,
+                                                "next_upload_at": assigned.isoformat()}
+            assert stored["client_token"] == TOKEN and "/v1/enroll" not in hub.paths()
+            assert client._slot_armed_for == assigned.isoformat()
+            assert client.status["daily_upload_time"] == f"10:{12 + index}"  # Home Assistant's local time
+            await client.async_stop()
+            # A restart keeps the assignment: no new booking, the same timer.
+            bookings = hub.paths().count("/v1/diagnostics/schedule")
+            again = _client(hass, entry, recorder)
+            started.append(again)
+            await again.async_start()
+            await hass.async_block_till_done()
+            assert hub.paths().count("/v1/diagnostics/schedule") == bookings
+            assert again._slot_armed_for == assigned.isoformat()
+            freezer.move_to(assigned + timedelta(seconds=2))
+            async_fire_time_changed(hass, assigned + timedelta(seconds=2))
+            await hass.async_block_till_done()
+            assert again.status["state"] == "sent" and again.status["last_success_at"] == dt_util.now().isoformat()
+            slot_body = json.loads(hub.calls[[p for p, *_ in hub.calls].index("/v1/diagnostics/slot")][1])
+            assert slot_body["schedule_id"].startswith("sched-upgrade-")
+            assert hass_storage[_store_key(entry)]["data"]["daily_schedule"]["next_upload_at"] == (assigned + timedelta(days=1)).isoformat()
+            assert entry.options == GRANTED  # the user's configuration stays
+            await again.async_stop()
+            hub.calls.clear()
+            freezer.move_to("2026-11-27T02:50:00+01:00")
+    finally:
+        for running in started:  # no timer is left behind, also when an assertion fails
+            await running.async_stop()
+
+
+async def test_hub_outage_three_attempts_with_registration_errors_and_a_restart(hass, berlin, hass_storage, hub, freezer) -> None:
+    freezer.move_to("2026-11-27T10:00:00+01:00")
+    entry = _entry(hass)
+    assigned = datetime(2026, 11, 27, 9, 0, tzinfo=dt_util.UTC)
+    _seed(hass_storage, entry, {
+        "diagnostics_first_seen_at": "2026-01-01T00:00:00+01:00", "client_token": TOKEN, "hub_enrolled": False,
+        "last_success_at": "2026-11-26T10:00:00+01:00",
+        "daily_schedule": {"schedule_id": "sched-outage-0001", "daily_minute_utc": 540, "next_upload_at": assigned.isoformat()},
+    })
+    recorder = FakeRecorder()
+    client = _client(hass, entry, recorder)
+    await client._store.async_load()
+    client._state = dict(hass_storage[_store_key(entry)]["data"])
+    hub.default("/v1/enroll", exc=ClientError("unreachable"))
+    assert await client.async_maybe_upload() is False  # first attempt: the registration fails
+    assert client.status["consecutive_failures"] == 1
+    freezer.move_to("2026-11-27T11:00:00+01:00")
+    assert await client.async_maybe_upload() is False  # second attempt
+    # Home Assistant restarts during the third attempt; it was stored before it went out.
+    freezer.move_to("2026-11-27T12:00:00+01:00")
+    await client._async_begin_attempt(dt_util.now())
+    restarted = _client(hass, entry, recorder)
+    await restarted._store.async_load()
+    restarted._state = dict(hass_storage[_store_key(entry)]["data"])
+    del hub.defaults["/v1/enroll"]
+    assert await restarted.async_maybe_upload() is False  # the third attempt counts: dropped, nothing sent again
+    assert hub.paths().count("/v1/enroll") == 2 and "/v1/diagnostics/chunks" not in hub.paths()
+    status = restarted.status
+    assert status["consecutive_failures"] == 0 and status["upload_pending"] is False and status["last_error_type"] is None
+    assert restarted._state["daily_schedule"]["next_upload_at"] == (assigned + timedelta(days=1)).isoformat()

@@ -198,3 +198,29 @@ async def test_completed_session_without_valid_moisture_measurement(hass) -> Non
     await hass.async_block_till_done()
     assert len(calls) == 1
     assert "not sufficient for a reliable final evaluation" in calls[0].data["message"]
+
+
+async def test_automation_lock_can_pause_ventilation_messages_but_not_warnings(hass) -> None:
+    # 0.26.7.3: "Lüftungsmeldungen ebenfalls pausieren" (default off) – real bus, states and notify service
+    calls = async_mock_service(hass, "notify", "phone")
+    events = async_capture_events(hass, "freshairiq_notification")
+    hass.states.async_set("input_boolean.urlaub", "off")
+    hass.states.async_set("switch.party", "on")
+    store = Store()
+    mould = {**_ventilate_room("kueche", "Küche"), "action": "OK", "mould_level": "High", "surface_rh": 88}
+    options = _options(automation_lock_entity=["input_boolean.urlaub", "switch.party"], automation_lock_pauses_notifications=True)
+    data = {"rooms": {"bad": _ventilate_room(), "kueche": mould}}
+    await process_notifications(hass, store, data, options, NOW, [])
+    await hass.async_block_till_done()
+    assert [e.data["type"] for e in events] == ["mould"] and len(calls) == 1
+    # the lock ends: the current situation is reported once, nothing of the locked time is caught up
+    hass.states.async_set("switch.party", "off")
+    await process_notifications(hass, store, data, options, NOW + timedelta(minutes=5), [])
+    await hass.async_block_till_done()
+    assert [e.data["type"] for e in events].count("ventilate") == 1 and len(calls) == 2
+    # without the option the lock leaves the messages alone
+    store2 = Store()
+    hass.states.async_set("switch.party", "on")
+    await process_notifications(hass, store2, data, {**options, "automation_lock_pauses_notifications": False}, NOW, [])
+    await hass.async_block_till_done()
+    assert [e.data["type"] for e in events].count("ventilate") == 2

@@ -60,7 +60,7 @@ class RoomResultMixin:
     def _room_cooldown_and_goals(
         self,
         *,
-        cfg: Any, changed: Any, co2: Any, co2_available: Any, default_ref_rh: Any, default_ref_t: Any,
+        cfg: Any, changed: Any, co2: Any, co2_available: Any, co2_temperature_hold: Any, co2_temperature_hold_reason: Any, default_ref_rh: Any, default_ref_t: Any,
         default_reference_humidity_entity: Any, default_reference_temperature_entity: Any,
         disabled_goals: Any, include: Any, is_open: Any, mem: Any, moisture_source: Any, now: Any,
         options: Any, outdoor_pm25: Any, physical_contact_modes: Any, pollen: Any, reason_list: Any,
@@ -105,13 +105,13 @@ class RoomResultMixin:
         # Prevent a credibility-breaking recommendation reversal directly
         # after closing. A changed reference path (e.g. Wintergarten ->
         # outside) may look like better weather, but may only bypass the
-        # normal repeat cooldown after this anti-flap floor. Real urgency or
-        # a strong new moisture source can still override immediately.
+        # normal repeat cooldown after this anti-flap floor. Real urgency, a strong
+        # new or an active moisture source of this room still override at once.
         anti_flap_min = max(stabilization_min, min(15.0, repeat_cooldown))
         weather_override_allowed = bool(
             weather_improved and minutes_since_vent is not None and minutes_since_vent >= anti_flap_min
         )
-        cooldown_override = bool(strong_new_source or weather_override_allowed or urgent_override)
+        cooldown_override = bool(strong_new_source or weather_override_allowed or urgent_override or moisture_source.get("active"))
         stabilizing = stabilization
         recently_ventilated = minutes_since_vent is not None and minutes_since_vent < repeat_cooldown and not cooldown_override
         # 0.26.5.4: also a room aired only by its fan ("Ventilate indirectly"):
@@ -127,7 +127,7 @@ class RoomResultMixin:
             result.action = "Wait"
             reason_list.append(
                 f"Vor {max(round(minutes_since_vent), 1)} min gelüftet: eine erneute Lüftungsempfehlung folgt erst nach "
-                f"der Wiederholungssperre von {round(repeat_cooldown)} min, außer bei kritischer Luftqualität, einer starken neuen Feuchtequelle oder deutlich trockenerer Außenluft"
+                f"der Wiederholungssperre von {round(repeat_cooldown)} min, außer bei kritischer Luftqualität, einer aktiven Feuchtequelle im Raum oder deutlich trockenerer Außenluft"
             )
             result.reason = "; ".join(reason_list)
         if (
@@ -191,7 +191,7 @@ class RoomResultMixin:
             hard_close=bool(result.close_recommended),
             disabled_goals=disabled_goals,
             humidity_floor_rh=equilibrium_rh(t, result.reference_humidity) if (is_open or mem.get("session_active")) else None,
-            co2_release=co2_release_ppm(options), co2_latched=bool(mem.get("co2_lead_latched")),
+            co2_release=co2_release_ppm(options), co2_latched=bool(mem.get("co2_lead_latched") or mem.get("co2_goal_missed")),  # #31: target stays open
         )
         for goal in goal_state.get("goals", []):
             if goal.get("id") == "humidity":
@@ -199,7 +199,7 @@ class RoomResultMixin:
             elif goal.get("id") == "temperature":
                 goal["achievable_now"] = bool(result.cooling_candidate or (result.active and ref_t < t))
             elif goal.get("id") == "co2":
-                goal["achievable_now"] = bool(co2_available and co2_lead(co2, options, bool(mem.get("co2_lead_latched"))) and not (options.get("pollen_enabled", False) and options.get("pollen_strict_veto", True) and pollen > float(options.get("pollen_max", 4.0))) and not outdoor_pm25_blocked(options, outdoor_pm25))
+                goal.update(achievable_now=bool(co2_available and co2_lead(co2, options, bool(mem.get("co2_lead_latched"))) and not (options.get("pollen_enabled", False) and options.get("pollen_strict_veto", True) and pollen > float(options.get("pollen_max", 4.0))) and not outdoor_pm25_blocked(options, outdoor_pm25)) and not co2_temperature_hold, **({"temperature_hold_reason": co2_temperature_hold_reason} if co2_temperature_hold else {}))
         mem["goal_trend_sample"] = {"at": now.isoformat(), "rh": rh, "co2": co2, "temp": t}
         return (
             changed, comfort_target, comfort_target_source, cooldown_demoted, cooldown_override, goal_state,
@@ -249,6 +249,7 @@ class RoomResultMixin:
             "passage_behavior": mem.get("passage_behavior", {}),
             "passage_pattern_learned": bool(any(isinstance(v, dict) and v.get("learned") for v in (mem.get("passage_behavior") or {}).values())),
             "learning_quarantined": bool(mem.get("session_learning_quarantined")),
+            "learning_dehumidifier_run": bool(mem.get("session_dehumidifier_seen")),  # issue #34: this airing does not teach
             "learning_quarantine_code": mem.get("session_learning_quarantine_code"),
             "opening_diagnostic_codes": (["FAIQ-OPENING-3STATE-001"] if explicit_three_state and opening_mode == "unknown" else []) + (["FAIQ-OPENING-3STATE-002"] if transition_suppressed else []) + (["FAIQ-OPENING-3STATE-005"] if three_state_unknown_contacts else []) + (["FAIQ-OPENING-3STATE-006"] if three_state_stale_contacts else []) + ([str(mem.get("session_learning_quarantine_code"))] if mem.get("session_learning_quarantine_code") else []),
             "opening_learning": mem.get("opening_learning", {}),

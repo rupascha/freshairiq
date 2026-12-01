@@ -46,7 +46,9 @@ async function mount(page, config = {}, theme = {}) {
     card.hass = { states: { [status.entity_id]: status } };
     window.__status = status;
   }, { config, theme });
-  await page.waitForTimeout(80);
+  // Test note 0.26.7.3: wait for the drawn card itself, not a fixed time (WebKit draws later)
+  await page.waitForFunction(() => { const card = document.getElementById('card'); return !!(card.shadowRoot && card.shadowRoot.querySelector('ha-card .card')); },
+    null, { timeout: 10000 });
   return errors;
 }
 
@@ -321,7 +323,7 @@ for (const [name, config, theme, look] of [
       window.__status = { ...window.__status, attributes: { ...window.__status.attributes, rooms } };
       card.hass = { states: { [window.__status.entity_id]: window.__status } };
     });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => /23[,.]5/.test(document.getElementById('card').shadowRoot.querySelector('.subdialog').textContent), null, { timeout: 10000 });
     const live = await read();
     expect([live.kept, live.look, live.dialog.same, /23[,.]5/.test(live.dialog.text)]).toEqual([kept, look, true, true]);
     expect(errors).toEqual([]);

@@ -60,7 +60,7 @@
           "ventilation_threshold_percent": "Room threshold percentage",
           "ventilation_threshold_ml": "Fixed room threshold",
           "close_strategy": "Close strategy while airing",
-          "room_airing_min_temp_c": "Own temperature limit while airing (°C)",
+          "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)",
           "goal_priorities": "Ventilation goal priorities",
           "target_temperature_mode": "Comfort target temperature",
           "target_temperature": "Manual target temperature",
@@ -69,8 +69,8 @@
         },
         "data_description": {
           "name": "Custom display name, for example “Living room”. FreshAirIQ derives a stable internal room key from it.",
-          "temperature": "Temperature sensor for the room. Required for calculated rooms; default: no preselection.",
-          "humidity": "Humidity sensor for the room. Required for calculated rooms; default: no preselection.",
+          "temperature": "One or more temperature sensors of the room (°C, °F or K; FreshAirIQ converts to °C). Required for calculated rooms – without temperature and humidity FreshAirIQ calculates no moisture for the room. Measure the actual room air where possible, not directly at a radiator or window.",
+          "humidity": "One or more sensors for the room's relative humidity in %. Required for calculated rooms – together with the room temperature they give the absolute humidity. Do not place them directly in splash water, above a radiator or right next to a window.",
           "contacts": "Select all contacts through which FreshAirIQ should detect ventilation.",
           "contact_mode": "At least one outside opening open: ventilation starts as soon as one designated outside contact is opened. All outside openings open: ventilation starts only once every designated outside contact is open. Inside doors do not trigger ventilation. They can, however, affect the air connection between rooms.",
           "volume": "Enter either the volume directly in m³ or complete dimensions.",
@@ -104,7 +104,7 @@
           "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
           "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
           "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-          "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason.",
+          "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature.",
           "goal_priorities": "Order dehumidification, CO₂/air quality and temperature comfort for this room. All goals are evaluated in parallel; protection limits always take precedence.",
           "target_temperature_mode": "Automatic uses the plausible thermostat/climate setpoint. Manual uses the comfort temperature configured below.",
           "target_temperature": "Only for manual target temperature: desired comfort temperature from 12–30 °C.",
@@ -203,7 +203,7 @@
       "connected_room_outside": "“Connected room” only applies to inside doors. Select “Another room” above or leave the field empty.",
       "outdoor_pair_required": "Outdoor temperature and outdoor humidity must be selected together or both left empty.",
       "exhaust_reference_pair_required": "For the exhaust fan supply air, select temperature and humidity of the neighbouring room together (or leave both empty).",
-      "invalid_airing_temperature_limit": "The temperature limit while airing must be 0 (no limit) or between 5 and 30 °C."
+      "invalid_airing_temperature_limit": "The minimum room temperature while airing – home default must be 0 (no limit) or between 5 and 30 °C."
     },
     "abort": {
       "reconfigure_successful": "FreshAirIQ was reconfigured successfully."
@@ -395,7 +395,7 @@
       "options": {
         "off": "Off",
         "errors": "Only when problems are detected",
-        "daily": "Daily at night",
+        "daily": "Daily",
         "weekly": "Weekly"
       }
     },
@@ -532,7 +532,7 @@
           "ventilation_threshold_percent": "Room threshold percentage",
           "ventilation_threshold_ml": "Fixed room threshold",
           "close_strategy": "Close strategy while airing",
-          "room_airing_min_temp_c": "Own temperature limit while airing (°C)",
+          "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)",
           "temperature_aggregation": "Temperature aggregation",
           "humidity_aggregation": "Humidity aggregation",
           "goal_priorities": "Ventilation goal priorities",
@@ -560,7 +560,7 @@
           },
           "properties": {
             "name": "Room properties",
-            "description": "Special properties such as shower, bathtub or sauna. Default: no moisture source configured.",
+            "description": "Moisture sources such as shower, bathtub or sauna, the room's own ventilation threshold, the close strategy and the minimum room temperature while airing for this room. Default: no moisture source, automatic threshold, close once the goals are reached, home default of the minimum temperature.",
             "data": {
               "moisture_sources": "Moisture sources in the room",
               "dishwasher_signal": "Dishwasher signal (optional)",
@@ -568,7 +568,7 @@
               "ventilation_threshold_percent": "Room threshold percentage",
               "ventilation_threshold_ml": "Fixed room threshold",
               "close_strategy": "Close strategy while airing",
-              "room_airing_min_temp_c": "Own temperature limit while airing (°C)"
+              "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)"
             },
             "data_description": {
               "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
@@ -577,7 +577,7 @@
               "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
               "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
               "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-              "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason."
+              "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature."
             }
           },
           "sensors": {
@@ -758,7 +758,7 @@
           "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
           "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
           "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-          "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason.",
+          "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature.",
           "temperature_aggregation": "Defines how multiple valid temperature sensors are combined: Mean (recommended) = average of all valid values; Median = middle value and more robust against individual outliers, especially with three or more sensors; Minimum = lowest measured temperature; Maximum = highest measured temperature.",
           "humidity_aggregation": "Defines how multiple valid humidity sensors are combined: Mean (recommended) = average of all valid values; Median = middle value and more robust against individual outliers, especially with three or more sensors; Minimum = driest measurement point; Maximum = most humid measurement point.",
           "goal_priorities": "Order dehumidification, CO₂/air quality and temperature comfort for this room. All goals are evaluated in parallel; protection limits always take precedence.",
@@ -819,7 +819,7 @@
           "ventilation_threshold_percent": "Room threshold percentage",
           "ventilation_threshold_ml": "Fixed room threshold",
           "close_strategy": "Close strategy while airing",
-          "room_airing_min_temp_c": "Own temperature limit while airing (°C)",
+          "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)",
           "temperature_aggregation": "Temperature aggregation",
           "humidity_aggregation": "Humidity aggregation",
           "goal_priorities": "Ventilation goal priorities",
@@ -847,7 +847,7 @@
           },
           "properties": {
             "name": "Room properties",
-            "description": "Special properties such as shower, bathtub or sauna. Default: no moisture source configured.",
+            "description": "Moisture sources such as shower, bathtub or sauna, the room's own ventilation threshold, the close strategy and the minimum room temperature while airing for this room. Default: no moisture source, automatic threshold, close once the goals are reached, home default of the minimum temperature.",
             "data": {
               "moisture_sources": "Moisture sources in the room",
               "dishwasher_signal": "Dishwasher signal (optional)",
@@ -855,7 +855,7 @@
               "ventilation_threshold_percent": "Room threshold percentage",
               "ventilation_threshold_ml": "Fixed room threshold",
               "close_strategy": "Close strategy while airing",
-              "room_airing_min_temp_c": "Own temperature limit while airing (°C)"
+              "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)"
             },
             "data_description": {
               "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
@@ -864,7 +864,7 @@
               "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
               "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
               "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-              "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason."
+              "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature."
             }
           },
           "sensors": {
@@ -1045,7 +1045,7 @@
           "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
           "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
           "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-          "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason.",
+          "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature.",
           "temperature_aggregation": "Defines how multiple valid temperature sensors are combined: Mean (recommended) = average of all valid values; Median = middle value and more robust against individual outliers, especially with three or more sensors; Minimum = lowest measured temperature; Maximum = highest measured temperature.",
           "humidity_aggregation": "Defines how multiple valid humidity sensors are combined: Mean (recommended) = average of all valid values; Median = middle value and more robust against individual outliers, especially with three or more sensors; Minimum = driest measurement point; Maximum = most humid measurement point.",
           "goal_priorities": "Order dehumidification, CO₂/air quality and temperature comfort for this room. All goals are evaluated in parallel; protection limits always take precedence.",
@@ -1083,7 +1083,7 @@
           "max_duration_min": "Upper limit of the planned airing duration",
           "min_return_next_5_min_ml": "Minimum next-5-minute return (mL)",
           "max_temp_loss_next_5_min_c": "Maximum next-5-minute temperature loss (°C)",
-          "airing_min_room_temp_c": "Temperature limit while airing (°C, 0 = none)",
+          "airing_min_room_temp_c": "Minimum room temperature while airing – home default (°C)",
           "min_efficiency_ml_per_01c": "Minimum efficiency (mL/0.1°C)",
           "surface_factor": "Estimated surface factor",
           "mould_slight_surface_rh": "Mould risk \"slightly elevated\" from surface RH (%)",
@@ -1106,30 +1106,30 @@
           "threshold_mode": "Recommended: adaptive to dwelling size. FreshAirIQ targets about four meaningful ventilation cycles per day and uses cool morning/evening opportunities earlier on warm days.",
           "start_rh": "Above this normal humidity level, a room is more likely to become a ventilation candidate. The absolute-humidity difference and potential must still be suitable.",
           "high_rh": "Above this level, FreshAirIQ lowers the required absolute-humidity difference so high indoor humidity is prioritized sooner.",
-          "target_rh": "Guideline value for the end of successful dehumidification. FreshAirIQ also considers remaining potential, forecast and minimum/maximum duration.",
+          "target_rh": "Humidity goal of the room: with “Close once the goals are reached” FreshAirIQ advises closing as soon as the humidity reliably reaches this value or less. With “Keep drying” it is a guideline; closing then follows when the outdoor air no longer takes out noticeable moisture. No time limit ends the airing.",
           "min_delta": "Minimum difference between indoor absolute humidity and reference air for normal dehumidification.",
           "min_delta_high_rh": "Reduced minimum difference when room humidity is already high.",
           "close_delta": "If the remaining absolute-humidity difference is smaller, further ventilation usually provides little additional moisture removal.",
           "min_potential_percent_total_water": "Percentage mode only: minimum share of the currently monitored water amount that should be removable.",
           "min_potential_total_ml": "Fixed mL mode only: minimum potential across all calculated rooms.",
           "min_potential_room_ml": "A single problematic room can be prioritized from this removable potential onward, independently of the house total.",
-          "min_duration_min": "Before this point, FreshAirIQ normally does not recommend closing solely because additional benefit is declining.",
-          "max_duration_min": "Limits only the planned duration shown when a window is opened. FreshAirIQ does not end an airing by time: it advises closing once the outdoor air takes up no more moisture, moisture would come in or your temperature limit is reached.",
-          "post_ventilation_stabilization_min": "After closing, FreshAirIQ waits this long for sensor values and room air to stabilize before issuing a new recommendation.",
-          "repeat_recommendation_cooldown_min": "Prevents the same recommendation from reappearing immediately after completed ventilation.",
-          "repeat_min_benefit_ml": "A repeated recommendation during the cooldown period requires at least this much additional expected moisture benefit.",
+          "min_duration_min": "An airing runs at least this long before FreshAirIQ advises closing because of little additional benefit or reached goals; also the shortest planned duration. Protective reasons close earlier: moisture coming in, the minimum room temperature while airing and outdoor air getting warmer in summer.",
+          "max_duration_min": "Upper limit of the planned airing duration shown when a window is opened (the planned duration lies between the minimum duration and this value). Not a close trigger of its own: FreshAirIQ does not end an airing by time but when the outdoor air no longer takes out noticeable moisture, moisture would come in, the goals are reached or the minimum room temperature while airing is reached.",
+          "post_ventilation_stabilization_min": "Settling time right after closing until room air and sensor values have levelled out: during this time the room triggers no critical CO₂ or mould house advice, no learning samples are taken from this phase, and drier reference air can lift the repeat cooldown only afterwards. The repeat cooldown itself is a separate, usually longer setting.",
+          "repeat_recommendation_cooldown_min": "Repeat cooldown: for this long after an airing has ended, the same room is not asked to air again (the advice becomes “Wait”). It is lifted earlier by critical CO₂, critical or since-closing clearly risen surface humidity, an active moisture source in the room or clearly drier reference air – the latter at the earliest 15 minutes after closing, or after the settling time if that is longer.",
+          "repeat_min_benefit_ml": "Currently not evaluated for the repeat cooldown: an active moisture source in the room lifts the cooldown regardless of this value, and after a source has ended (follow-up phase) a moisture source does not lift it. The value stays stored and changes no ventilation decision.",
           "min_return_next_5_min_ml": "Another five minutes should remove at least this additional amount of water; otherwise the benefit is considered too low.",
-          "max_temp_loss_next_5_min_c": "Limits the additional temperature loss tolerated over the next five minutes.",
-          "airing_min_room_temp_c": "When the room cools down to this value while airing, FreshAirIQ advises closing – even if the outdoor air could still take moisture out. The message then names the temperature limit. 0 = no limit: without this value there is no hidden temperature limit.",
+          "max_temp_loss_next_5_min_c": "Together with the minimum efficiency: if the room temperature is expected to drop by at least this value within the next five minutes while the airing removes less moisture per 0.1 °C than the minimum efficiency, further airing counts as too costly. Limits how fast the room cools, not a fixed room temperature – that is the minimum room temperature while airing. Not applied while cooling or at critical values.",
+          "airing_min_room_temp_c": "Applies to every room without its own minimum temperature and is compared per room with that room's measured temperature. When the room temperature is at or below this value and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason – even if the outdoor air could still take moisture out. A closed room that would only be aired for raised CO₂ then gets “Wait” instead of an opening advice. Critical CO₂ and critical surface humidity take precedence. Enter 0 in the number field to switch the home default off; with no stored home value, 0 applies. Allowed: 0 or 5–30 °C. Example with a home default of 18 °C: bedroom with an empty room field → 18 °C, bathroom with 20 °C → 20 °C, basement with 0 → no limit. Separate settings: the room's comfort target temperature (preferred value for the temperature goal and cooling), “Cool from room temperature” (start of a cooling airing) and the maximum temperature loss in 5 minutes (how fast the room may cool, not a fixed floor).",
           "min_efficiency_ml_per_01c": "Evaluates how much moisture is removed per 0.1 °C of temperature loss.",
-          "surface_factor": "Approximation factor for colder indoor surfaces. Lower values mean stronger assumed cooling toward outdoor temperature.",
+          "surface_factor": "Estimates how much colder the inner surfaces (outer wall, window reveal) are than the room air: surface temperature = room temperature − (room temperature − outdoor temperature) × factor. With colder outdoor air, a higher factor means a colder estimated surface and therefore a higher estimated surface humidity (earlier mould warning); a lower factor estimates the surface warmer. Allowed 0.05–0.80. Not used when a mould indicator (HA helper) is selected for the room.",
           "mould_slight_surface_rh": "From this estimated surface humidity (not the room air humidity) the mould risk counts as slightly elevated. Default 60 %.",
           "mould_elevated_surface_rh": "From this estimated surface humidity the mould risk counts as elevated. Default 70 %. The four limits must rise from \"slightly elevated\" to \"very high\".",
           "mould_warn_surface_rh": "Above this estimated surface humidity, FreshAirIQ reports elevated mould risk.",
           "mould_critical_surface_rh": "Above this estimated surface humidity, mould risk is considered critical.",
-          "co2_warn": "Above this CO₂ value, ventilation priority increases when a CO₂ sensor is available.",
-          "co2_critical": "Above this CO₂ value, air quality is treated as critical.",
-          "co2_release": "An airing started because of CO₂ keeps going down to this CO₂ value before the recommendation ends (e.g. 750 ppm). 0 = automatic: 50 ppm below the warning threshold (previous behaviour). Must lie between 400 ppm and the warning threshold.",
+          "co2_warn": "From this CO₂ value (ppm) the room air counts as stale: FreshAirIQ advises a CO₂ airing as far as outdoor air, pollen/fine-dust lock and the minimum room temperature while airing allow it. Must be below the critical threshold. Only for rooms with a CO₂ sensor.",
+          "co2_critical": "From this CO₂ value (ppm) the air quality counts as critical: airing is then advised even despite the pollen/fine-dust lock, the repeat cooldown and the minimum room temperature while airing. Must be above the warning threshold.",
+          "co2_release": "Target value of an airing started because of CO₂: the CO₂ advice stays until the value has dropped below this release level (e.g. 750 ppm). The warning threshold starts a CO₂ airing, the critical threshold makes it urgent; the release level only sets how far to air. 0 = automatic, 50 ppm below the warning threshold. Otherwise from 400 ppm and below the warning threshold. Early end at little benefit: if, during a running CO₂ airing, the reading is below the warning threshold but still at or above the release level, and CO₂ hardly drops any more in two consecutive measurement intervals after the minimum airing duration, the CO₂ airing can end earlier – unless another ventilation goal or a protective reason takes precedence.",
           "learning_enabled": "Enables persistent learning of air exchange, routines and forecast corrections. Default: on.",
           "learning_max_duration_min": "Longer sessions are not used as clean learning samples because weather, heating and occupancy effects increasingly dominate.",
           "cross_ventilation_pairs": "This setting only exists for compatibility with older versions. You edit cross-ventilation pairs under ‘Cross ventilation’."
@@ -1149,7 +1149,7 @@
             "data_description": {
               "start_rh": "Above this normal humidity level, a room is more likely to become a ventilation candidate. The absolute-humidity difference and potential must still be suitable.",
               "high_rh": "Above this level, FreshAirIQ lowers the required absolute-humidity difference so high indoor humidity is prioritized sooner.",
-              "target_rh": "Guideline value for the end of successful dehumidification. FreshAirIQ also considers remaining potential, forecast and minimum/maximum duration.",
+              "target_rh": "Humidity goal of the room: with “Close once the goals are reached” FreshAirIQ advises closing as soon as the humidity reliably reaches this value or less. With “Keep drying” it is a guideline; closing then follows when the outdoor air no longer takes out noticeable moisture. No time limit ends the airing.",
               "min_delta": "Minimum difference between indoor absolute humidity and reference air for normal dehumidification.",
               "min_delta_high_rh": "Reduced minimum difference when room humidity is already high.",
               "close_delta": "If the remaining absolute-humidity difference is smaller, further ventilation usually provides little additional moisture removal."
@@ -1167,7 +1167,7 @@
           },
           "ventilation_timing": {
             "name": "Ventilation duration & repetition",
-            "description": "Time limits, stabilization and protection against overly frequent repeated recommendations.",
+            "description": "Minimum duration and upper limit of the planned duration (not a close trigger of its own), settling time after closing, repeat cooldown and when a new moisture source lifts it.",
             "data": {
               "min_duration_min": "Minimum ventilation duration (min)",
               "max_duration_min": "Upper limit of the planned airing duration",
@@ -1176,32 +1176,32 @@
               "repeat_min_benefit_ml": "Minimum benefit for a repeated recommendation"
             },
             "data_description": {
-              "min_duration_min": "Before this point, FreshAirIQ normally does not recommend closing solely because additional benefit is declining.",
-              "max_duration_min": "Limits only the planned duration shown when a window is opened. FreshAirIQ does not end an airing by time: it advises closing once the outdoor air takes up no more moisture, moisture would come in or your temperature limit is reached.",
-              "post_ventilation_stabilization_min": "After closing, FreshAirIQ waits this long for sensor values and room air to stabilize before issuing a new recommendation.",
-              "repeat_recommendation_cooldown_min": "Prevents the same recommendation from reappearing immediately after completed ventilation.",
-              "repeat_min_benefit_ml": "A repeated recommendation during the cooldown period requires at least this much additional expected moisture benefit."
+              "min_duration_min": "An airing runs at least this long before FreshAirIQ advises closing because of little additional benefit or reached goals; also the shortest planned duration. Protective reasons close earlier: moisture coming in, the minimum room temperature while airing and outdoor air getting warmer in summer.",
+              "max_duration_min": "Upper limit of the planned airing duration shown when a window is opened (the planned duration lies between the minimum duration and this value). Not a close trigger of its own: FreshAirIQ does not end an airing by time but when the outdoor air no longer takes out noticeable moisture, moisture would come in, the goals are reached or the minimum room temperature while airing is reached.",
+              "post_ventilation_stabilization_min": "Settling time right after closing until room air and sensor values have levelled out: during this time the room triggers no critical CO₂ or mould house advice, no learning samples are taken from this phase, and drier reference air can lift the repeat cooldown only afterwards. The repeat cooldown itself is a separate, usually longer setting.",
+              "repeat_recommendation_cooldown_min": "Repeat cooldown: for this long after an airing has ended, the same room is not asked to air again (the advice becomes “Wait”). It is lifted earlier by critical CO₂, critical or since-closing clearly risen surface humidity, an active moisture source in the room or clearly drier reference air – the latter at the earliest 15 minutes after closing, or after the settling time if that is longer.",
+              "repeat_min_benefit_ml": "Currently not evaluated for the repeat cooldown: an active moisture source in the room lifts the cooldown regardless of this value, and after a source has ended (follow-up phase) a moisture source does not lift it. The value stays stored and changes no ventilation decision."
             }
           },
           "efficiency": {
             "name": "Benefit & temperature loss",
-            "description": "Balances additional moisture removal against heat loss.",
+            "description": "Balances additional moisture removal against heat loss, plus the minimum room temperature while airing as the home default for every room without its own value.",
             "data": {
               "min_return_next_5_min_ml": "Minimum next-5-minute return (mL)",
               "max_temp_loss_next_5_min_c": "Maximum next-5-minute temperature loss (°C)",
-              "airing_min_room_temp_c": "Temperature limit while airing (°C, 0 = none)",
+              "airing_min_room_temp_c": "Minimum room temperature while airing – home default (°C)",
               "min_efficiency_ml_per_01c": "Minimum efficiency (mL/0.1°C)"
             },
             "data_description": {
               "min_return_next_5_min_ml": "Another five minutes should remove at least this additional amount of water; otherwise the benefit is considered too low.",
-              "max_temp_loss_next_5_min_c": "Limits the additional temperature loss tolerated over the next five minutes.",
-              "airing_min_room_temp_c": "When the room cools down to this value while airing, FreshAirIQ advises closing – even if the outdoor air could still take moisture out. The message then names the temperature limit. 0 = no limit: without this value there is no hidden temperature limit.",
+              "max_temp_loss_next_5_min_c": "Together with the minimum efficiency: if the room temperature is expected to drop by at least this value within the next five minutes while the airing removes less moisture per 0.1 °C than the minimum efficiency, further airing counts as too costly. Limits how fast the room cools, not a fixed room temperature – that is the minimum room temperature while airing. Not applied while cooling or at critical values.",
+              "airing_min_room_temp_c": "Applies to every room without its own minimum temperature and is compared per room with that room's measured temperature. When the room temperature is at or below this value and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason – even if the outdoor air could still take moisture out. A closed room that would only be aired for raised CO₂ then gets “Wait” instead of an opening advice. Critical CO₂ and critical surface humidity take precedence. Enter 0 in the number field to switch the home default off; with no stored home value, 0 applies. Allowed: 0 or 5–30 °C. Example with a home default of 18 °C: bedroom with an empty room field → 18 °C, bathroom with 20 °C → 20 °C, basement with 0 → no limit. Separate settings: the room's comfort target temperature (preferred value for the temperature goal and cooling), “Cool from room temperature” (start of a cooling airing) and the maximum temperature loss in 5 minutes (how fast the room may cool, not a fixed floor).",
               "min_efficiency_ml_per_01c": "Evaluates how much moisture is removed per 0.1 °C of temperature loss."
             }
           },
           "health_limits": {
             "name": "Mould & CO₂",
-            "description": "Limits for estimated surface humidity and CO₂ air quality.",
+            "description": "Estimate of the surface humidity (mould) plus the CO₂ warning threshold, critical threshold and release level of a CO₂ airing.",
             "data": {
               "surface_factor": "Estimated surface factor",
               "mould_slight_surface_rh": "Mould risk \"slightly elevated\" from surface RH (%)",
@@ -1213,14 +1213,14 @@
               "co2_release": "CO₂ release level (ppm, 0 = automatic)"
             },
             "data_description": {
-              "surface_factor": "Approximation factor for colder indoor surfaces. Lower values mean stronger assumed cooling toward outdoor temperature.",
+              "surface_factor": "Estimates how much colder the inner surfaces (outer wall, window reveal) are than the room air: surface temperature = room temperature − (room temperature − outdoor temperature) × factor. With colder outdoor air, a higher factor means a colder estimated surface and therefore a higher estimated surface humidity (earlier mould warning); a lower factor estimates the surface warmer. Allowed 0.05–0.80. Not used when a mould indicator (HA helper) is selected for the room.",
               "mould_slight_surface_rh": "From this estimated surface humidity (not the room air humidity) the mould risk counts as slightly elevated. Default 60 %.",
               "mould_elevated_surface_rh": "From this estimated surface humidity the mould risk counts as elevated. Default 70 %. The four limits must rise from \"slightly elevated\" to \"very high\".",
               "mould_warn_surface_rh": "Above this estimated surface humidity, FreshAirIQ reports elevated mould risk.",
               "mould_critical_surface_rh": "Above this estimated surface humidity, mould risk is considered critical.",
-              "co2_warn": "Above this CO₂ value, ventilation priority increases when a CO₂ sensor is available.",
-              "co2_critical": "Above this CO₂ value, air quality is treated as critical.",
-              "co2_release": "An airing started because of CO₂ keeps going down to this CO₂ value before the recommendation ends (e.g. 750 ppm). 0 = automatic: 50 ppm below the warning threshold (previous behaviour). Must lie between 400 ppm and the warning threshold."
+              "co2_warn": "From this CO₂ value (ppm) the room air counts as stale: FreshAirIQ advises a CO₂ airing as far as outdoor air, pollen/fine-dust lock and the minimum room temperature while airing allow it. Must be below the critical threshold. Only for rooms with a CO₂ sensor.",
+              "co2_critical": "From this CO₂ value (ppm) the air quality counts as critical: airing is then advised even despite the pollen/fine-dust lock, the repeat cooldown and the minimum room temperature while airing. Must be above the warning threshold.",
+              "co2_release": "Target value of an airing started because of CO₂: the CO₂ advice stays until the value has dropped below this release level (e.g. 750 ppm). The warning threshold starts a CO₂ airing, the critical threshold makes it urgent; the release level only sets how far to air. 0 = automatic, 50 ppm below the warning threshold. Otherwise from 400 ppm and below the warning threshold. Early end at little benefit: if, during a running CO₂ airing, the reading is below the warning threshold but still at or above the release level, and CO₂ hardly drops any more in two consecutive measurement intervals after the minimum airing duration, the CO₂ airing can end earlier – unless another ventilation goal or a protective reason takes precedence."
             }
           },
           "learning": {
@@ -1271,7 +1271,7 @@
           "property_type": "Distinguishes detached house, semi-detached house, mid/end-terrace house, apartment, attic apartment, maisonette and multi-family building, among others.",
           "adult_occupants": "Used together with learned values for daytime and overnight forecasts.",
           "child_occupants": "Children receive their own lower moisture contribution in the initial model.",
-          "night_start_hour": "Convenient time selection instead of a numeric hour.",
+          "night_start_hour": "Start of the time window for which the night forecast is calculated and learned.",
           "night_end_hour": "End of the time window for which the overnight forecast is calculated and learned.",
           "night_forecast_enabled": "Enables the overnight forecast and adaptive night model.",
           "adult_presence_entities": "Assign the primary person/device_tracker entities to adult residents. Multiple residents can be selected.",
@@ -1327,7 +1327,7 @@
           "notification_cooldown_min": "Prevents repeated identical notifications within this period.",
           "notify_status_messages": "Off: only messages that ask you to do something (air, close, fan on/off) and warnings (mould, sensor). Status messages such as \"keep airing\", \"wait\" or \"airing ended\" are left out. Every message and event carries the field category (action/status/warning).",
           "action_reminder_min": "If the same action is still open for a room (e.g. the window is still open although closing is recommended), it is repeated after this time (5–60 min). 0 = no reminder.",
-          "notify_close": "Sends a notification when further air exchange no longer provides enough benefit or comfort limits are reached. Default: on.",
+          "notify_close": "Sends a notification when a running airing should be closed: further airing no longer brings enough benefit, the goals are reached, moisture would come in or the minimum room temperature while airing is reached. Default: on.",
           "notify_complete": "Sends the measured result after a completed ventilation session. Default: on.",
           "notify_cooling": "Reports favourable windows for passive summer cooling. Default: on.",
           "notify_learning": "Reports relevant learning progress. Default: off.",
@@ -1514,12 +1514,12 @@
           "heat_pump_cop": "The higher the COP/seasonal performance factor, the less electricity is required for reheating.",
           "gas_efficiency": "Usable share of the purchased gas energy.",
           "oil_kwh_per_liter": "Typical heating value; can be adjusted to the fuel being used.",
-          "district_efficiency": "Accounts for distribution losses inside the home. 1.00 = no loss; default: 0.98.",
-          "district_price_per_kwh": "Your district-heating energy price. Example/default: €0.15/kWh.",
-          "electricity_price_per_kwh": "Your electricity energy price. Example: €0.30/kWh. Used for heat pumps and electric heating.",
-          "gas_price_per_kwh": "Your gas energy price. Example/default: €0.11/kWh.",
+          "district_efficiency": "Share of the purchased district heat that reaches the rooms after distribution losses inside the home (0.50–1.00). 1.00 = no loss; default 0.98. A lower value raises the estimated reheating cost.",
+          "district_price_per_kwh": "Your district-heating energy price in €/kWh (without the standing charge), e.g. €0.15/kWh (default). Only for the estimated reheating cost.",
+          "electricity_price_per_kwh": "Your electricity energy price in €/kWh, e.g. €0.30/kWh (default). Used for heat pumps (divided by the COP/SPF) and electric heating – only for the estimated reheating cost.",
+          "gas_price_per_kwh": "Your gas energy price in €/kWh (without the standing charge), e.g. €0.11/kWh (default). Only for the estimated reheating cost.",
           "oil_efficiency": "Usable share of the heat energy contained in heating oil. Default: 0.88.",
-          "oil_price_per_liter": "Heating-oil price per litre. Example/default: €1.00/l."
+          "oil_price_per_liter": "Heating-oil price per litre in €/l, e.g. €1.00/l (default). Together with the energy content and the efficiency FreshAirIQ estimates the reheating cost from it."
         }
       },
       "profile_details": {
@@ -1528,7 +1528,7 @@
         "data": {
           "min_return_next_5_min_ml": "Minimum yield next 5 min",
           "max_temp_loss_next_5_min_c": "Maximum temperature loss next 5 min",
-          "airing_min_room_temp_c": "Temperature limit while airing (°C, 0 = none)",
+          "airing_min_room_temp_c": "Minimum room temperature while airing – home default (°C)",
           "min_efficiency_ml_per_01c": "Minimum moisture/temperature efficiency",
           "cooling_start_temp_c": "Cool from room temperature (lower limit)",
           "cooling_min_outdoor_delta_c": "Outdoor air at least this much cooler",
@@ -1540,8 +1540,8 @@
           "cooling_max_moisture_gain_5min_ml": "Maximum accepted predicted moisture gain during five minutes of cooling. Default: 60 ml.",
           "cooling_min_outdoor_delta_c": "Outdoor air must be at least this much cooler. Default: 2 °C.",
           "cooling_start_temp_c": "Below this room temperature FreshAirIQ does not suggest airing for cooling. In the comfort profile the room's comfort target also applies: cooling starts 0.5 °C above it. Default: 24 °C.",
-          "max_temp_loss_next_5_min_c": "Maximum tolerated additional room-temperature loss over the next five minutes. Example: 0.6 °C in Comfort mode.",
-          "airing_min_room_temp_c": "When the room cools down to this value while airing, FreshAirIQ advises closing – even if the outdoor air could still take moisture out. The message then names the temperature limit. 0 = no limit: without this value there is no hidden temperature limit.",
+          "max_temp_loss_next_5_min_c": "Together with the minimum efficiency: if the room temperature is expected to drop by at least this value within the next five minutes while the airing removes less moisture per 0.1 °C than the minimum efficiency, further airing counts as too costly. Limits how fast the room cools, not a fixed room temperature – that is the minimum room temperature while airing. Not applied while cooling or at critical values.",
+          "airing_min_room_temp_c": "Applies to every room without its own minimum temperature and is compared per room with that room's measured temperature. When the room temperature is at or below this value and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason – even if the outdoor air could still take moisture out. A closed room that would only be aired for raised CO₂ then gets “Wait” instead of an opening advice. Critical CO₂ and critical surface humidity take precedence. Enter 0 in the number field to switch the home default off; with no stored home value, 0 applies. Allowed: 0 or 5–30 °C. Example with a home default of 18 °C: bedroom with an empty room field → 18 °C, bathroom with 20 °C → 20 °C, basement with 0 → no limit. Separate settings: the room's comfort target temperature (preferred value for the temperature goal and cooling), “Cool from room temperature” (start of a cooling airing) and the maximum temperature loss in 5 minutes (how fast the room may cool, not a fixed floor).",
           "min_efficiency_ml_per_01c": "Minimum ratio of moisture removal to temperature loss. Example: 8 ml per 0.1 °C.",
           "min_return_next_5_min_ml": "Minimum additional moisture removal FreshAirIQ expects over the next five minutes. Example: 25 ml in Comfort mode."
         }
@@ -1579,7 +1579,7 @@
           "action": "Action"
         },
         "data_description": {
-          "action": "Floors and zones are user-defined, including mezzanines, annexes, conservatories or outdoor areas."
+          "action": "Add an area, change the order or remove an area without assigned rooms. Floors and zones are user-defined, including mezzanines, annexes, conservatories or outdoor areas."
         }
       },
       "level_add": {
@@ -1734,7 +1734,7 @@
         "menu_option_descriptions": {
           "notifications": "Recipients, notification types and minimum intervals",
           "energy": "Heating system and cost parameters for heat losses",
-          "automation_lock": "Optional: an entity that pauses every automatic device action",
+          "automation_lock": "Optional: entities that pause every automatic device action",
           "back_to_main": "Back to the main settings overview"
         },
         "data_description": {}
@@ -1763,7 +1763,7 @@
         },
         "data_description": {
           "cross_ventilation_pairs": "Format: room_a+room_b. Separate multiple pairs with commas. Example: living_room+bedroom,office+child_room. A bonus applies only when both associated ventilation contacts are active.",
-          "cross_zone_connections": "Only required when a cross-ventilation pair is physically connected across different floors/areas. Same format. Example: living_room+gym. Pairs within the same area need no entry here."
+          "cross_zone_connections": "Only required when a cross-ventilation pair is physically connected across different floors/areas. Same format. Example: living_room+gym. Pairs within the same area need no entry here; leave empty without such connections."
         }
       },
       "personalisation": {
@@ -2030,7 +2030,7 @@
       },
       "diagnostics_sharing": {
         "title": "Diagnostics sharing",
-        "description": "With your consent, your installation helps make FreshAirIQ better for everyone:\n\n- **New rooms learn faster:** the measured airings of many homes give better starting values, so forecasts fit after a few airings instead of many.\n- **More accurate forecasts:** how far forecasts and measurements differ is evaluated across all installations and improved where it matters.\n- **Faults are fixed sooner:** problems are detected even when nobody reports them.\n\nShared data are pseudonymised technical diagnostics (readings, forecasts, learning state) without names, location or device IDs, encrypted via HTTPS. **Nothing is sent without your consent.** After you agree, uploads run nightly by default; large histories are sent in parts, afterwards only new records. You can change this at any time.",
+        "description": "With your consent, your installation helps make FreshAirIQ better for everyone:\n\n- **New rooms learn faster:** the measured airings of many homes give better starting values, so forecasts fit after a few airings instead of many.\n- **More accurate forecasts:** how far forecasts and measurements differ is evaluated across all installations and improved where it matters.\n- **Faults are fixed sooner:** problems are detected even when nobody reports them.\n\nShared data are pseudonymised technical diagnostics (readings, forecasts, learning state) without names, location or device IDs, encrypted via HTTPS. **Nothing is sent without your consent.** After you agree, uploads run daily by default at a fixed time for this installation, spread over the whole day with a slot from the diagnostics hub; large histories are sent in parts, afterwards only new records. You can change this at any time.",
         "data": {
           "diagnostics_consent": "Share diagnostics?",
           "diagnostics_reporting_mode": "Automatic diagnostics sharing",
@@ -2038,7 +2038,7 @@
         },
         "data_description": {
           "diagnostics_consent": "Nothing is sent without your consent. With it you help improve forecasts and let new rooms learn faster. You can change this at any time.",
-          "diagnostics_reporting_mode": "Off, only for detected problems, nightly, or weekly. A future nightly upload is deterministically distributed between 02:00 and 03:59 local time.",
+          "diagnostics_reporting_mode": "Off, only for detected problems, daily or weekly. Each installation has its own fixed time, spread over the whole day; before sending, the diagnostics hub assigns a free time slot. If the hub cannot be reached, FreshAirIQ retries at most twice, 60 minutes apart; after that this package is dropped and the next regular send follows.",
           "diagnostics_include_client_context": "Optional for compatibility analysis. Exact device names, serial numbers and exact device models are not sent to the Hub."
         }
       },
@@ -2054,7 +2054,7 @@
       },
       "import_ha_room_details": {
         "title": "Complete imported room",
-        "description": "Suggestions from the Home Assistant area “{room_name}”. Check name, floor, size and sensors; ventilation goals and the settings per window/door follow.",
+        "description": "Suggestions from the Home Assistant area “{room_name}”. Check name, floor, size and sensors; ventilation goals and the settings per window/door follow. Note: “Include in FreshAirIQ calculations” is off for imported rooms. The room then stays visible, but the room sensors created by FreshAirIQ show as “Unavailable”, even with valid temperature and humidity readings; the original Home Assistant sensors stay usable. Turn “Include in FreshAirIQ calculations” on now or later under “Edit room”.",
         "data": {
           "name": "Room name",
           "temperature": "Temperature sensor",
@@ -2092,7 +2092,7 @@
           "ventilation_threshold_percent": "Room threshold percentage",
           "ventilation_threshold_ml": "Fixed room threshold",
           "close_strategy": "Close strategy while airing",
-          "room_airing_min_temp_c": "Own temperature limit while airing (°C)",
+          "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)",
           "temperature_aggregation": "Temperature aggregation",
           "humidity_aggregation": "Humidity aggregation",
           "goal_priorities": "Ventilation goal priorities",
@@ -2114,13 +2114,13 @@
             "data_description": {
               "name": "Freely selectable display name. FreshAirIQ derives a stable internal room key from it.",
               "floor": "Helps with room grouping and cross ventilation. You can create custom areas under “Floors & areas”.",
-              "include_in_calculations": "Off = the room remains visible but does not affect recommendations, house balance, statistics or learning.",
+              "include_in_calculations": "Off by default for imported rooms. Off = the room remains visible but does not affect recommendations, house balance, statistics or learning; its FreshAirIQ room sensors show as “Unavailable” (the Home Assistant sensors stay usable). Turn it on now or later under “Edit room”.",
               "icon": "Optional. Choose any Material Design icon for this room. If empty, FreshAirIQ keeps its automatic room-name based icon."
             }
           },
           "properties": {
             "name": "Room properties",
-            "description": "Special properties such as shower, bathtub or sauna. Default: no moisture source configured.",
+            "description": "Moisture sources such as shower, bathtub or sauna, the room's own ventilation threshold, the close strategy and the minimum room temperature while airing for this room. Default: no moisture source, automatic threshold, close once the goals are reached, home default of the minimum temperature.",
             "data": {
               "moisture_sources": "Moisture sources in the room",
               "dishwasher_signal": "Dishwasher signal (optional)",
@@ -2128,7 +2128,7 @@
               "ventilation_threshold_percent": "Room threshold percentage",
               "ventilation_threshold_ml": "Fixed room threshold",
               "close_strategy": "Close strategy while airing",
-              "room_airing_min_temp_c": "Own temperature limit while airing (°C)"
+              "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)"
             },
             "data_description": {
               "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
@@ -2137,7 +2137,7 @@
               "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
               "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
               "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-              "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason."
+              "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature."
             }
           },
           "sensors": {
@@ -2298,7 +2298,7 @@
           "co2": "Optional. With a CO₂ sensor, air quality becomes a regular ventilation goal. Without one, this room has no CO₂ priority, recommendation or CO₂ target display.",
           "mold_indicator": "Optional: this room's Home Assistant “Mold indicator” helper (e.g. for a cold roof window or a thermal bridge). Its value replaces the internal surface humidity estimate – still an estimate, not a measurement. Invalid or unavailable: internal estimate. Leave empty: internal estimate.",
           "floor": "Helps with room grouping and cross ventilation. You can create custom areas under “Floors & areas”.",
-          "include_in_calculations": "Off = the room remains visible but does not affect recommendations, house balance, statistics or learning.",
+          "include_in_calculations": "Off by default for imported rooms. Off = the room remains visible but does not affect recommendations, house balance, statistics or learning; its FreshAirIQ room sensors show as “Unavailable” (the Home Assistant sensors stay usable). Turn it on now or later under “Edit room”.",
           "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
           "dishwasher_signal": "Optional: a signal of the dishwasher – a binary sensor \"drying / door open\" (e.g. eco dry, AutoOpen) or a programme/phase sensor. While it dries FreshAirIQ counts the extra moisture at once; after the end of the programme a humidity rise is attributed to the dishwasher. Leave empty: recognised from the room climate only (select the source \"Dishwasher\").",
           "voc": "Optional. VOC/TVOC sensors measure volatile organic compounds, for example from cleaning products, furniture or cooking fumes. VOC/TVOC is not a CO₂ substitute and not a multi-goal ventilation target. It does not change humidity physics or the ml forecast; values can support air-quality/air-purifier guidance and 30-day diagnostics. VOC index sensors without a unit (scale 1–500, 100 = average, e.g. IKEA VINDSTYRKA) are accepted too; they are rated against their own index threshold of 250.",
@@ -2318,7 +2318,7 @@
           "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
           "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
           "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-          "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason.",
+          "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature.",
           "temperature_aggregation": "Defines how multiple valid temperature sensors are combined: Mean (recommended) = average of all valid values; Median = middle value and more robust against individual outliers, especially with three or more sensors; Minimum = lowest measured temperature; Maximum = highest measured temperature.",
           "humidity_aggregation": "Defines how multiple valid humidity sensors are combined: Mean (recommended) = average of all valid values; Median = middle value and more robust against individual outliers, especially with three or more sensors; Minimum = driest measurement point; Maximum = most humid measurement point.",
           "goal_priorities": "Order dehumidification, CO₂/air quality and temperature comfort for this room. All goals are evaluated in parallel; protection limits always take precedence.",
@@ -2451,12 +2451,14 @@
       },
       "automation_lock": {
         "title": "Automation lock",
-        "description": "While the chosen entity is on (e.g. input_boolean.holidays), FreshAirIQ starts no new automatic device action: no covers, no exhaust fan switched on. A fan FreshAirIQ switched on itself is switched off once; devices switched by hand or by other automations are left alone. Recommendations, warnings and diagnostics stay active. When the lock ends, FreshAirIQ decides the situation anew – no commands are queued. FreshAirIQ does not pause other automations (Node-RED, HA); they can read the status entity “Automation lock”. Leave empty = no lock.",
+        "description": "While at least one of the chosen entities is active (e.g. input_boolean.holidays, a short absence or a party), FreshAirIQ starts no new automatic device action: no covers, no exhaust fan switched on. A fan FreshAirIQ switched on itself is switched off once; devices switched by hand or by other automations are left alone. Recommendations, warnings and diagnostics stay active. The lock ends only when no entity is active any more; then FreshAirIQ decides the situation anew – no commands are queued. FreshAirIQ does not pause other automations (Node-RED, HA); they can read the status entity “Automation lock”. Empty selection = no lock.",
         "data": {
-          "automation_lock_entity": "Lock entity"
+          "automation_lock_entity": "Lock entities",
+          "automation_lock_pauses_notifications": "Pause ventilation notifications as well"
         },
         "data_description": {
-          "automation_lock_entity": "input_boolean, switch, binary sensor, timer or schedule. On: locked. Unavailable or deleted: not locked (the status entity shows its state)."
+          "automation_lock_entity": "input_boolean, switch, binary sensor, timer or schedule, also several. On, true, active or paused: locked. Unknown, unavailable or deleted: not locked (the status entity shows the states).",
+          "automation_lock_pauses_notifications": "While locked, no regular ventilation notifications (room, house, reminders, night strategy) and no matching freshairiq_notification events. Sensor and mould warnings, dashboard recommendations and diagnostics continue. When the lock ends, FreshAirIQ only reports the current situation."
         }
       }
     },
@@ -2488,7 +2490,7 @@
       "humidity_goal_required": "Dehumidification cannot be switched off – moisture and mould protection always stays active. Choose “Off” only for CO₂ or temperature.",
       "exhaust_reference_pair_required": "For the exhaust fan supply air, select temperature and humidity of the neighbouring room together (or leave both empty).",
       "cross_pairs_invalid": "Cross ventilation not saved: {error_detail}. Use room keys or unique room names, e.g. Bedroom+Living room.",
-      "invalid_airing_temperature_limit": "The temperature limit while airing must be 0 (no limit) or between 5 and 30 °C."
+      "invalid_airing_temperature_limit": "The minimum room temperature while airing – home default must be 0 (no limit) or between 5 and 30 °C."
     }
   },
   "device": {
@@ -2836,7 +2838,7 @@
             "ventilation_threshold_percent": "Room threshold percentage",
             "ventilation_threshold_ml": "Fixed room threshold",
             "close_strategy": "Close strategy while airing",
-            "room_airing_min_temp_c": "Own temperature limit while airing (°C)",
+            "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)",
             "voc": "VOC/TVOC sensor (optional)",
             "pm25": "PM2.5 sensor (optional)",
             "illuminance": "Illuminance sensor (optional)",
@@ -2961,7 +2963,7 @@
             },
             "properties": {
               "name": "Room properties",
-              "description": "Special properties such as shower, bathtub or sauna. Default: no moisture source configured.",
+              "description": "Moisture sources such as shower, bathtub or sauna, the room's own ventilation threshold, the close strategy and the minimum room temperature while airing for this room. Default: no moisture source, automatic threshold, close once the goals are reached, home default of the minimum temperature.",
               "data": {
                 "moisture_sources": "Moisture sources in the room",
                 "dishwasher_signal": "Dishwasher signal (optional)",
@@ -2969,7 +2971,7 @@
                 "ventilation_threshold_percent": "Room threshold percentage",
                 "ventilation_threshold_ml": "Fixed room threshold",
                 "close_strategy": "Close strategy while airing",
-                "room_airing_min_temp_c": "Own temperature limit while airing (°C)"
+                "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)"
               },
               "data_description": {
                 "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
@@ -2978,7 +2980,7 @@
                 "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
                 "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
                 "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-                "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason."
+                "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature."
               }
             },
             "optional_actuators": {
@@ -3058,7 +3060,7 @@
             "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
             "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
             "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-            "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason.",
+            "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature.",
             "voc": "Optional. VOC/TVOC sensors measure volatile organic compounds, for example from cleaning products, furniture or cooking fumes. VOC/TVOC is not a CO₂ substitute and not a multi-goal ventilation target. It does not change humidity physics or the ml forecast; values can support air-quality/air-purifier guidance and 30-day diagnostics. VOC index sensors without a unit (scale 1–500, 100 = average, e.g. IKEA VINDSTYRKA) are accepted too; they are rated against their own index threshold of 250.",
             "pm25": "Optional. PM2.5 measures fine particulate matter up to 2.5 µm, typically in µg/m³. It is not a humidity or CO₂ ventilation target and does not change the ml forecast; it can support particulate/air-purifier guidance and 30-day diagnostics.",
             "illuminance": "Optional. Illuminance is measured in lux (lx). It does not change humidity, CO₂ or temperature ventilation goals or the ml forecast; it can support shading/comfort features and 30-day diagnostics.",
@@ -3202,7 +3204,7 @@
             "ventilation_threshold_percent": "Room threshold percentage",
             "ventilation_threshold_ml": "Fixed room threshold",
             "close_strategy": "Close strategy while airing",
-            "room_airing_min_temp_c": "Own temperature limit while airing (°C)",
+            "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)",
             "voc": "VOC/TVOC sensor (optional)",
             "pm25": "PM2.5 sensor (optional)",
             "illuminance": "Illuminance sensor (optional)",
@@ -3327,7 +3329,7 @@
             },
             "properties": {
               "name": "Room properties",
-              "description": "Special properties such as shower, bathtub or sauna. Default: no moisture source configured.",
+              "description": "Moisture sources such as shower, bathtub or sauna, the room's own ventilation threshold, the close strategy and the minimum room temperature while airing for this room. Default: no moisture source, automatic threshold, close once the goals are reached, home default of the minimum temperature.",
               "data": {
                 "moisture_sources": "Moisture sources in the room",
                 "dishwasher_signal": "Dishwasher signal (optional)",
@@ -3335,7 +3337,7 @@
                 "ventilation_threshold_percent": "Room threshold percentage",
                 "ventilation_threshold_ml": "Fixed room threshold",
                 "close_strategy": "Close strategy while airing",
-                "room_airing_min_temp_c": "Own temperature limit while airing (°C)"
+                "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)"
               },
               "data_description": {
                 "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
@@ -3344,7 +3346,7 @@
                 "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
                 "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
                 "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-                "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason."
+                "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature."
               }
             },
             "optional_actuators": {
@@ -3424,7 +3426,7 @@
             "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
             "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
             "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-            "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason.",
+            "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature.",
             "voc": "Optional. VOC/TVOC sensors measure volatile organic compounds, for example from cleaning products, furniture or cooking fumes. VOC/TVOC is not a CO₂ substitute and not a multi-goal ventilation target. It does not change humidity physics or the ml forecast; values can support air-quality/air-purifier guidance and 30-day diagnostics. VOC index sensors without a unit (scale 1–500, 100 = average, e.g. IKEA VINDSTYRKA) are accepted too; they are rated against their own index threshold of 250.",
             "pm25": "Optional. PM2.5 measures fine particulate matter up to 2.5 µm, typically in µg/m³. It is not a humidity or CO₂ ventilation target and does not change the ml forecast; it can support particulate/air-purifier guidance and 30-day diagnostics.",
             "illuminance": "Optional. Illuminance is measured in lux (lx). It does not change humidity, CO₂ or temperature ventilation goals or the ml forecast; it can support shading/comfort features and 30-day diagnostics.",
@@ -3457,7 +3459,7 @@
         },
         "import_ha_room_details": {
           "title": "Complete imported room",
-          "description": "Review the detected values for “{room_name}”. Sensor selections are suggestions and can be added or removed before saving.",
+          "description": "Review the detected values for “{room_name}”. Sensor selections are suggestions and can be added or removed before saving. Note: “Include in calculations” is off for imported rooms. The room then stays visible, but the room sensors created by FreshAirIQ show as “Unavailable”, even with valid temperature and humidity readings; the original Home Assistant sensors stay usable. Turn “Include in calculations” on now or later under “Edit room”.",
           "data": {
             "name": "Room name",
             "temperature": "Temperature sensor",
@@ -3480,7 +3482,7 @@
             "ventilation_threshold_percent": "Room threshold percentage",
             "ventilation_threshold_ml": "Fixed room threshold",
             "close_strategy": "Close strategy while airing",
-            "room_airing_min_temp_c": "Own temperature limit while airing (°C)",
+            "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)",
             "voc": "VOC/TVOC sensor (optional)",
             "pm25": "PM2.5 sensor (optional)",
             "illuminance": "Illuminance sensor (optional)",
@@ -3513,7 +3515,7 @@
               "data_description": {
                 "name": "Freely selectable display name. FreshAirIQ derives a stable internal room key from it.",
                 "floor": "Helps with room grouping and cross ventilation. You can create custom areas under “Floors & areas”.",
-                "include_in_calculations": "Off = the room remains visible but does not affect recommendations, house balance, statistics or learning.",
+                "include_in_calculations": "Off by default for imported rooms. Off = the room remains visible but does not affect recommendations, house balance, statistics or learning; its FreshAirIQ room sensors show as “Unavailable” (the Home Assistant sensors stay usable). Turn it on now or later under “Edit room”.",
                 "icon": "Optional. Choose any Material Design icon for this room. If empty, FreshAirIQ keeps its automatic room-name based icon."
               }
             },
@@ -3605,7 +3607,7 @@
             },
             "properties": {
               "name": "Room properties",
-              "description": "Special properties such as shower, bathtub or sauna. Default: no moisture source configured.",
+              "description": "Moisture sources such as shower, bathtub or sauna, the room's own ventilation threshold, the close strategy and the minimum room temperature while airing for this room. Default: no moisture source, automatic threshold, close once the goals are reached, home default of the minimum temperature.",
               "data": {
                 "moisture_sources": "Moisture sources in the room",
                 "dishwasher_signal": "Dishwasher signal (optional)",
@@ -3613,7 +3615,7 @@
                 "ventilation_threshold_percent": "Room threshold percentage",
                 "ventilation_threshold_ml": "Fixed room threshold",
                 "close_strategy": "Close strategy while airing",
-                "room_airing_min_temp_c": "Own temperature limit while airing (°C)"
+                "room_airing_min_temp_c": "Minimum room temperature while airing – this room (°C)"
               },
               "data_description": {
                 "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
@@ -3622,7 +3624,7 @@
                 "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
                 "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
                 "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-                "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason."
+                "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature."
               }
             },
             "optional_actuators": {
@@ -3695,14 +3697,14 @@
             "co2": "Optional. With a CO₂ sensor, air quality becomes a regular ventilation goal. Without one, this room has no CO₂ priority, recommendation or CO₂ target display.",
             "mold_indicator": "Optional: this room's Home Assistant “Mold indicator” helper (e.g. for a cold roof window or a thermal bridge). Its value replaces the internal surface humidity estimate – still an estimate, not a measurement. Invalid or unavailable: internal estimate. Leave empty: internal estimate.",
             "floor": "Helps with room grouping and cross ventilation. You can create custom areas under “Floors & areas”.",
-            "include_in_calculations": "Off = the room remains visible but does not affect recommendations, house balance, statistics or learning.",
+            "include_in_calculations": "Off by default for imported rooms. Off = the room remains visible but does not affect recommendations, house balance, statistics or learning; its FreshAirIQ room sensors show as “Unavailable” (the Home Assistant sensors stay usable). Turn it on now or later under “Edit room”.",
             "moisture_sources": "Multiple selection is possible: shower, bathtub, sauna, cooking, washing machine, dryer, ironing station and/or hung laundry. This is only context for detection; FreshAirIQ activates a moisture source only when the measurements support it.",
             "dishwasher_signal": "Optional: a signal of the dishwasher – a binary sensor \"drying / door open\" (e.g. eco dry, AutoOpen) or a programme/phase sensor. While it dries FreshAirIQ counts the extra moisture at once; after the end of the programme a humidity rise is attributed to the dishwasher. Leave empty: recognised from the room climate only (select the source \"Dishwasher\").",
             "ventilation_threshold_mode": "Automatic uses the established default room threshold. Percentage and fixed modes override it only for this room; health and safety rules take priority.",
             "ventilation_threshold_percent": "Percentage mode only: share of the current water content in this room air.",
             "ventilation_threshold_ml": "Fixed mode only: removable moisture potential from which this room may be prioritized individually.",
             "close_strategy": "“Close once the goals are reached” (default) advises closing as soon as the active goals of this room are reliably reached (humidity at or below the target, no CO₂ need, no useful cooling) – only on fresh readings, after the minimum duration and never while a moisture source is active. “Keep drying while the outdoor air takes moisture out” deliberately keeps airing beyond the target while drier outdoor air still removes moisture.",
-            "room_airing_min_temp_c": "Empty = the global temperature limit applies. 0 = no limit for this room. When the room cools down to this value while airing, FreshAirIQ advises closing and names the temperature as the reason.",
+            "room_airing_min_temp_c": "Empty = the “Minimum room temperature while airing – home default” applies. 0 = no limit for this room, even when a home default is set. A positive value (up to 30 °C) replaces the home default for this room only. Effect: when the measured room temperature is at or below the effective limit and the reference air is colder than the room, FreshAirIQ advises closing a running airing and names the temperature as the reason; a closed room that would only be aired for raised CO₂ gets “Wait”. Critical CO₂ and critical surface humidity take precedence. Example with a home default of 18 °C: bedroom empty → 18 °C, bathroom 20 °C → 20 °C, basement 0 → no limit. Not to be confused with the room's comfort target temperature.",
             "voc": "Optional. VOC/TVOC sensors measure volatile organic compounds, for example from cleaning products, furniture or cooking fumes. VOC/TVOC is not a CO₂ substitute and not a multi-goal ventilation target. It does not change humidity physics or the ml forecast; values can support air-quality/air-purifier guidance and 30-day diagnostics. VOC index sensors without a unit (scale 1–500, 100 = average, e.g. IKEA VINDSTYRKA) are accepted too; they are rated against their own index threshold of 250.",
             "pm25": "Optional. PM2.5 measures fine particulate matter up to 2.5 µm, typically in µg/m³. It is not a humidity or CO₂ ventilation target and does not change the ml forecast; it can support particulate/air-purifier guidance and 30-day diagnostics.",
             "illuminance": "Optional. Illuminance is measured in lux (lx). It does not change humidity, CO₂ or temperature ventilation goals or the ml forecast; it can support shading/comfort features and 30-day diagnostics.",

@@ -49,7 +49,8 @@ def test_plain_http_is_explicitly_limited_to_private_or_loopback_addresses():
 
 def test_first_explicit_daily_or_weekly_opt_in_can_sync_immediately():
     telemetry = module_source("telemetry")
-    assert 'first_sync_due = not self._state.get("last_success_at")' in telemetry
+    # 0.26.7.3: a send dropped after ten failed attempts also counts as finished.
+    assert 'first_sync_due = not settled and (' in telemetry
     assert 'mode in {"daily", "weekly"} or current_problem is not None' in telemetry
     # Off (including "no consent") is still checked before identity/export/enrollment.
     assert 'mode = effective_reporting_mode(dict(self.entry.options))' in telemetry

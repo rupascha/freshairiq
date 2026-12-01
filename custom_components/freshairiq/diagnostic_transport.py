@@ -7,7 +7,7 @@ room pseudonymisation and the cloud-upload data minimiser.
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import re
@@ -105,23 +105,91 @@ def normalise_reporting_mode(value: Any) -> str:
     return text if text in REPORTING_MODES else "off"
 
 
-# E09 (2026-10-16): automatic daily/weekly uploads are spread over the whole
-# night window 00:30-06:00 (330 min) in the *local Home Assistant time zone*,
-# with one-second resolution. The offset is derived from the existing anonymous
-# installation id, so it is stable across restarts and needs no new identifier.
-NIGHT_WINDOW_START_SECONDS = 30 * 60
-NIGHT_WINDOW_END_SECONDS = 6 * 60 * 60
-NIGHT_WINDOW_SECONDS = NIGHT_WINDOW_END_SECONDS - NIGHT_WINDOW_START_SECONDS
+# 0.26.7.3: automatic daily/weekly uploads are spread over the whole local day
+# (all 1,440 minutes, one-second resolution) in the Home Assistant time zone. The
+# offset comes from the anonymous installation id, so it is stable across
+# restarts; before sending, the diagnostics hub assigns the actual upload minute.
+DAY_SECONDS = 24 * 60 * 60
+# Hub unreachable, timeout, a refused slot or a temporary server error without a
+# time hint: the first attempt and at most two retries, 60 minutes apart; the
+# third failed attempt drops the package.
+OUTAGE_RETRY_SECONDS = 60 * 60
+OUTAGE_MAX_ATTEMPTS = 3
+
+
+# 0.26.7.3: the diagnostics hub assigns every installation a permanent daily upload minute
+# (UTC). A daily send is due from that minute on for 30 minutes; a time missed while Home
+# Assistant was off is not caught up (the next day's minute follows). The first send
+# under a new assignment comes no earlier than 20 hours after the last regular one, so
+# switching over never adds an upload.
+SCHEDULE_CATCHUP_SECONDS = 30 * 60
+SCHEDULE_FIRST_GAP_SECONDS = 20 * 60 * 60
+
+
+def daily_schedule(value: Any) -> dict[str, Any] | None:
+    """The hub's daily assignment reduced to the stored fields, or ``None`` when it is malformed."""
+    if not isinstance(value, Mapping):
+        return None
+    schedule_id = str(value.get("schedule_id") or "").strip()
+    minute = value.get("daily_minute_utc")
+    next_at = _parse_dt(value.get("next_upload_at"))
+    if not schedule_id or len(schedule_id) > 40 or type(minute) is not int or not 0 <= minute < 1440:
+        return None
+    if next_at is None or next_at.tzinfo is None:
+        return None
+    next_at = next_at.astimezone(timezone.utc)
+    if next_at.hour * 60 + next_at.minute != minute:
+        return None
+    return {"schedule_id": schedule_id, "daily_minute_utc": minute, "next_upload_at": next_at.isoformat()}
+
+
+def next_scheduled_upload(minute: int, after: datetime) -> datetime:
+    """The first occurrence of a daily UTC minute strictly after ``after``."""
+    after = after.astimezone(timezone.utc)
+    moment = after.replace(hour=minute // 60, minute=minute % 60, second=0, microsecond=0)
+    return moment if moment > after else moment + timedelta(days=1)
+
+
+def first_scheduled_upload(schedule: Mapping[str, Any], now: datetime, last_settled: Any = None) -> dict[str, Any]:
+    """Place a new assignment: its first send at the hub's time, but not earlier than 20 hours after the last one."""
+    earliest = now.astimezone(timezone.utc)
+    last = _parse_dt(last_settled)
+    if last is not None and last.tzinfo is not None:
+        earliest = max(earliest, last.astimezone(timezone.utc) + timedelta(seconds=SCHEDULE_FIRST_GAP_SECONDS))
+    target = _parse_dt(schedule["next_upload_at"])
+    if target < earliest:
+        target = next_scheduled_upload(schedule["daily_minute_utc"], earliest)
+    return {**schedule, "next_upload_at": target.isoformat()}
+
+
+def scheduled_phase(schedule: Mapping[str, Any], now: datetime, since: datetime | None = None) -> str:
+    """``wait`` before the next assigned time, ``due`` for 30 minutes from it, ``missed`` after that.
+
+    A time before ``since`` (the start of Home Assistant) is ``missed`` at once: a restart skips it.
+    """
+    target = _parse_dt(schedule["next_upload_at"])
+    now = now.astimezone(timezone.utc)
+    if now < target:
+        return "wait"
+    if since is not None and target < since.astimezone(timezone.utc):
+        return "missed"
+    return "due" if now < target + timedelta(seconds=SCHEDULE_CATCHUP_SECONDS) else "missed"
+
+
+def advance_schedule(schedule: Mapping[str, Any], now: datetime) -> dict[str, Any]:
+    """The next day's time once today's was used (or missed)."""
+    after = max(_parse_dt(schedule["next_upload_at"]), now.astimezone(timezone.utc))
+    return {**schedule, "next_upload_at": next_scheduled_upload(schedule["daily_minute_utc"], after).isoformat()}
 
 
 def deterministic_upload_offset_seconds(installation_id: str) -> int:
-    """Stable second of this installation's slot inside the night window."""
+    """Stable second of this installation's daily upload time (00:00:00-23:59:59)."""
     digest = hashlib.sha256(str(installation_id or "anonymous").encode("utf-8")).digest()
-    return NIGHT_WINDOW_START_SECONDS + int.from_bytes(digest[4:8], "big") % NIGHT_WINDOW_SECONDS
+    return int.from_bytes(digest[4:8], "big") % DAY_SECONDS
 
 
 def deterministic_upload_slot(installation_id: str) -> tuple[int, int]:
-    """Return the stable local (hour, minute) of the upload slot (00:30-05:59)."""
+    """Return the stable local (hour, minute) of the daily upload time."""
     offset = deterministic_upload_offset_seconds(installation_id)
     return offset // 3600, (offset % 3600) // 60
 
@@ -130,32 +198,36 @@ def _local_midnight(now: datetime) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def nightly_upload_time(now: datetime, installation_id: str) -> datetime:
-    """This installation's slot in the night window of ``now``'s local date.
+def _instant(moment: datetime) -> datetime:
+    """``moment`` as an absolute instant (UTC); naive values stay as they are."""
+    return moment.astimezone(timezone.utc) if moment.tzinfo is not None else moment
 
-    Wall-clock arithmetic keeps the slot at the same local time across DST
-    changes; on the spring-forward night a slot inside the missing hour is
-    simply reached one hour of real time earlier/later, never twice.
+
+def daily_upload_time(now: datetime, installation_id: str) -> datetime:
+    """This installation's upload time on ``now``'s local date.
+
+    Wall-clock arithmetic keeps it at the same local time across DST changes; a
+    time inside the skipped spring hour becomes the real instant it maps to
+    (one hour later), so it is reached once, never twice.
     """
-    return _local_midnight(now) + timedelta(seconds=deterministic_upload_offset_seconds(installation_id))
+    moment = _local_midnight(now) + timedelta(seconds=deterministic_upload_offset_seconds(installation_id))
+    return _instant(moment).astimezone(moment.tzinfo) if moment.tzinfo is not None else moment
 
 
-def night_window_end(now: datetime) -> datetime:
-    return _local_midnight(now) + timedelta(seconds=NIGHT_WINDOW_END_SECONDS)
-
-
-def in_upload_window(now: datetime, installation_id: str) -> bool:
-    """True between this installation's slot and 06:00 local time."""
-    return nightly_upload_time(now, installation_id) <= now < night_window_end(now)
-
-
-def next_nightly_upload_time(now: datetime, installation_id: str) -> datetime:
-    """Next slot at or after ``now`` (today's if still ahead, otherwise tomorrow's)."""
-    today = nightly_upload_time(now, installation_id)
-    if now <= today:
+def last_daily_upload_time(now: datetime, installation_id: str) -> datetime:
+    """The latest daily upload time at or before ``now`` (today's or yesterday's)."""
+    today = daily_upload_time(now, installation_id)
+    if _instant(today) <= _instant(now):
         return today
-    tomorrow = _local_midnight(now) + timedelta(days=1)
-    return nightly_upload_time(tomorrow, installation_id)
+    return daily_upload_time(_local_midnight(now) - timedelta(days=1), installation_id)
+
+
+def next_daily_upload_time(now: datetime, installation_id: str) -> datetime:
+    """Next daily upload time at or after ``now`` (today's if still ahead, otherwise tomorrow's)."""
+    today = daily_upload_time(now, installation_id)
+    if _instant(now) <= _instant(today):
+        return today
+    return daily_upload_time(_local_midnight(now) + timedelta(days=1), installation_id)
 
 
 def _parse_dt(value: Any) -> datetime | None:
@@ -168,14 +240,20 @@ def _parse_dt(value: Any) -> datetime | None:
 
 
 def _same_time_basis(value: datetime | None, now: datetime) -> datetime | None:
-    """Align a persisted timestamp with ``now`` for safe comparisons."""
+    """Align a persisted timestamp with ``now`` for safe comparisons.
+
+    Aware values come back in UTC: Python compares two datetimes of the same
+    zone by their wall clock and ignores ``fold``, so 02:45 CEST would count as
+    later than 02:30 CET in the night the clocks go back. In UTC every
+    comparison and difference is between absolute instants.
+    """
     if value is None:
         return None
     if now.tzinfo is None:
         return value.replace(tzinfo=None)
     if value.tzinfo is None:
-        return value.replace(tzinfo=now.tzinfo)
-    return value.astimezone(now.tzinfo)
+        value = value.replace(tzinfo=now.tzinfo)
+    return value.astimezone(timezone.utc)
 
 
 DIAGNOSTICS_CONSENT_VALUES = ("unset", "granted", "declined")
@@ -221,24 +299,61 @@ def upload_due(
             return True
         return last is None or now - last >= timedelta(hours=24)
 
-    # Regular uploads only run inside this installation's part of the night
-    # window. A missed slot (Home Assistant offline, hub error until 06:00) is
-    # taken up in the next night at the same individual slot - never as an
-    # immediate catch-up wave after a restart during the day.
-    if not in_upload_window(now, installation_id):
-        return False
+    # Regular uploads are due from this installation's daily time on. A missed
+    # time (Home Assistant offline) is taken up after the restart; the hub's slot
+    # assignment spreads such a wave over its free minutes.
     if mode == "daily":
-        return last is None or last.date() < now.date()
+        return last is None or last < last_daily_upload_time(now, installation_id)
 
-    # Weekly mode uses a second stable digest byte for the weekday; a missed
-    # weekly slot is taken up in one of the following nights.
+    # Weekly mode uses a second stable digest byte for the weekday.
     digest = hashlib.sha256(str(installation_id or "anonymous").encode("utf-8")).digest()
     weekday = digest[2] % 7
     week_start = _local_midnight(now - timedelta(days=now.weekday()))
-    target = nightly_upload_time(week_start + timedelta(days=weekday), installation_id)
-    if now < target:
-        target = nightly_upload_time(week_start - timedelta(days=7 - weekday), installation_id)
+    target = daily_upload_time(week_start + timedelta(days=weekday), installation_id)
+    if _instant(now) < _instant(target):
+        target = daily_upload_time(week_start - timedelta(days=7 - weekday), installation_id)
     return last is None or last < target
+
+
+def next_upload_check(mode: Any, now: datetime, installation_id: str) -> datetime | None:
+    """When the daily/weekly cadence should be looked at next (its next local upload time)."""
+    if normalise_reporting_mode(mode) not in {"daily", "weekly"}:
+        return None
+    return next_daily_upload_time(now, installation_id)
+
+
+def retry_after_seconds(value: Any) -> int | None:
+    """A server ``Retry-After`` in seconds (1 s .. 24 h), otherwise ``None``."""
+    try:
+        seconds = int(float(str(value).strip()))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return seconds if 0 < seconds <= DAY_SECONDS else None
+
+
+def upload_slot(value: Any) -> dict[str, str] | None:
+    """The hub's upload slot reduced to the stored fields, or ``None`` when it is malformed."""
+    if not isinstance(value, Mapping):
+        return None
+    slot_id = str(value.get("slot_id") or "").strip()
+    upload_at, valid_until = _parse_dt(value.get("upload_at")), _parse_dt(value.get("valid_until"))
+    if not slot_id or len(slot_id) > 80 or upload_at is None or valid_until is None:
+        return None
+    if upload_at.tzinfo is None or valid_until.tzinfo is None or valid_until <= upload_at:
+        return None
+    return {"slot_id": slot_id, "upload_at": upload_at.isoformat(), "valid_until": valid_until.isoformat()}
+
+
+def slot_phase(slot: Any, now: datetime) -> str:
+    """``none``, ``wait`` (before upload_at), ``open`` or ``expired`` for a stored slot."""
+    slot = upload_slot(slot)
+    if slot is None:
+        return "none"
+    upload_at = _same_time_basis(_parse_dt(slot["upload_at"]), now)
+    valid_until = _same_time_basis(_parse_dt(slot["valid_until"]), now)
+    if now >= valid_until:
+        return "expired"
+    return "wait" if now < upload_at else "open"
 
 
 def retry_delay_seconds(consecutive_failures: Any, installation_id: str | None = None, retry_after: Any = None) -> int:
@@ -580,6 +695,7 @@ _CHUNK_NAMES = frozenset({
     "build_analysis_export",
     "_build_chunk_document",
     "build_upload_chunks",
+    "cursor_until",
 })
 
 

@@ -1556,12 +1556,14 @@ test('0.26.7.2 single particles: new values outside the picture, sideways snow, 
     const fresh = starts.filter(s => s[1] < 0 || s[0] < 0 || s[0] > 400);
     // snow sways: the drawn x of one flake changes back and forth while it falls
     const S = new A.WeatherLayer(document.createElement('canvas')); S.setScene({ kind: 'snow', level: 2, slant: 0, n: 30, w: 400, h: 300, scale: 1 }, 1);
-    const f = S.p[0], xs = []; for (let i = 0; i < 40; i++) { S.frame(0.05); if (S.p[0] === f) xs.push(f.x + Math.sin(f.ph + f.age * f.freq * 6.283) * f.sway); }
-    const dx = xs.slice(1).map((x, i) => Math.sign(x - xs[i])).filter(Boolean);
+    // every flake of the scene is followed while it stays (one flake alone may land within the 2 s and be replaced)
+    const flakes = S.p.slice(), xs = flakes.map(() => []);
+    for (let i = 0; i < 40; i++) { S.frame(0.05); flakes.forEach((f, k) => { if (S.p.includes(f)) xs[k].push(f.x + Math.sin(f.ph + f.age * f.freq * 6.283) * f.sway); }); }
+    const turns = xs.map(a => { const d = a.slice(1).map((x, i) => Math.sign(x - a[i])).filter(Boolean); return d.some((v, i) => i && v !== d[i - 1]); });
     const kinds = ['rainy', 'pouring', 'snowy', 'snowy-rainy', 'hail', 'exceptional', 'cloudy', null].map(c => A.skyState({ condition: c }, null).precip);
     const flags = [A.skyState({ raining: true }, null).precip, A.skyState({ snowing: true }, null).precip, A.skyState({ raining: true, snowing: true }, null).precip, A.skyState({}, null).precip];
     return { replaced: !L.p.includes(first), respawned: starts.length, outside: fresh.length / Math.max(starts.length, 1), varied: new Set(starts.map(s => s[2].toFixed(1))).size,
-      lens: new Set(starts.map(s => s[3].toFixed(1))).size, rings: L.rings.length <= 4, sway: dx.some((d, i) => i && d !== dx[i - 1]), kinds, flags };
+      lens: new Set(starts.map(s => s[3].toFixed(1))).size, rings: L.rings.length <= 4, sway: turns.some(Boolean) && L.p.every(q => !q.sway), kinds, flags };
   });
   expect(r.replaced).toBe(true);
   expect(r.respawned).toBeGreaterThan(40);

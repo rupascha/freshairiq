@@ -11,6 +11,7 @@ from .const import (
     CONF_ROOM_CLIMATE,
     CONF_ROOM_EXHAUST_FAN,
     CONF_ROOM_EXHAUST_FAN_CONTROL,
+    CONF_ROOM_REFERENCE_TEMPERATURE,
     CONTACT_UNKNOWN_HOLD_SECONDS,
     SESSION_CLOSE_CONFIRM_SECONDS,
     THREE_STATE_TRANSITION_STABLE_SECONDS,
@@ -275,7 +276,9 @@ class RoomContactsMixin:
             default_temp=default_ref_t, default_humidity=default_ref_rh, humidity_reader=_humidity_value, temperature_reader=_temperature_state,
             contact_modes=_session_reference_modes(self.hass, cfg, now, physical_contact_modes, stable_since, mem, self.__dict__.setdefault("_session_counted_contacts", {}).setdefault(str(cfg.get("key") or ""), set())),
         ))
-        reference_temperature_state = self.hass.states.get(reference_temperature_entity) if reference_temperature_entity else outdoor_temp_state
+        # 02a: the outdoor reference carries the report times of all outdoor temperature sensors actually used
+        outdoor_reference = not cfg.get(CONF_ROOM_REFERENCE_TEMPERATURE) and reference_temperature_entity == default_reference_temperature_entity
+        reference_temperature_state = outdoor_temp_state if outdoor_reference or not reference_temperature_entity else self.hass.states.get(reference_temperature_entity)
         reference_humidity_state = self.hass.states.get(reference_humidity_entity) if reference_humidity_entity else outdoor_humidity_state
         measurement_frame = build_measurement_frame(
             now, temperature_state=temperature_state, humidity_state=humidity_state,

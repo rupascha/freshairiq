@@ -85,3 +85,95 @@ def test_async_setup_comes_with_a_config_entry_only_schema() -> None:
     assert any(isinstance(n, ast.AsyncFunctionDef) and n.name == "async_setup" for n in module.body)
     schema = [n for n in module.body if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "CONFIG_SCHEMA" for t in n.targets)]
     assert len(schema) == 1 and ast.unparse(schema[0].value) == "cv.config_entry_only_config_schema(DOMAIN)"
+
+
+def _field_texts(data: dict, field: str) -> list[tuple[str, str | None]]:
+    out = []
+    flows = [data["config"], data["options"], *data["config_subentries"].values()]
+    for flow in flows:
+        for step in flow["step"].values():
+            for block in (step, *step.get("sections", {}).values()):
+                if field in block.get("data", {}):
+                    out.append((block["data"][field], block.get("data_description", {}).get(field)))
+    return out
+
+
+def test_minimum_temperature_fields_explain_home_default_empty_zero_and_room_value() -> None:
+    """Hotfix 01.12.: one name for the limit everywhere it is shown; home default, empty room field, 0 and a room value."""
+    expect = {
+        "de": {"airing_min_room_temp_c": ("Mindesttemperatur beim Lüften – Hausstandard (°C)", ["ohne eigene Mindesttemperatur", "gemessener Raumtemperatur",
+                                                                                                "0 eingeben, um den Hausstandard zu deaktivieren", "kein Hauswert gespeichert, gilt 0",
+                                                                                                "Schlafzimmer mit leerem Raumfeld → 18 °C", "Bad mit 20 °C → 20 °C", "Keller mit 0 → keine Grenze",
+                                                                                                "Referenzluft kälter", "Komfort-Zieltemperatur", "Kühlen frühestens ab Raumtemperatur",
+                                                                                                "maximale Temperaturverlust in 5 Minuten"]),
+               "room_airing_min_temp_c": ("Mindesttemperatur beim Lüften – dieser Raum (°C)", ["Leer = der Hausstandard", "0 = keine Grenze für diesen Raum",
+                                                                                                "ersetzt den Hausstandard nur für diesen Raum", "Schlafzimmer leer → 18 °C",
+                                                                                                "Bad 20 °C → 20 °C", "Keller 0 → keine Grenze"])},
+        "en": {"airing_min_room_temp_c": ("Minimum room temperature while airing – home default (°C)", ["without its own minimum temperature", "measured temperature",
+                                                                                                       "Enter 0 in the number field to switch the home default off",
+                                                                                                       "with no stored home value, 0 applies", "bedroom with an empty room field → 18 °C",
+                                                                                                       "bathroom with 20 °C → 20 °C", "basement with 0 → no limit",
+                                                                                                       "reference air is colder", "comfort target temperature", "Cool from room temperature",
+                                                                                                       "maximum temperature loss in 5 minutes"]),
+               "room_airing_min_temp_c": ("Minimum room temperature while airing – this room (°C)", ["Empty = the", "0 = no limit for this room",
+                                                                                                       "replaces the home default for this room only", "bedroom empty → 18 °C",
+                                                                                                       "bathroom 20 °C → 20 °C", "basement 0 → no limit"])},
+    }
+    counts = {}
+    for name, lang in (("translations/de.json", "de"), ("translations/en.json", "en"), ("strings.json", "en")):
+        data = json.loads((COMP / name).read_text(encoding="utf-8"))
+        for field, (label, parts) in expect[lang].items():
+            texts = _field_texts(data, field)
+            counts.setdefault(field, set()).add(len(texts))
+            assert texts and all(text_label == label for text_label, _ in texts), (name, field)
+            for _label, description in texts:
+                assert description and all(part in description for part in parts), (name, field, description)
+        assert "Mindesttemperatur" in data["options"]["error"]["invalid_airing_temperature_limit"] or lang == "en"
+    assert all(len(found) == 1 for found in counts.values()), counts   # every form shows the field in both languages
+
+
+def test_corrected_setting_texts_match_the_code() -> None:
+    de = json.loads((COMP / "translations/de.json").read_text(encoding="utf-8"))
+    en = json.loads((COMP / "translations/en.json").read_text(encoding="utf-8"))
+    one = lambda data, field: _field_texts(data, field)[0][1]  # noqa: E731
+    # surface factor: with colder reference air a higher factor estimates a colder inner surface
+    assert "höherer Faktor eine kälter geschätzte Oberfläche" in one(de, "surface_factor")
+    assert "higher factor means a colder estimated surface" in one(en, "surface_factor")
+    assert "Niedrigere Werte bedeuten stärkere" not in one(de, "surface_factor") and "Lower values mean stronger" not in one(en, "surface_factor")
+    # prices and efficiency: complete, with unit
+    for field, unit in (("gas_price_per_kwh", "€/kWh"), ("district_price_per_kwh", "€/kWh"), ("oil_price_per_liter", "€/l"),
+                        ("electricity_price_per_kwh", "€/kWh"), ("district_efficiency", "1,00 = verlustfrei")):
+        assert unit in one(de, field) and "Beispiel/" not in one(de, field), field
+    for field in ("temperature", "humidity"):
+        assert all(desc and not desc.endswith(";") for _label, desc in _field_texts(de, field)), field
+    # CO2 release: target value, distinct from warning and critical threshold, 0 = automatic 50 ppm below the warning threshold,
+    # and the early end at little benefit exactly as _track_co2_plateau decides it – in every form that shows the field
+    release = {"de": ["Zielwert", "50 ppm unter der Warnschwelle", "unter der Warnschwelle, aber noch auf oder über dem Freigabewert",
+                      "nach der Mindestlüftungsdauer", "zwei aufeinanderfolgenden Messintervallen", "kein anderes Lüftungsziel oder Schutzgrund Vorrang"],
+               "en": ["Target value", "50 ppm below the warning threshold", "below the warning threshold but still at or above the release level",
+                      "after the minimum airing duration", "two consecutive measurement intervals", "unless another ventilation goal or a protective reason"]}
+    # repeat cooldown: the minimum benefit lifts nothing (an active source lifts the cooldown on its own, the follow-up phase reports no
+    # detection) – no promise of 90/100, 1.5 times or +3 points; the cooldown no longer points to it
+    benefit = {"de": (["nicht ausgewertet", "unabhängig von diesem Wert", "Nachphase"], ["90/100", "1,5", "Prozentpunkte"]),
+               "en": (["not evaluated", "regardless of this value", "follow-up phase"], ["90/100", "1.5", "percentage points"])}
+    for lang, data in (("de", de), ("en", en)):
+        texts = _field_texts(data, "co2_release")
+        assert len(texts) == 2 and all(part in desc for _l, desc in texts for part in release[lang]), lang
+        texts = _field_texts(data, "repeat_min_benefit_ml")
+        assert len(texts) == 2 and all(part in desc for _l, desc in texts for part in benefit[lang][0]), lang
+        assert not any(part in desc for _l, desc in texts for part in benefit[lang][1]), lang
+        cooldown = _field_texts(data, "repeat_recommendation_cooldown_min")
+        assert len(cooldown) == 2 and not any("Mindestnutzen" in desc or "minimum benefit" in desc for _l, desc in cooldown), lang
+        assert all(("aktive Feuchtequelle im Raum" if lang == "de" else "active moisture source in the room") in desc for _l, desc in cooldown), lang
+    # durations: the planned maximum is no close trigger
+    assert "Kein eigener Schließauslöser" in one(de, "max_duration_min") and "Not a close trigger" in one(en, "max_duration_min")
+    assert "Wiederholungssperre" in one(de, "repeat_recommendation_cooldown_min") and "Beruhigungszeit" in one(de, "post_ventilation_stabilization_min")
+    assert "Maximaldauer" not in one(de, "target_rh") and "maximum duration" not in one(en, "target_rh")
+    # no visible field help ends cut off (DE and EN)
+    for data in (de, en):
+        flows = [data["config"], data["options"], *data["config_subentries"].values()]
+        for flow in flows:
+            for step_id, step in flow["step"].items():
+                for block in (step, *step.get("sections", {}).values()):
+                    for field, text in block.get("data_description", {}).items():
+                        assert re.search(r"[.!?)»“\"]$", text.strip()), (step_id, field, text[-40:])

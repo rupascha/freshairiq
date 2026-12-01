@@ -71,3 +71,57 @@ def test_missing_entity_and_malformed_options_fail_safe():
     assert mode == 'unknown' and not proven
     state = st('closed', options='closed,open,tilted')
     assert not advertises_three_states('sensor.bad_options', state)
+
+
+# 0.26.7.3 (public review): the two-contact example of the READMEs and both automation guides never reports "closed"
+# while a contact is unknown, unavailable or missing. Rendered as Home Assistant does: states() of a missing entity is
+# "unknown"; the YAML availability holds only for on/off.
+import re  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import jinja2  # noqa: E402
+import pytest  # noqa: E402
+
+_ROOT = Path(__file__).resolve().parents[1]
+_DOCS = ("README.md", "README_EN.md", "README_DE.md", "docs/AUTOMATIONS.md", "docs/AUTOMATIONEN.md")
+
+
+def _templates(path):
+    text = (_ROOT / path).read_text(encoding="utf-8")
+    state = re.findall(r"state: >\n((?:          .*\n)+?)        availability: >\n          (.*)\n", text)
+    ui = re.findall(r"```jinja\n((?:   .*\n)+?)   ```", text)
+    return state, ui
+
+
+def _render(template, rows):
+    env = jinja2.Environment()
+    env.globals["states"] = lambda entity: rows.get(entity, "unknown")
+    return env.from_string(template).render().strip()
+
+
+@pytest.mark.parametrize("path", _DOCS)
+@pytest.mark.parametrize(("bottom", "top", "expected"), [
+    ("on", "off", "open"), ("on", "on", "open"), ("off", "on", "tilted"), ("off", "off", "closed"),
+    ("unavailable", "off", "unknown"), ("off", "unavailable", "unknown"), ("unknown", "off", "unknown"),
+    ("on", "unavailable", "unknown"), (None, "off", "unknown"), ("off", None, "unknown"), (None, None, "unknown"),
+])
+def test_the_two_contact_template_reports_unknown_instead_of_closed(path, bottom, top, expected):
+    state, ui = _templates(path)
+    assert len(state) == 1 and len(ui) == (0 if path.startswith("docs/") else 1)
+    names = re.findall(r"states\('([^']+)'\)", state[0][0])
+    rows = {name: value for name, value in zip(names, (bottom, top)) if value is not None}
+    body, availability = state[0]
+    assert _render(body, rows) == expected
+    assert normalize_opening_state(_render(body, rows)) == ("unknown" if expected == "unknown" else expected)
+    assert _render(availability, rows) == str(expected != "unknown")
+    for template in ui:                                   # the UI example (no availability field) is the same logic
+        assert _render(template, rows) == expected
+
+
+def test_valid_values_coming_back_restore_the_window_state():
+    state, _ui = _templates("README.md")
+    body = state[0][0]
+    rows = {"binary_sensor.bedroom_window_bottom": "unavailable", "binary_sensor.bedroom_window_top": "on"}
+    assert _render(body, rows) == "unknown"
+    rows["binary_sensor.bedroom_window_bottom"] = "off"
+    assert _render(body, rows) == "tilted"

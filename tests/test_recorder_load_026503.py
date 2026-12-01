@@ -29,6 +29,12 @@ def test_the_published_room_payload_has_report_times_instead_of_counters():
     assert stable_room_payload(_room(frame_age_temp_s=99.9, last_measurement_at="2026-10-23T10:03:00+00:00")) == payload
 
 
+def test_the_day_change_of_the_14_day_window_leaves_the_room_payload_as_it_is():
+    before = _room(history_14d=[{"date": "2026-10-09", "sessions": 0}], ventilation_recommendation="keep_closed")
+    after = _room(history_14d=[{"date": "2026-10-10", "sessions": 0}], ventilation_recommendation="keep_closed")
+    assert stable_room_payload(before) == stable_room_payload(after) and "history_14d" not in stable_room_payload(after)
+
+
 def test_missing_report_times():
     payload = stable_room_payload(_room(frame_temp_reported_at=None, frame_humidity_reported_at=None))
     assert payload["last_measurement_at"] is None and payload["measurement_frame_oldest_at"] is None

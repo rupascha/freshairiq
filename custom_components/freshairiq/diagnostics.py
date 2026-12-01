@@ -529,6 +529,12 @@ class FreshAirIQSupportDiagnosticsView(HomeAssistantView):
     requires_auth = True
 
     async def post(self, request):
+        # Support packages leave Home Assistant: Home Assistant administrators only.
+        user = request.get("hass_user")
+        if user is None:
+            return self.json({"error": "unauthorized", "error_code": "FAIQ-SUPPORT-AUTH-001"}, status_code=401)
+        if not user.is_admin:
+            return self.json({"error": "admin_required", "error_code": "FAIQ-SUPPORT-AUTH-002"}, status_code=403)
         hass: HomeAssistant = request.app["hass"]
         coordinators = iter_runtime_coordinators(hass)
         if not coordinators:

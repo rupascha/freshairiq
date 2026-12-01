@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from .climate_sources import entity_ids
 from dataclasses import asdict, dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 # 0.26.5.1 (support: IKEA VINDSTYRKA "VOC index"): Sensirion-style VOC index
 # sensors report 1–500 without unit or device class (100 = average air of the
@@ -61,6 +61,20 @@ def _entity_list(value: Any) -> list[str]:
     if isinstance(value, (list, tuple, set)):
         return [str(item) for item in value if item]
     return []
+
+
+def dehumidifier_running(entity_id: Any, state: Any, attributes: Any = None) -> bool:
+    """Whether a room's dehumidifier runs (issue #34).
+
+    switch and fan: ``on``. humidifier: ``on`` and, when it reports an activity,
+    ``drying`` (``idle`` and any other activity is not running).
+    """
+    if str(state or "").lower() != "on":
+        return False
+    if str(entity_id or "").startswith("humidifier."):
+        action = (attributes or {}).get("action") if isinstance(attributes, Mapping) else None
+        return action is None or str(action).lower() == "drying"
+    return True
 
 
 def _service_for_turn_on(entity_id: str | None) -> str | None:
@@ -254,7 +268,8 @@ def _air_and_moisture_interventions(
     # A dehumidifier is especially valuable when opening windows is currently
     # unfavourable (pollen veto / no drying gradient).
     dehumidifier = str(config.get("dehumidifier") or "") or None
-    if dehumidifier and humidity >= _f(options.get("start_rh"), 62.0):
+    # issue #34: no suggestion to switch on a dehumidifier that already runs
+    if dehumidifier and not room.get("dehumidifier_running") and humidity >= _f(options.get("start_rh"), 62.0):
         priority = 94 if pollen_blocked or action in {"Do not ventilate", "Wait"} else 78
         add(
             "dehumidify",

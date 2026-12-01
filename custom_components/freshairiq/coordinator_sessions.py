@@ -89,6 +89,7 @@ class SessionFinishMixin:
             "forecast_recent_observed_at": None,
             "session_moisture_source_detected": False,
             "session_reference_moisture_reversal": False,
+            "session_dehumidifier_seen": False,
             "session_cover_learning_blocked": False,
             "session_cover_learning_guard": {},
             **cover_guard.MEMORY_DEFAULTS,
@@ -425,7 +426,8 @@ class SessionFinishMixin:
         cover_session = cover_guard.verdict(mem, float(self.options.get("cover_learning_max_closed_percent", 20.0) or 20.0))
         cover_learning_blocked = bool(cover_session["blocked"])
         mem["session_cover_learning_blocked"] = cover_learning_blocked
-        learning_contaminated = source_contaminated or reference_moisture_reversal
+        # issue #34: a dehumidifier run during the airing distorts its measured exchange
+        learning_contaminated = source_contaminated or reference_moisture_reversal or bool(mem.get("session_dehumidifier_seen"))
         frame_learning_eligible = session_activity_eligible
         return (cover_learning_blocked, cover_session, elapsed, end_ah, frame_learning_eligible, learning_contaminated, learning_start_ah, measurement_elapsed, measurement_frame, measurement_started, now, reference_moisture_reversal, rh, session_activity_eligible, session_quality, session_removed, source_ah, source_contaminated, started, t, validation_end_ah, validation_end_max_age_s, validation_end_quality, validation_end_skew_s, validation_end_temp)
 
@@ -463,6 +465,8 @@ class SessionFinishMixin:
             diagnosis = (
                 "Lernmessung übersprungen: Referenzluft wurde während der Lüftung zu feucht"
                 if reference_moisture_reversal
+                else "Lernmessung übersprungen: Entfeuchter lief während der Lüftung"
+                if mem.get("session_dehumidifier_seen") and not mem.get("session_moisture_source_detected")
                 else "Lernmessung übersprungen: aktive interne Feuchtequelle während der Lüftung erkannt"
             )
             valid = False

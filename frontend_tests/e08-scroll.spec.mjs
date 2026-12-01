@@ -109,6 +109,58 @@ for (const [label, width, height] of [['iPhone', 390, 844], ['Desktop', 1440, 90
     expect(errors).toEqual([]);
   });
 
+  test(`E08 ${label}: a live update right after scrolling keeps the new position, also before the scroll event`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const errors = await mountRooms(page, 30);
+    await page.locator('#rooms').click();
+    const room = page.locator('.subdialog article.room[data-room="room_24"]');
+    await room.scrollIntoViewIfNeeded();
+    await room.click();
+    await expect(page.locator('.subdialog .room-detail h3')).toBeVisible();
+    await page.locator('freshairiq-card').evaluate(card => {
+      const old = card._hass.states['sensor.freshairiq_status'];
+      const rooms = { ...old.attributes.rooms }; delete rooms.room_1; delete rooms.room_2;
+      card.hass = { states: { ...card._hass.states, [old.entity_id]: { ...old, attributes: { ...old.attributes, rooms, room_sort_order: Object.keys(rooms) } } } };
+    });
+    await page.waitForTimeout(120);
+    await page.locator('#info-back').click();
+    await page.waitForTimeout(400);
+    // Scroll and render in one task: the scroll event of the old list has not fired yet (WebKit delivers it late).
+    const [userTop, renderedTop] = await page.locator('freshairiq-card').evaluate(card => {
+      const sub = card.shadowRoot.querySelector('.subdialog');
+      sub.scrollTop -= 120;
+      const top = sub.scrollTop;
+      const old = card._hass.states['sensor.freshairiq_status'];
+      const rooms = Object.fromEntries(Object.entries(old.attributes.rooms).map(([k, r]) => [k, { ...r, humidity: r.humidity + 1 }]));
+      card._hass = { states: { ...card._hass.states, [old.entity_id]: { ...old, attributes: { ...old.attributes, rooms } } } };
+      card._renderImpl();
+      return [top, card.shadowRoot.querySelector('.subdialog').scrollTop];
+    });
+    expect(userTop).toBeGreaterThan(0);
+    expect(renderedTop).toBe(userTop);
+    await page.waitForTimeout(400);
+    expect(await listTop(page)).toBe(userTop);
+    expect(errors).toEqual([]);
+  });
+
+  test(`E08 ${label}: a delayed restore after Back never overwrites a newer position`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const errors = await mountRooms(page, 30);
+    await page.locator('#rooms').click();
+    const room = page.locator('.subdialog article.room[data-room="room_24"]');
+    await room.scrollIntoViewIfNeeded();
+    await room.click();
+    await expect(page.locator('.subdialog .room-detail h3')).toBeVisible();
+    await page.locator('#info-back').click();
+    // within the restore phase (rAF, 120 and 300 ms) the list is moved without a touch, e.g. by a scrollbar or keyboard
+    const moved = await page.locator('.subdialog').evaluate(el => { el.scrollTop = Math.max(el.scrollTop - 150, 1); return el.scrollTop; });
+    await page.waitForTimeout(400);
+    expect(await listTop(page)).toBe(moved);
+    await pushLiveUpdate(page);
+    expect(await listTop(page)).toBe(moved);
+    expect(errors).toEqual([]);
+  });
+
   test(`E08 ${label}: two card instances keep separate list positions`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const errors = await mountRooms(page, 30);
@@ -150,6 +202,29 @@ for (const [label, width, height] of [['iPhone', 390, 844], ['Desktop', 1440, 90
       await page.waitForTimeout(300);
       expect(await listTop(page)).toBe(before);
       await pushLiveUpdate(page);
+      expect(await listTop(page)).toBe(before);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // 0.26.7.3: a held tap leaves the room scaled by :active when its click fires; Back crept up 1 px per room before
+  test(`E08 ${label}: a room held down before release returns to the same list position`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const errors = await mountRooms(page, 30);
+    await page.locator('#rooms').click();
+    for (const key of ['room_20', 'room_27', 'room_23']) {
+      const room = page.locator(`.subdialog article.room[data-room="${key}"]`);
+      await room.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(50);
+      const before = await listTop(page);
+      const box = await room.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(250);
+      await page.mouse.up();
+      await expect(page.locator('.subdialog .room-detail h3')).toBeVisible();
+      await page.locator('#info-back').click();
+      await page.waitForTimeout(300);
       expect(await listTop(page)).toBe(before);
     }
     expect(errors).toEqual([]);

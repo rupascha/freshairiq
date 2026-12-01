@@ -31,7 +31,7 @@ from .validation import option_relationship_error
 # stays importable from this module.
 from .config_flow_fields import _RUNTIME_LISTENER_OPTION_KEYS, _room_entity_ids, _RUNTIME_LISTENER_DATA_KEYS, _RESIDENT_PROFILE_STORAGE_KEY, _slug, _entity_list, _number_or_none, _safe_int, _required, _optional, _time_default, _number, _bounded, _choice, _LEGACY_LEVEL_LABELS, _LEGACY_LEVEL_LABELS_EN, _is_de, _flow_language, _txt, _level_label, _level_options, _PROFILE_LABELS_DE, _HEATING_LABELS_DE, _PROFILE_LABELS_EN, _HEATING_LABELS_EN  # noqa: F401 - re-exported
 from .config_flow_goals import _available_room_goals, _filter_room_priorities, GOAL_OFF, _shown_goal_priorities, _goal_priority_schema, _resolve_move_ranking, _resolve_goal_selection, _switched_off_goals, _ranked_goal_priorities, _goal_priority_errors  # noqa: F401 - re-exported
-from .config_flow_schemas import _outdoor_configuration_error, _outdoor_schema  # noqa: F401 - re-exported
+from .config_flow_schemas import _outdoor_configuration_error, _outdoor_input, _outdoor_schema  # noqa: F401 - re-exported
 from .config_flow_fields import _CLIMATE_SENSOR_UNITS, _climate_sensor_selector  # noqa: F401 - re-exported
 from .config_flow_fields import ClearableFormMixin
 from .config_flow_rooms import _room_schema, _flatten_sections, _room_section_schema, _contact_reference_field, _contact_display_name, _single_contact_reference_schema, _schema_with_wizard_back  # noqa: F401 - re-exported
@@ -61,7 +61,7 @@ class FreshAirIQConfigFlow(ClearableFormMixin, config_entries.ConfigFlow, domain
             if error:
                 errors["base"] = error
             else:
-                self._base = {k: v for k, v in dict(user_input).items() if v not in (None, "")}
+                self._base = {k: v for k, v in _outdoor_input(user_input).items() if v not in (None, "", [])}
                 # v0.24.14.0: installation is intentionally frictionless. Rooms,
                 # outdoor sources and every advanced setting can be completed later
                 # from Devices & Services or the dashboard gear.
@@ -86,6 +86,7 @@ class FreshAirIQConfigFlow(ClearableFormMixin, config_entries.ConfigFlow, domain
             else:
                 await self.async_set_unique_id(DOMAIN)
                 self._abort_if_unique_id_mismatch()
+                user_input = _outdoor_input(user_input)
                 updates = {
                     key: (user_input.get(key) or None)
                     for key in (

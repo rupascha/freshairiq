@@ -10,6 +10,19 @@ const W = await import(new URL(`./freshairiq-house-weather.js${Q}`, import.meta.
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const num = v => (v == null || v === "" || typeof v === "boolean" ? NaN : Number(v));
 const fin = v => Number.isFinite(num(v));
+// Auto focus: a newly appeared relevant action on another floor moves the view there (mode "auto"), unless the user
+// picked a floor (lock) or the last automatic switch was less than a minute ago. 17b (0.26.7.3): at the first complete
+// match of plan and live recommendation after the card was opened (``first``) an action that already exists counts as
+// well – the floor with the most relevant one, if it is more relevant than the floor shown.
+export const focusDecision = ({ mode, current, priorities, previous, lockUntil, lastAutoAt, now, first = false }) => {
+  if (current === "__all") return { floor: current, hint: null }; // the overview already shows every floor
+  const rising = Object.keys(priorities).filter(f => f !== current && priorities[f] >= 2
+    && priorities[f] > (first ? priorities[current] || 0 : previous[f] || 0));
+  if (!rising.length) return { floor: current, hint: null };
+  const best = rising.sort((a, b) => priorities[b] - priorities[a] || a.localeCompare(b))[0];
+  if (mode === "auto" && !(lockUntil && now < lockUntil) && !(lastAutoAt && now - lastAutoAt < 60000)) return { floor: best, hint: null, switched: true };
+  return { floor: current, hint: mode === "off" ? null : best };
+};
 // 0.26.7.2: a shared fan another room's automation started names that room (several: all of them); without one the general text
 const fanStartedBy = (fa, lang) => {
   const names = Array.isArray(fa?.started_by?.room_names) ? fa.started_by.room_names.filter(Boolean).map(String) : [];
@@ -23,7 +36,7 @@ export const TXT = {
     rooms_open: "Details öffnen", show_on_plan: "Im Grundriss zeigen", no_data: "Noch keine Raumdaten", removable: "entfernbar", added: "würde eintragen",
     sec_why: "Warum?", sec_climate: "Raumklima", sec_wall: "Wand & Schimmel", sec_forecast: "Feuchte & Prognose", sec_air: "Luftaustausch", sec_source: "Feuchtequelle",
     sec_fan: "Ablüfter", sec_learning: "Lernen", sec_openings: "Fenster & Türen", sec_model: "Raummodell", sec_extra: "Zusatzsensoren (ohne Einfluss auf die Lüftung)",
-    temp: "Temperatur", target: "Ziel", rh: "Relative Feuchte", ah: "Absolute Feuchte", water: "Wasser in der Luft", co2: "CO₂", surface: "Wandfeuchte (Oberfläche)",
+    temp: "Temperatur", target: "Ziel", rh: "Raumluftfeuchte", ah: "Absolute Feuchte", water: "Wasser in der Luft", co2: "CO₂", surface: "Oberflächenfeuchte (Wand)",
     mould: "Schimmelrisiko", src_mold: "aus dem Schimmel-Indikator", src_est: "geschätzt aus der Wandtemperatur", horizon: "In {m} Minuten",
     potential: "Realistisch entfernbar", so_far: "Bisher entfernt", left: "Restzeit", exchanged: "Luft ausgetauscht", to95: "bis 95 %", passive: "Passive Lüftung (geschätzt)",
     rate: "Lernrate", samples: "Lernproben", status: "Stand", last_learn: "Letzte Lernmessung", success: "Erfolgsquote", volume: "Volumen", floor: "Etage", quality: "Datenqualität",
@@ -52,7 +65,7 @@ export const TXT = {
     rooms_open: "Open details", show_on_plan: "Show on the plan", no_data: "No room data yet", removable: "removable", added: "would add",
     sec_why: "Why?", sec_climate: "Room climate", sec_wall: "Wall & mould", sec_forecast: "Moisture & forecast", sec_air: "Air exchange", sec_source: "Moisture source",
     sec_fan: "Exhaust fan", sec_learning: "Learning", sec_openings: "Windows & doors", sec_model: "Room model", sec_extra: "Extra sensors (no influence on the airing)",
-    temp: "Temperature", target: "target", rh: "Relative humidity", ah: "Absolute humidity", water: "Water in the air", co2: "CO₂", surface: "Wall humidity (surface)",
+    temp: "Temperature", target: "target", rh: "Room air humidity", ah: "Absolute humidity", water: "Water in the air", co2: "CO₂", surface: "Surface humidity (wall)",
     mould: "Mould risk", src_mold: "from the mould indicator", src_est: "estimated from the wall temperature", horizon: "In {m} minutes",
     potential: "Realistically removable", so_far: "Removed so far", left: "Time left", exchanged: "Air exchanged", to95: "to 95 %", passive: "Passive airing (estimated)",
     rate: "Learned rate", samples: "Learning samples", status: "State", last_learn: "Last learning measurement", success: "Success rate", volume: "Volume", floor: "Floor", quality: "Data quality",

@@ -58,6 +58,7 @@ from .config_flow_schemas import (
     _residents_schema,
 )
 from .notifications import _all_notification_targets, _send_targets
+from .actuator_control import AUTOMATION_LOCK_DOMAINS, lock_entities
 from .settings_contract import native_option_key
 from .validation import option_relationship_error
 
@@ -540,20 +541,27 @@ class OptionsSettingsMixin:
         )
 
     async def async_step_automation_lock(self, user_input=None):
-        """0.26.7.0: an optional entity that pauses every automatic device action (e.g. holidays)."""
+        """0.26.7.0: optional entities that pause every automatic device action (e.g. holidays).
+
+        0.26.7.3 (simon42 #343): several sources, the lock is on while one of them is. A single entity
+        saved by an older version is shown preselected and stored as a list from now on.
+        """
         self._ensure_working_copy()
         key = native_option_key("automation_lock_entity")
+        pause = native_option_key("automation_lock_pauses_notifications")
         if user_input is not None:
             # a cleared selector sends no key at all: the lock is removed, never kept from before
-            self._working_options[key] = str(user_input.get(key) or "").strip() or None
+            self._working_options[key] = lock_entities(user_input.get(key)) or None
+            self._working_options[pause] = bool(user_input.get(pause, False))
             self._persist_working_state()
             return await self.async_step_notification_energy_settings()
-        current = self._working_options.get(key)
+        current = lock_entities(self._working_options.get(key))
         return self.async_show_form(
             step_id="automation_lock",
             data_schema=vol.Schema({
                 vol.Optional(key, description={"suggested_value": current} if current else None): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_boolean", "switch", "binary_sensor", "timer", "schedule"])),
+                    selector.EntitySelectorConfig(domain=list(AUTOMATION_LOCK_DOMAINS), multiple=True)),
+                vol.Optional(pause, default=bool(self._working_options.get(pause, False))): selector.BooleanSelector(),
             }),
         )
 

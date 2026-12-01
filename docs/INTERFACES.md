@@ -5,7 +5,7 @@ Status: **verifiziert** = am Code beider Seiten bzw. per Test geprüft; **offen*
 ## HA-Entities und Events (Integration → Nutzer-Automationen)
 | Contract | Werte / Payload | Status |
 |---|---|---|
-| `sensor.<raum>_aktion` | `ACTION_STATE_MAP`: ventilate, continue_ventilating, close, wait, do_not_ventilate, ventilate_for_cooling, okay, check_sensor, monitor_only, **ventilate_indirectly**, **open_fully** (reserviert, ohne Erzeuger) | verifiziert (Test `test_arbeitsauftrag_20261014_actions.py` prüft alle produktiven Erzeuger gegen Sensor/Event/Frontend/Übersetzung) |
+| `sensor.<raum>_aktion` | `ACTION_STATE_MAP`: ventilate, continue_ventilating, close, wait, do_not_ventilate, ventilate_for_cooling, okay, check_sensor, **ventilate_indirectly**, **open_fully** (reserviert, ohne Erzeuger); `monitor_only` ist nur interner Raumstatus (`data_quality`) eines nicht einbezogenen Raums – die Raumsensoren sind dann `unavailable` | verifiziert (Test `test_arbeitsauftrag_20261014_actions.py` prüft alle produktiven Erzeuger gegen Sensor/Event/Frontend/Übersetzung) |
 | `sensor.<raum>_empfehlung` (`house_aligned_action`) | Aktionswerte + `ventilate_later`, **`monitor_open`** | verifiziert |
 | `freshairiq_room_action` (schema 1) | Rohstrom: feuert bei jeder Änderung von `room.action`, still nach Neustart, kein Cooldown | unverändert |
 | **`freshairiq_room_recommendation`** (schema 1, neu 2026-10-16) | feuert bei Änderung von `house_aligned_action`; Felder wie room_action + `recommendation`, `previous_recommendation`, `recommendation_label`, `message` | verifiziert (Unit); Live-HA offen |
@@ -74,8 +74,9 @@ Status: **verifiziert** = am Code beider Seiten bzw. per Test geprüft; **offen*
 
 | Schnittstelle | Richtung | Inhalt | Prüfung |
 |---|---|---|---|
-| Option `automation_lock_entity` | Nutzer → Integration | Entity-ID (input_boolean/switch/binary_sensor/timer/schedule) oder leer; in `NATIVE_OPTION_KEYS` | `ha_tests/test_automation_lock_026700.py` (Optionsseite setzen/leeren) |
-| `binary_sensor.*_automation_lock` (neu, additiv) | Integration → Nutzer-Automationen | an = Sperre aktiv; Attribute `configured`, `lock_entity`, `lock_entity_state`; standardmäßig nur mit Sperr-Entität aktiviert | HA-Test Statusentität |
+| Option `automation_lock_entity` | Nutzer → Integration | 0.26.7.3: Liste eindeutiger Entity-IDs (input_boolean/switch/binary_sensor/timer/schedule) oder leer; ein alter Einzelwert wird gelesen; in `NATIVE_OPTION_KEYS` | `ha_tests/test_automation_lock_026700.py` (Optionsseite setzen/leeren, Mehrfachauswahl) |
+| Option `automation_lock_pauses_notifications` (0.26.7.3, additiv) | Nutzer → Integration | bool, Standard aus; bei aktiver Sperre keine regulären Lüftungsmeldungen und `freshairiq_notification`-Ereignisse (Raum, Haus, Erinnerungen, Nacht); Sensor-/Schimmelwarnungen ausgenommen | `ha_tests/test_cov_notifications.py`, `tests/test_automation_lock_026700.py` |
+| `binary_sensor.*_automation_lock` (neu, additiv) | Integration → Nutzer-Automationen | an = mindestens eine Quelle aktiv; Attribute `configured`, `lock_entity`, `lock_entity_state` (erste Quelle); ab zwei Quellen zusätzlich `lock_entities`, `active_lock_entities`, `lock_entity_states`; standardmäßig nur mit Sperr-Entität aktiviert | HA-Test Statusentität |
 | `fan_automation.state` | Integration → Events/Karte | zusätzlicher Wert `locked` (Label-Key `automation_lock`), `stopping` mit `automation_lock_off` während des eigenen Ausschaltens; `user_action_needed` unverändert | `tests/test_automation_lock_026700.py` |
 | Hauskarte ↔ HA | Karte liest | `weather.*` (Zustand/Attribute), `weather/subscribe_forecast` (hourly/daily, geteilt, nur bei Anzeige), `sun.sun`, optional `sensor.moon_phase`; Wind weiter aus `house_map/subscribe` | Playwright `0.26.7.0 …` |
 | Hauskarte ↔ Integration | Karte liest | Raumfelder `realistic_potential_ml`, `potential_horizon_min`, `result_ml`, `session_*` (vorhanden, unverändert); Summe = `removableNow` der Classic-Karte | Playwright Feuchte nach Räumen |
@@ -113,3 +114,27 @@ Gegenstücke: Diagnostics Hub 0.3.3.95, Diagnostics-HA 0.5.7. Ältere Gegenseite
 Gegenstücke unverändert: Diagnostics Hub 0.3.3.98 liest `observed_rate_per_min` tolerant (Zahl), Diagnostics HA 0.5.6
 liest keines der neuen Felder. Ältere Karten ohne die Felder zeigen die bisherige Darstellung; neuere Karten zeigen
 bei einem älteren Payload keine erfundene Restzeit und die bisherige zielbegrenzte Prognose.
+
+## v0.26.7.3 – Upload-Termine für automatische Diagnosen
+
+| Feld / Endpunkt | Ort | Bedeutung |
+|---|---|---|
+| `POST /v1/diagnostics/slot` | Hub 0.3.3.99 | Bearer wie Chunk-Upload; Body `request_id`, optional `schedule_id` (eine widerrufene Zuteilung: 409 `schedule_revoked`) und `batch_id` (ein Batch mit Analyseplatz erhält sofort einen Termin); Antwort `slot_id`, `upload_at`, `valid_until` (UTC), `immediate`, `reused`; alle Minuten belegt: 429 + `Retry-After` |
+| `POST /v1/diagnostics/schedule` | Hub 0.3.3.99 | Bearer; dauerhafte Tageszuteilung je Installation: `schedule_id`, `daily_minute_utc` (0–1439), `next_upload_at` (ISO-8601, UTC), `reused`; wiederholte Anfragen liefern dieselbe Zuteilung; ältere Hubs: 404 (der Client nutzt dann die lokale Tageszeit) |
+| `GET /v1/status?batch_id=…` | Hub 0.3.3.99 | optional: `batch` mit `batch_id`, `status`, `received_chunks`, `chunk_count`, `complete` nur für einen Batch der angemeldeten Installation (sonst `null`); ohne Inhalte |
+| `X-FreshAirIQ-Batch-ID` | Chunk-Upload | ein neuer Batch sichert sich vor dem Lesen des Bodys einen Analyseplatz; voll: 429 `analysis_queue_full` (mit späterem `slot` bzw. `Retry-After`); Body und Header müssen denselben Batch nennen (sonst 409); Batch einer anderen Installation: 409 `batch_foreign` |
+| `X-FreshAirIQ-Slot-ID` | Chunk-Upload | Termin der automatischen Diagnose; ohne Header (ältere Clients, manueller Versand) gilt nur die Lastgrenze. 409 `slot_unknown`/`slot_expired`, 429 `hub_busy` mit späterem `slot` oder `Retry-After` |
+| Store `upload_request_id`, `upload_slot`, `open_batch` (`batch_id`, `chunk_ids`, `acked`), `consecutive_failures`, `next_retry_at`, `upload_settled_at` | Integration | offene automatische Übertragung, Termin, Fehlversuche (Erstversuch und höchstens zwei Wiederholungen im Abstand von 60 Minuten, Frist in UTC; danach wird das Paket still verworfen und der Versand gilt als abgeschlossen); Cursor und Erfolg erst nach `complete: true` des Hubs für dieselbe `batch_id` |
+| Store `freshairiq.diagnostics_open_batch.<entry_id>` | Integration | Chunks des offenen Batches; nach einem Neustart wird derselbe Batch vervollständigt |
+| Status `next_scheduled_upload`, `next_upload_slot`, `upload_slot_valid_until`, `upload_pending`, `open_transmission`, `last_dropped_upload` | `diagnostics_upload` | additiv; Karten zeigen den nächsten Termin |
+| Store `daily_schedule` (`schedule_id`, `daily_minute_utc`, `next_upload_at`), `upload_attempt` (`number`, `at`), `dropped_record_cursor` | Integration | Tageszuteilung des Hubs (in UTC geplant; der tägliche Versand startet erst, wenn sie gespeichert ist; eine verpasste Zeit wird nicht nachgeholt); Versuch vor jedem Netzwerkversuch gespeichert (auch einer nötigen Registrierung); Fortschritt eines verworfenen Pakets, dessen Datensätze nicht erneut gesendet werden |
+| Store `package_bound_at`; Raum-Speicher `dehumidifier_run_at` | Integration | Zeit des ersten Versuchs eines noch nicht gebauten Pakets (Datensatzgrenze beim Verwerfen); letzte Start-/Endzeit eines Entfeuchterlaufs (Zuordnung zum physischen Öffnen) |
+| Konfiguration `outdoor_temperature` | Einstellungen | eine Entity-ID (wie bisher) oder eine Liste; Mittelwert gültiger Werte in °C |
+| `sessionStorage` `freshairiq-feedback:<user>:<entry>` | Karte, Hauskarte | Feedback-Entwurf (`type`, `texts` je Typ) für die Browser-Sitzung |
+| Status `daily_upload_time` | `diagnostics_upload` | additiv; zugeteilte Tageszeit in der Ortszeit von Home Assistant (HH:MM), nur im Modus „Täglich“ |
+| Raum `dehumidifier_running`, `learning_dehumidifier_run` | Raum-Payload | additiv (Issue #34); läuft der Entfeuchter des Raums (switch/fan: an; humidifier: an und, wenn gemeldet, `drying`); die laufende Lüftung wird wegen eines Entfeuchterlaufs nicht gelernt |
+| `GET /api/freshairiq/room-history/{entry_id}` | Integration | zusätzlich `history_14d` je Raum (oder `null`), für ein Dashboard ohne Live-Kanal; ohne Recorder-Abfrage |
+| Option `diagnostics_reporting_mode: daily` | Einstellungen | Anzeige „Täglich“ / "Daily"; Wert und Frequenz unverändert |
+| `POST /api/freshairiq/support-diagnostics`, `POST /api/freshairiq/feedback/{entry_id}` | Integration | nur Home-Assistant-Administratoren (sonst 403, ohne Benutzer 401); Supportpaket mit `build_analysis_export()` redigiert |
+
+Gegenstück: Diagnostics Hub 0.3.3.99 (vorher 0.3.3.98; `UPLOAD_MAX_PARALLEL` gilt für alle API-Prozesse; ohne Termin-Endpunkt antwortet ein älterer Hub 404, die Integration lädt dann wie bisher).

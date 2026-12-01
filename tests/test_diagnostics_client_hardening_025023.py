@@ -33,7 +33,8 @@ def test_runtime_client_uses_chunking_incremental_cursor_and_idempotency():
     assert "build_upload_chunks" in telemetry
     assert "DEFAULT_MAX_UPLOAD_RECORDS" not in telemetry
     assert 'after_cursor=self._state.get("last_record_cursor")' in telemetry
-    assert 'self._state["last_record_cursor"] = chunk.get("cursor_after")' in telemetry
+    # 0.26.7.3: the cursor moves with the complete batch, not per chunk.
+    assert 'self._state["last_record_cursor"] = cursor' in telemetry
     assert '"Idempotency-Key": str(chunk.get("chunk_id") or "")' in telemetry
     assert '"X-FreshAirIQ-Chunk-ID"' in telemetry
     assert '"X-FreshAirIQ-Batch-ID"' in telemetry

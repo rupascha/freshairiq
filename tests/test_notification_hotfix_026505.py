@@ -653,3 +653,97 @@ def test_a_new_recommendation_with_the_same_text_is_delivered_again(scope) -> No
     later = T0 + timedelta(minutes=200)                                                 # after the cooldown: the same close again
     _run(hass, store, {"bad": _close_room()}, later, options, iq)
     assert [c[1] for c in hass.services.calls] == ["a", "a"]
+
+
+# GitHub #33 (0.26.7.3): the same room recommendation with a reason text that changes every evaluation is one message –
+# the recipients that accepted it and the time of the first attempt stay; only the open recipient is tried again.
+def _reasoned(i):
+    return {"bad": _room(action="Ventilate", house_aligned_action="ventilate", humidity=70 + i % 3,
+                         recommendation_reasons=[f"Raumluftfeuchte {70 + i % 3} % ist zu hoch (Grenze 68 %)", f"Aktuell sind etwa {120 + 7 * i} ml Feuchtigkeit entfernbar"])}
+
+
+@pytest.mark.parametrize("b_back,b_gets", [(None, 0), (12, 1), (31, 0)], ids=["b_never", "b_back_in_window", "b_back_after_window"])
+def test_a_changing_reason_never_repeats_the_push_for_an_accepted_recipient(b_back, b_gets) -> None:
+    options = _scoped("room", ["notify.a", "notify.b"])
+    assert options["notification_cooldown_min"] == 90
+    hass, store = _hass(available=("a",)), _Store()
+    texts = set()
+    for i, minute in enumerate(range(0, 46, 2)):
+        if b_back is not None and minute >= b_back:
+            hass.services.available.add("b")
+        _run(hass, store, _reasoned(i), T0 + timedelta(minutes=minute), options)
+        texts.add(json.dumps(_reasoned(i)))
+    assert len(texts) > 20                                                            # the wording changed every time
+    calls = [c[1] for c in hass.services.calls]
+    assert calls.count("a") == 1 and calls.count("b") == b_gets, calls
+
+
+@pytest.mark.parametrize("b_back,b_gets", [(None, 0), (12, 1), (31, 0)], ids=["b_never", "b_back_in_window", "b_back_after_window"])
+def test_an_update_from_0_26_7_2_keeps_the_open_delivery_of_the_same_recommendation(b_back, b_gets, monkeypatch) -> None:
+    """#33 on update: the ledger 0.26.7.2 wrote (text signature) is taken over – A accepted, B was missing."""
+    from custom_components.freshairiq import notifications
+    from custom_components.freshairiq.notification_policy import push_episode
+
+    options = _scoped("room", ["notify.a", "notify.b"])
+    hass, store = _hass(available=("a",)), _Store()
+    # 0.26.7.2 told the room messages apart by their text
+    monkeypatch.setattr(notifications, "push_message", lambda store, room_key, event, reminder, text:
+                        {"signature": text, "episode": push_episode(store, room_key, event, reminder)})
+    _run(hass, store, _reasoned(0), T0, options)
+    ledger = dict(store.data["notification_deliveries"])
+    assert [c[1] for c in hass.services.calls] == ["a"] and len(ledger) == 1
+    (key, entry), = ledger.items()
+    assert "|" in entry["signature"] and entry["accepted"] == ["notify.a"] and entry["unavailable"]
+    monkeypatch.undo()
+    store, calls = _restarted(store), hass.services.calls                              # restart with 0.26.7.3
+    hass = _hass(available=("a",)); hass.services.calls = calls
+    for i, minute in enumerate(range(2, 46, 2), start=1):
+        if b_back is not None and minute >= b_back:
+            hass.services.available.add("b")
+        _run(hass, store, _reasoned(i), T0 + timedelta(minutes=minute), options)
+        current = store.data.get("notification_deliveries", {}).get(key)
+        if current is not None:                                                        # taken over, not started anew
+            assert current["first_at"] == entry["first_at"] and "notify.a" in current["accepted"]
+    calls = [c[1] for c in hass.services.calls]
+    assert calls.count("a") == 1 and calls.count("b") == b_gets, calls
+
+
+def test_an_update_from_0_26_7_1_sends_a_new_recommendation_to_both_phones_once(monkeypatch) -> None:
+    """A partial delivery of 0.26.7.1 (ledger without episode or first attempt), then "ventilate → wait → ventilate":
+    the new recommendation reaches both phones exactly once – the old history of that room action is not taken over."""
+    from custom_components.freshairiq import notifications
+    from custom_components.freshairiq.notification_policy import push_episode
+
+    options = _scoped("room", ["notify.a", "notify.b"])
+    hass, store = _hass(available=("a",)), _Store()
+    monkeypatch.setattr(notifications, "push_message", lambda store, room_key, event, reminder, text:
+                        {"signature": text, "episode": push_episode(store, room_key, event, reminder)})
+    _run(hass, store, _reasoned(0), T0, options)
+    monkeypatch.undo()
+    for entry in store.data["notification_deliveries"].values():                     # what 0.26.7.1 kept
+        entry.pop("episode"); entry.pop("first_at")
+    assert [c[1] for c in hass.services.calls] == ["a"]
+    store, calls = _restarted(store), hass.services.calls
+    hass = _hass(available=("a", "b")); hass.services.calls = calls
+    wait = {"bad": _room(action="Wait", house_aligned_action="wait", humidity=60)}
+    _run(hass, store, wait, T0 + timedelta(minutes=4), options)
+    for i, minute in enumerate(range(8, 40, 2)):                                       # the same text again and again
+        _run(hass, store, _reasoned(0), T0 + timedelta(minutes=minute), options)
+    after = [c[1] for c in hass.services.calls][1:]
+    assert after.count("a") == 1 and after.count("b") == 1, after
+
+
+@pytest.mark.parametrize("stored", ["no_episode", "other_episode", "same_text_before_the_recommendation"])
+def test_a_room_ledger_of_another_or_no_recommendation_is_never_taken_over(stored) -> None:
+    from custom_components.freshairiq.notification_policy import delivery_ledger
+    old = {"signature": "Bad|Jetzt lüften", "accepted": ["notify.a"], "failed": {}, "attempt_at": "2026-10-09T10:00:00+00:00"}
+    if stored == "same_text_before_the_recommendation":                              # 0.26.7.1, provably older
+        old["signature"] = "ventilate|bad"
+    if stored == "other_episode":
+        old.update(episode="2026-10-09T09:00:00+00:00", first_at="2026-10-09T09:00:00+00:00")
+    data = {"notification_deliveries": {"ventilate:bad": old}}
+    entry = delivery_ledger(data, "ventilate:bad", "ventilate|bad", T0, str, "2026-10-09T10:05:00+00:00", True)
+    assert entry["accepted"] == [] and entry["episode"] == "2026-10-09T10:05:00+00:00"
+    # a house message keeps reading a ledger without episode as its own, as before
+    house = {"notification_deliveries": {"iq_close:house": {"signature": "s", "accepted": ["notify.a"], "failed": {}}}}
+    assert delivery_ledger(house, "iq_close:house", "s", T0, str, "previous")["accepted"] == ["notify.a"]

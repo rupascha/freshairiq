@@ -176,3 +176,146 @@ def test_a_whole_day_of_the_reported_room_flaps_at_most_once_per_cooldown() -> N
     # before 0.26.5.3 every flip was a message: 72 per day
     assert len(sent) == 19
 
+
+
+# --- slowly drying laundry (Heinzel): an active moisture source lifts the repeat lock for its own room only -----------
+def test_an_active_source_lifts_the_hold_for_its_room_only() -> None:
+    hass, store = _hass(), _Store()
+    _cycle(hass, store, 0, "Close", active=True)
+    _cycle(hass, store, 5, "Okay")
+    _cycle(hass, store, 25, "Ventilate", moisture_source_recovery=True)   # only the after-run of an old source: held
+    assert _types(hass) == ["close"]
+    _cycle(hass, store, 30, "Ventilate", moisture_source_active=True)     # the source runs in this room: sent
+    assert _types(hass) == ["close", "ventilate"]
+    # the source ended: a new ventilate waits for the rest of the cooldown after the close (normal push spacing stays)
+    _cycle(hass, store, 40, "Okay")
+    _cycle(hass, store, 50, "Ventilate", moisture_source_active=False)
+    _cycle(hass, store, 119, "Ventilate")
+    assert _types(hass) == ["close", "ventilate"]
+    _cycle(hass, store, 120, "Ventilate")
+    assert _types(hass) == ["close", "ventilate", "ventilate"]
+
+
+def test_the_house_push_waits_unless_a_named_room_has_the_active_source() -> None:
+    from custom_components.freshairiq.notification_policy import house_reopen_held
+
+    now, closed = T0 + timedelta(minutes=35), T0.isoformat()
+    options = _options()
+    rooms = {"bad": _room(action="Ventilate", moisture_source_active=True), "flur": _room(action="Ventilate")}
+    assert house_reopen_held("ventilate", closed, now, options, {"room_keys": ["bad"]}, rooms) is False
+    assert house_reopen_held("ventilate", closed, now, options, {"room_keys": ["flur"]}, rooms) is True   # another room's source
+    rooms["bad"]["moisture_source_active"] = False
+    rooms["bad"]["moisture_source_recovery"] = True
+    assert house_reopen_held("ventilate", closed, now, options, {"room_keys": ["bad"]}, rooms) is True   # after-run alone
+    assert house_reopen_held("ventilate", closed, T0 + timedelta(minutes=120), options, {"room_keys": ["bad"]}, rooms) is False
+    assert house_reopen_held("close", closed, now, options, {"room_keys": ["bad"]}, rooms) is False
+
+
+def test_the_room_cooldown_lifts_only_for_an_active_source_and_says_so() -> None:
+    source = (ROOT / "custom_components/freshairiq/coordinator_room_result.py").read_text(encoding="utf-8")
+    assert 'cooldown_override = bool(strong_new_source or weather_override_allowed or urgent_override or moisture_source.get("active"))' in source
+    assert "einer aktiven Feuchtequelle im Raum" in source and "einer starken neuen Feuchtequelle" not in source
+    from custom_components.freshairiq.localize import Translator
+    german = ("Vor 12 min gelüftet: eine erneute Lüftungsempfehlung folgt erst nach der Wiederholungssperre von 120 min, außer bei kritischer "
+              "Luftqualität, einer aktiven Feuchtequelle im Raum oder deutlich trockenerer Außenluft")
+    assert Translator().text(german) == ("Aired 12 min ago: a new airing recommendation follows only after the repeat cooldown of 120 min, unless air "
+                                      "quality is critical, a moisture source is active in the room or the outdoor air is clearly drier")
+
+
+# --- the same on the real coordinator (golden harness: frozen clock, offline), with and without an inside door ------
+LAUNDRY_DRIVE = r'''
+import asyncio
+import copy
+import json
+import sys
+import types
+from datetime import datetime
+sys.path.insert(0, sys.argv[1] + "/tools"); sys.argv = sys.argv[:2]
+import coordinator_golden as g
+from coordinator_golden import ha_stub, coord_mod, LearningStore, TZ
+
+async def run(inside):
+    ha_stub.Store._MEMORY.clear(); ha_stub.CLOCK.now = datetime(2026, 11, 30, 14, 0, tzinfo=TZ); ha_stub.CLOCK._perf = 1000.0
+    hass = ha_stub.HomeAssistant()
+    base = g._house_states()
+    for e, v in base.items():
+        hass.states.async_set(e, v[0], v[1])
+    hass.services.forecast = g._forecast(ha_stub.CLOCK.now)
+    data = copy.deepcopy(g.BASE_DATA)
+    for room in data["rooms"]:
+        if room["key"] == "buero":
+            room["moisture_sources"] = ["laundry_drying"]
+            if inside:
+                room["inside_contacts"] = ["binary_sensor.buero_tuer"]
+    if inside:
+        hass.states.async_set("binary_sensor.buero_tuer", "on", {"device_class": "door"})
+    entry = types.SimpleNamespace(entry_id="laundry", title="FreshAirIQ", version=8, minor_version=1, data=data,
+                                  options={**g.BASE_OPTIONS, "repeat_recommendation_cooldown_min": 120}, subentries={}, runtime_data=None, async_on_unload=lambda f: None)
+    store = LearningStore(hass, entry.entry_id); await store.async_load()
+    c = coord_mod.FreshAirIQCoordinator(hass, entry, store); await c.async_start_listeners()
+    rows = []
+    hum = {"device_class": "humidity", "unit_of_measurement": "%", "state_class": "measurement"}
+    temp = {"device_class": "temperature", "unit_of_measurement": "°C", "state_class": "measurement"}
+    async def cycle(minute, **states):
+        for e, v in states.items():
+            hass.states.async_set(e, v, hum if e.endswith("_h") else temp if e.endswith("_t") else {})
+        d = await c._async_update_data(); c.data = d; await hass.async_block_till_done()
+        r = d["rooms"]["buero"]; iq = d.get("intelligent_recommendation") or {}
+        rows.append({"m": minute, "action": r["action"], "src": r.get("moisture_source_active"), "label": r.get("moisture_source_label"),
+                     "recent": r.get("recently_ventilated"), "override": r.get("repeat_cooldown_override"), "reason": r.get("reason"),
+                     "house": iq.get("kind"), "keys": iq.get("room_keys"), "potential": r.get("potential_ml")})
+    minute = 0
+    hass.states.async_set("sensor.buero_t", "21.0", temp); hass.states.async_set("sensor.buero_h", "70", hum)
+    for other in ("bad", "flur", "kueche", "schlaf"):
+        hass.states.async_set(f"sensor.{other}_h", "45", hum)
+    for _ in range(3):
+        ha_stub.CLOCK.advance(60); minute += 1; await cycle(minute)
+    ha_stub.CLOCK.advance(60); minute += 1; await cycle(minute, **{"binary_sensor.buero_fenster": "on"})
+    for i in range(10):
+        ha_stub.CLOCK.advance(60); minute += 1; await cycle(minute, **{"sensor.buero_h": str(round(70 - 1.6 * (i + 1), 1))})
+    ha_stub.CLOCK.advance(60); minute += 1; await cycle(minute, **{"binary_sensor.buero_fenster": "off"})
+    closed = minute
+    rh = 54.0
+    reports = {3, 9, 16, 20, 29, 34, 43, 50, 58, 64, 73, 80}
+    for k in range(1, 131):
+        ha_stub.CLOCK.advance(60); minute += 1
+        if k in reports and k <= 43:
+            rh = round(rh + 0.21 * (8 if k == 3 else (k - max(r for r in reports if r < k))), 1)
+            await cycle(minute, **{"sensor.buero_h": str(rh)})
+        elif k in reports:
+            await cycle(minute, **{"sensor.buero_h": str(rh)})   # flat: the laundry is dry
+        else:
+            await cycle(minute)
+    await c.async_stop_listeners()
+    return closed, rows
+
+out = {}
+for inside in (False, True):
+    out["inside" if inside else "plain"] = asyncio.run(run(inside))
+print(json.dumps(out))
+'''
+
+
+def test_laundry_lifts_the_room_cooldown_while_active_and_the_rest_counts_from_the_real_end() -> None:
+    import json as _json
+    import subprocess
+    import sys
+
+    run = subprocess.run([sys.executable, "-c", LAUNDRY_DRIVE, str(ROOT)], cwd=ROOT, capture_output=True, text=True, timeout=600)
+    assert run.returncode == 0, run.stderr[-2000:]
+    for variant, (closed, rows) in _json.loads(run.stdout.strip().splitlines()[-1]).items():
+        by = {r["m"]: r for r in rows}
+        on = [r["m"] for r in rows if r["src"]]
+        assert on and closed + 15 <= on[0] <= closed + 30, (variant, on[:1])           # the slow rise, irregular reports
+        assert on == list(range(on[0], on[-1] + 1)), variant                            # one continuous episode
+        assert closed + 50 <= on[-1] <= closed + 70, (variant, on[-1])                  # ends once the rise stopped
+        for m in range(closed + 1, on[0]):                                              # cooldown before the source
+            assert by[m]["action"] == "Wait" and by[m]["recent"] is True, (variant, m)
+        for m in on:                                                                    # lifted for this room only
+            assert by[m]["action"] == "Ventilate" and by[m]["override"] is True and by[m]["recent"] is False, (variant, m)
+            assert by[m]["label"] == "Wäsche trocknen" and "buero" in (by[m]["keys"] or []), (variant, m, by[m]["keys"])
+        for m in range(on[-1] + 1, closed + 120):                                       # the rest of the cooldown
+            row = by[m]
+            assert row["action"] == "Wait" and row["recent"] is True and "buero" not in (row["keys"] or []), (variant, m)
+            assert f"Vor {m - closed} min gelüftet" in row["reason"] and "einer aktiven Feuchtequelle im Raum" in row["reason"], (variant, m)
+        assert by[closed + 120]["action"] == "Ventilate" and by[closed + 120]["recent"] is False, variant

@@ -308,19 +308,52 @@ def external_lock_active(state: str | None) -> bool:
 
 
 AUTOMATION_LOCK_REASON = "automation_lock"
+# 0.26.7.3: entity kinds that can lock, and the states that do (``true`` for template helpers)
+AUTOMATION_LOCK_DOMAINS = ("input_boolean", "switch", "binary_sensor", "timer", "schedule")
+_LOCKING_STATES = frozenset({"on", "true", "active", "paused"})
 
 
-def automation_lock_state(entity_id: Any, state: str | None) -> dict[str, Any]:
-    """0.26.7.0: the global automation lock (an entity the user chose, e.g. ``input_boolean.urlaub``).
+def lock_entities(value: Any) -> list[str]:
+    """The configured lock sources, unique and in order.
 
-    Active while that entity is on (also a running timer or schedule, like the device lock). An unknown,
-    unavailable or deleted entity does not lock – FreshAirIQ never stays locked because a helper is gone;
-    the status says so (``source_state``).
+    0.26.7.3 stores a list; 0.26.7.0–0.26.7.2 stored one entity ID. Other entity kinds are ignored.
     """
-    entity = str(entity_id or "").strip() or None
-    raw = str(state).lower() if entity and state is not None else None
-    return {"configured": entity is not None, "entity_id": entity, "active": bool(entity) and external_lock_active(raw),
-            "source_state": raw if raw is not None else ("missing" if entity else None)}
+    values = value if isinstance(value, (list, tuple, set, frozenset)) else [value]
+    entities: list[str] = []
+    for item in values:
+        entity = str(item or "").strip()
+        if entity and entity.split(".", 1)[0] in AUTOMATION_LOCK_DOMAINS and entity not in entities:
+            entities.append(entity)
+    return entities
+
+
+def automation_lock_state(entity_id: Any, state: Any) -> dict[str, Any]:
+    """0.26.7.0: the global automation lock (entities the user chose, e.g. ``input_boolean.urlaub``).
+
+    Active while at least one source is on (also ``true``, a running or paused timer, an active schedule);
+    released only when no source is active any more. An unknown, unavailable or deleted entity does not
+    lock – FreshAirIQ never stays locked because a helper is gone; the status says so (``source_state``).
+    ``state`` is the state of a single entity or a mapping entity → state (missing: ``None``).
+    ``entity_id``/``source_state`` describe the first source as before; ``entities``, ``active_entities``
+    and ``source_states`` all of them (0.26.7.3, several sources).
+    """
+    entities = lock_entities(entity_id)
+    states = state if isinstance(state, dict) else {entity: state for entity in entities[:1]}
+    source_states = {entity: str(states[entity]).lower() if states.get(entity) is not None else "missing" for entity in entities}
+    active = [entity for entity in entities if source_states[entity] in _LOCKING_STATES]
+    first = entities[0] if entities else None
+    return {"configured": first is not None, "entity_id": first, "active": bool(active),
+            "source_state": source_states.get(first), "entities": entities, "active_entities": active,
+            "source_states": source_states}
+
+
+def configured_automation_lock(options: Any, state_of: Any) -> dict[str, Any]:
+    """The lock of the saved options; ``state_of(entity)`` returns its state or ``None``.
+
+    One evaluation for the controller, the status entity and the notifications.
+    """
+    entities = lock_entities((options or {}).get("automation_lock_entity"))
+    return automation_lock_state(entities, {entity: state_of(entity) for entity in entities})
 
 
 def decide_fan(
@@ -477,6 +510,8 @@ def settle_removed_off(mem: dict[str, Any], fan_on: bool | None, now: datetime, 
     """
     if mem.get("reason") != reason or mem.get("command_state") != "pending":
         return False
+    if mem.get("lock_watch") and fan_on is not True:
+        return False  # 0.26.7.3: an own fan is still watched (see lock_watch_late)
     if fan_on is False and all_off is not False:  # audit S02: every fan reports off
         mem["command_state"] = "confirmed"
     elif now - (_parse(mem.get("command_at")) or now) >= timedelta(seconds=FAN_COMMAND_TIMEOUT_S):
@@ -485,6 +520,33 @@ def settle_removed_off(mem: dict[str, Any], fan_on: bool | None, now: datetime, 
         return False
     mem.pop("off_entities", None)
     return True
+
+
+def lock_switch_off(mem: dict[str, Any], fans: list[str], state_of: Any) -> tuple[list[str], dict[str, Any]]:
+    """0.26.7.3: FreshAirIQ's own fans when the automation lock starts – (switched off now, watched).
+
+    A fan whose start is not reported yet, or that reports neither on nor off (unavailable), is watched with the
+    time of that start (``None`` without one): it is switched off once it reports on (``lock_watch_late``).
+    """
+    mem.pop("off_pending_since", None)
+    running = [fan for fan in fans if state_of(fan) == "on"]
+    start = mem.get("command_at") if mem.get("command") == "on" and mem.get("command_state") == "pending" else None
+    return running, {fan: start for fan in fans if fan not in running and (start or state_of(fan) != "off")}
+
+
+def lock_watch_late(mem: dict[str, Any], locked: set[str], state_of: Any, now: datetime) -> list[str]:
+    """0.26.7.3: watched own fans that report on now; they join the switch-off (``off_entities``, new ``command_at``).
+
+    A valid off ends a fan's watch – after a watched start only once that start is reported or timed out
+    (``FAN_COMMAND_TIMEOUT_S``), an earlier off proves nothing. A fan another automation controls now is left to it.
+    """
+    watch = {fan: at for fan, at in (mem.get("lock_watch") or {}).items() if fan not in locked}
+    late = sorted(fan for fan in watch if state_of(fan) == "on")
+    mem["lock_watch"] = {fan: at for fan, at in watch.items() if fan not in late and not (
+        state_of(fan) == "off" and (_parse(at) is None or now - _parse(at) >= timedelta(seconds=FAN_COMMAND_TIMEOUT_S)))} or None
+    if late:
+        mem.update(command_at=now.isoformat(), off_entities=sorted({*(mem.get("off_entities") or []), *late}))
+    return late
 
 
 def _expire_unconfirmed(mem: dict[str, Any], command: Any, now: datetime, demand: bool) -> None:

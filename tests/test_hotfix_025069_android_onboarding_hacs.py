@@ -9,7 +9,7 @@ COMP=ROOT/"custom_components"/"freshairiq"
 def test_release_version_and_stable_hacs_description():
     assert json.loads((COMP/"manifest.json").read_text())["version"] == CURRENT_RELEASE_VERSION
     readme=(ROOT/"README.md").read_text()
-    assert "FreshAirIQ · Public Beta" in readme
+    assert "FreshAirIQ · stable release" in readme and "Public Beta" not in readme
     assert CURRENT_RELEASE_VERSION not in readme and CURRENT_RELEASE_VERSION not in readme
     assert json.loads((ROOT/"hacs.json").read_text())["render_readme"] is True
 

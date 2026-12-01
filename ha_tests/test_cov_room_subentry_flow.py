@@ -106,6 +106,15 @@ def _sections(name: str, *, floor: str = "EG", contacts=None, co2=None, climate=
     }
 
 
+def _include_default(result) -> object:
+    """Default of "Include in FreshAirIQ calculations" in a sectioned room form (GitHub #35)."""
+    for value in result["data_schema"].schema.values():
+        for field in getattr(getattr(value, "schema", None), "schema", None) or {}:
+            if str(field) == CONF_ROOM_INCLUDE_CALCULATIONS:
+                return field.default()
+    raise AssertionError("no include field in the form")
+
+
 async def _start(hass, entry, step: str):
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "room"), context={"source": config_entries.SOURCE_USER}
@@ -322,6 +331,7 @@ async def test_import_ha_room_builds_suggestions_and_creates_room(hass, fast_com
     result = await _configure(hass, result, {"area": office.id})
     assert result["step_id"] == "import_ha_room_details"
     assert result["description_placeholders"] == {"room_name": "Arbeitszimmer"}
+    assert _include_default(result) is False  # GitHub #35: off by default, also with detected valid readings
 
     details = _sections("Arbeitszimmer", floor="Obergeschoss", contacts=[window], co2=co2, climate=climate, volume=None)
     result = await _configure(hass, result, details)

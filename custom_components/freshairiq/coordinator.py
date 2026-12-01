@@ -272,11 +272,16 @@ class FreshAirIQCoordinator(
         outdoor_weather_entity = self.entry.data.get(CONF_OUTDOOR_WEATHER)
         outdoor_weather_state = self.hass.states.get(outdoor_weather_entity) if outdoor_weather_entity else None
         outdoor_t, outdoor_rh = _weather_values(self.hass, outdoor_weather_entity)
-        outdoor_temp_entity = self.entry.data.get(CONF_OUTDOOR_TEMPERATURE)
+        # 02a (0.26.7.3): one or several outdoor temperature sensors – each valid reading in °C, then their mean (one remaining
+        # valid sensor alone); the state carries the report times of the sensors used. None valid: the weather value as before.
+        outdoor_temp_ids = entity_ids(self.entry.data.get(CONF_OUTDOOR_TEMPERATURE))
+        outdoor_temp_source = aggregate_states(self.hass, outdoor_temp_ids, finite=finite_float, temperature=True)
+        outdoor_temp_entity = next((e for e in outdoor_temp_ids if _temperature_state(self.hass, e) is not None), outdoor_temp_ids[0] if outdoor_temp_ids else None)
         outdoor_humidity_entity = self.entry.data.get(CONF_OUTDOOR_HUMIDITY)
-        outdoor_temp_state = self.hass.states.get(outdoor_temp_entity) if outdoor_temp_entity else outdoor_weather_state
+        # no chosen sensor with a valid reading: temperature and its measurement time come together from the weather entity
+        outdoor_temp_state = _aggregate_state_proxy(self.hass, outdoor_temp_ids, outdoor_temp_source) if outdoor_temp_source.value is not None else outdoor_weather_state
         outdoor_humidity_state = self.hass.states.get(outdoor_humidity_entity) if outdoor_humidity_entity else outdoor_weather_state
-        sensor_t = _temperature_state(self.hass, outdoor_temp_entity); sensor_rh = _float_state(self.hass, outdoor_humidity_entity)
+        sensor_t = outdoor_temp_source.value; sensor_rh = _float_state(self.hass, outdoor_humidity_entity)
         if sensor_t is not None: outdoor_t = sensor_t
         if sensor_rh is not None: outdoor_rh = sensor_rh
         wind_bearing, wind_speed = _weather_wind(self.hass, self.entry.data.get(CONF_OUTDOOR_WEATHER))

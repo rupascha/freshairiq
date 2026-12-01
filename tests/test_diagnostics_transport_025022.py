@@ -23,7 +23,7 @@ from custom_components.freshairiq.diagnostic_transport import (
     build_cloud_payload,
     build_upload_chunks,
     deterministic_upload_slot,
-    nightly_upload_time,
+    daily_upload_time,
     normalise_reporting_mode,
     problem_fingerprint,
     record_cursor,
@@ -187,24 +187,26 @@ def test_constants_and_mode_normalisation_fail_closed():
     assert normalise_reporting_mode("bogus") == "off"
 
 
-def test_deterministic_slot_is_stable_and_inside_the_night_window():
-    # E09 (2026-10-16): the window is 00:30-06:00 local HA time (was 02:00-03:59).
+def test_deterministic_slot_is_stable_and_inside_the_day():
+    # 0.26.7.3: the whole local day (was the night window 00:30-06:00 from E09).
     first = deterministic_upload_slot("faiq-install-one")
     second = deterministic_upload_slot("faiq-install-one")
     other = deterministic_upload_slot("faiq-install-two")
     assert first == second
     assert first != other
     for hour, minute in (first, other, deterministic_upload_slot("")):
-        assert (0, 30) <= (hour, minute) <= (5, 59)
+        assert (0, 0) <= (hour, minute) <= (23, 59)
         assert 0 <= minute <= 59
 
 
 def test_daily_weekly_error_and_off_cadence():
     install = "faiq-install-abc123"
-    now = nightly_upload_time(datetime(2026, 9, 16, 12, 0, tzinfo=timezone.utc), install)
+    now = daily_upload_time(datetime(2026, 9, 16, 12, 0, tzinfo=timezone.utc), install)
     assert upload_due("off", now, install) is False
-    assert upload_due("daily", now - timedelta(minutes=1), install) is False
-    assert upload_due("daily", now, install) is True
+    yesterday = (now - timedelta(days=1)).isoformat()
+    assert upload_due("daily", now - timedelta(minutes=1), install, last_success_at=yesterday) is False
+    assert upload_due("daily", now, install, last_success_at=yesterday) is True
+    assert upload_due("daily", now - timedelta(minutes=1), install) is True  # never sent: due at once
     assert upload_due("daily", now + timedelta(minutes=1), install, last_success_at=now.isoformat()) is False
     assert upload_due("daily", now + timedelta(days=1), install, last_success_at=now.isoformat()) is True
     # Naive persisted timestamps are accepted when now is timezone-aware.
@@ -216,9 +218,10 @@ def test_daily_weekly_error_and_off_cadence():
     import hashlib
     weekday = hashlib.sha256(install.encode()).digest()[2] % 7
     monday = datetime(2026, 9, 14, tzinfo=timezone.utc)
-    weekly_target = nightly_upload_time(monday + timedelta(days=weekday), install)
-    assert upload_due("weekly", weekly_target - timedelta(minutes=1), install) is False
-    assert upload_due("weekly", weekly_target, install) is True
+    weekly_target = daily_upload_time(monday + timedelta(days=weekday), install)
+    last_week = (weekly_target - timedelta(days=7)).isoformat()
+    assert upload_due("weekly", weekly_target - timedelta(minutes=1), install, last_success_at=last_week) is False
+    assert upload_due("weekly", weekly_target, install, last_success_at=last_week) is True
     assert upload_due("weekly", weekly_target + timedelta(minutes=1), install, last_success_at=weekly_target.isoformat()) is False
     assert upload_due("weekly", weekly_target + timedelta(days=7), install, last_success_at=weekly_target.isoformat()) is True
 
@@ -575,3 +578,71 @@ def test_v2_empty_history_still_sends_one_metadata_snapshot():
     assert len(chunks) == 1
     assert chunks[0]["records"] == []
     assert chunks[0]["initial_snapshot"] is True
+
+
+def test_slot_helpers_reject_malformed_hub_answers():
+    # 0.26.7.3: upload slot, Retry-After and the next cadence check.
+    from custom_components.freshairiq.diagnostic_transport import next_upload_check, retry_after_seconds, slot_phase, upload_slot
+
+    now = datetime(2026, 11, 26, 3, 0, tzinfo=timezone.utc)
+    good = {"slot_id": "slot-1", "upload_at": now.isoformat(), "valid_until": (now + timedelta(minutes=30)).isoformat()}
+    assert upload_slot(good) == good
+    assert upload_slot(None) is None and upload_slot(["slot-1"]) is None
+    assert upload_slot({**good, "slot_id": ""}) is None and upload_slot({**good, "slot_id": "s" * 81}) is None
+    assert upload_slot({**good, "upload_at": "later"}) is None
+    assert upload_slot({**good, "upload_at": "2026-11-26T03:00:00"}) is None  # no time zone
+    assert upload_slot({**good, "valid_until": good["upload_at"]}) is None
+    assert slot_phase(None, now) == "none"
+    assert slot_phase(good, now - timedelta(seconds=1)) == "wait"
+    assert slot_phase(good, now) == "open"
+    assert slot_phase(good, now + timedelta(minutes=30)) == "expired"
+    assert retry_after_seconds(None) is None and retry_after_seconds("86400") == 86400
+    assert next_upload_check("errors", now, "install-1") is None and next_upload_check("off", now, "install-1") is None
+    assert next_upload_check("weekly", now, "install-1") >= now
+
+
+def test_daily_assignment_helpers_plan_in_utc_and_never_add_or_catch_up_a_send():
+    from zoneinfo import ZoneInfo
+
+    from custom_components.freshairiq.diagnostic_transport import (
+        advance_schedule,
+        daily_schedule,
+        first_scheduled_upload,
+        next_scheduled_upload,
+        scheduled_phase,
+    )
+    berlin = ZoneInfo("Europe/Berlin")
+    reply = {"schedule_id": "sched-abc12345", "daily_minute_utc": 14 * 60 + 37, "next_upload_at": "2026-11-26T14:37:00+00:00",
+             "reused": False}
+    schedule = daily_schedule(reply)
+    assert schedule == {"schedule_id": "sched-abc12345", "daily_minute_utc": 877, "next_upload_at": "2026-11-26T14:37:00+00:00"}
+    assert daily_schedule({**reply, "next_upload_at": "2026-11-26T15:37:00+01:00"})["next_upload_at"] == "2026-11-26T14:37:00+00:00"
+    for broken in (None, [], {**reply, "schedule_id": ""}, {**reply, "schedule_id": "s" * 41}, {**reply, "daily_minute_utc": "877"},
+                   {**reply, "daily_minute_utc": True}, {**reply, "daily_minute_utc": 1440}, {**reply, "daily_minute_utc": -1},
+                   {**reply, "next_upload_at": None}, {**reply, "next_upload_at": "2026-11-26T14:37:00"},
+                   {**reply, "next_upload_at": "2026-11-26T14:38:00+00:00"}):
+        assert daily_schedule(broken) is None
+    noon = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
+    assert next_scheduled_upload(877, noon) == datetime(2026, 11, 26, 14, 37, tzinfo=timezone.utc)
+    assert next_scheduled_upload(877, datetime(2026, 11, 26, 14, 37, tzinfo=timezone.utc)) == datetime(2026, 11, 27, 14, 37, tzinfo=timezone.utc)
+    # in UTC: the local time moves with DST, the absolute minute stays
+    assert next_scheduled_upload(60, datetime(2026, 10, 25, 2, 30, fold=1, tzinfo=berlin)).isoformat() == "2026-10-26T01:00:00+00:00"
+    # A new installation sends first at the hub's time; an existing one not earlier than 20 hours after its last send.
+    assert first_scheduled_upload(schedule, noon) == schedule
+    assert first_scheduled_upload(schedule, noon, "2026-11-26T03:00:00+01:00")["next_upload_at"] == "2026-11-27T14:37:00+00:00"
+    assert first_scheduled_upload(schedule, noon, "2026-11-25T14:00:00+00:00") == schedule
+    assert first_scheduled_upload(schedule, noon, "2026-11-26T03:00:00") == schedule  # a naive value is ignored
+    late = {**schedule, "next_upload_at": "2026-11-25T14:37:00+00:00"}  # an old next time from the hub
+    assert first_scheduled_upload(late, noon)["next_upload_at"] == "2026-11-26T14:37:00+00:00"
+    target = datetime(2026, 11, 26, 14, 37, tzinfo=timezone.utc)
+    assert scheduled_phase(schedule, target - timedelta(seconds=1)) == "wait"
+    assert scheduled_phase(schedule, target) == "due"
+    assert scheduled_phase(schedule, (target + timedelta(minutes=29, seconds=59)).astimezone(berlin)) == "due"
+    assert scheduled_phase(schedule, target + timedelta(minutes=30)) == "missed"
+    # a time that passed before Home Assistant started is skipped at once (slot 14:35, start 14:55)
+    assert scheduled_phase(schedule, target + timedelta(minutes=20), since=target + timedelta(minutes=20)) == "missed"
+    assert scheduled_phase(schedule, target + timedelta(minutes=3), since=target) == "due"
+    assert scheduled_phase(schedule, target - timedelta(seconds=1), since=target + timedelta(days=1)) == "wait"
+    assert advance_schedule(schedule, target)["next_upload_at"] == "2026-11-27T14:37:00+00:00"
+    # a restart after several days off: the next time follows, no send for the missed days
+    assert advance_schedule(schedule, target + timedelta(days=3, hours=1))["next_upload_at"] == "2026-11-30T14:37:00+00:00"

@@ -230,6 +230,7 @@ ROOM_CLOSE_TEXT = {
     "goals_reached": "Feuchteziel erreicht – die Ziele des Raums sind erfüllt. Jetzt schließen.",
     "goals_held": "Feuchteziel in dieser Lüftung erreicht. Jetzt schließen.",
     "benefit_exhausted": "Weiteres Lüften entfernt kaum noch Feuchtigkeit – das Feuchteziel ist noch nicht erreicht. Jetzt schließen.",
+    "co2_plateau": "Weiteres Lüften senkt CO₂ kaum noch – das CO₂-Ziel ist noch nicht erreicht. Jetzt schließen.",
     "air_no_longer_helps": "Die Außenluft trocknet den Raum nicht mehr. Jetzt schließen.",
     "summer_warming": "Die Außenluft ist nicht mehr kühler als der Raum. Jetzt schließen.",
     "model_fallback": "Neue Messwerte fehlen; laut Modell bringt weiteres Lüften kaum noch etwas. Jetzt schließen.",
@@ -251,10 +252,10 @@ def room_notification_message(event: str, room: dict[str, Any], store_data: dict
             "Jetzt passt der Zeitpunkt zum Lüften.",
             "Für diesen Raum lohnt sich der Luftaustausch jetzt.",
         ],
-        "cool": [
-            "Sommerkühlung sinnvoll.",
-            "Jetzt lässt sich der Raum sinnvoll abkühlen.",
-            "Die Außenbedingungen passen jetzt zur Sommerkühlung.",
+        "cool": [  # 13a (0.26.7.3): season-neutral – cooler outdoor air also helps outside summer
+            "Kühlen durch Lüften sinnvoll.",
+            "Jetzt lässt sich der Raum durch Lüften abkühlen.",
+            "Die Außenluft ist jetzt kühler als der Raum – Lüften kühlt ihn ab.",
         ],
         "close": [
             "Optimales Lüftungsziel erreicht. Empfehlung: jetzt schließen.",

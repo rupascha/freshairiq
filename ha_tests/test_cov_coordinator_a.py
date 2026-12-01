@@ -29,6 +29,7 @@ from custom_components.freshairiq.const import (
     CONF_ROOM_VOLUME,
     CONTACT_MODE_ANY,
     DOMAIN,
+    SESSION_CLOSE_CONFIRM_SECONDS,
 )
 
 START = datetime(2026, 1, 14, 10, 0, 0, tzinfo=dt_util.UTC)
@@ -771,6 +772,85 @@ async def test_presence_entities_are_tracked_and_listeners_rebuilt(hass: HomeAss
     await hass.async_block_till_done()
 
 
+async def test_real_state_events_refresh_at_once_and_confirm_the_contact(hass: HomeAssistant, freezer, monkeypatch) -> None:
+    _entry, coordinator = await _simple(hass, freezer)
+    await step(hass, freezer, coordinator, 30)
+    calls: list[Any] = []
+
+    async def counted() -> None:
+        calls.append(dt_util.utcnow())
+
+    monkeypatch.setattr(coordinator, "async_request_refresh", counted)
+    # The state event is handled in the event loop at once (callback), not in an executor thread.
+    hass.states.async_set("binary_sensor.liv_window", "on")
+    assert "binary_sensor.liv_window" in coordinator._contact_confirm_unsubs
+    assert coordinator._refresh_coalesce_unsub is not None
+    freezer.tick(timedelta(seconds=0.2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(calls) == 1 and coordinator._refresh_coalesce_unsub is None  # immediate refresh
+    freezer.tick(timedelta(seconds=SESSION_CLOSE_CONFIRM_SECONDS))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(calls) == 2 and coordinator._contact_confirm_unsubs == {}  # contact confirmation
+    # A newer state of the same contact replaces the pending confirmation.
+    hass.states.async_set("binary_sensor.liv_window", "off")
+    first = coordinator._contact_confirm_unsubs["binary_sensor.liv_window"]
+    hass.states.async_set("binary_sensor.liv_window", "on")
+    assert coordinator._contact_confirm_unsubs["binary_sensor.liv_window"] is not first
+    freezer.tick(timedelta(seconds=SESSION_CLOSE_CONFIRM_SECONDS + 0.2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(calls) == 4 and coordinator._contact_confirm_unsubs == {}
+
+
+async def test_several_outdoor_temperature_sensors_are_averaged_in_celsius(hass: HomeAssistant, freezer) -> None:
+    # 02a (0.26.7.3): every valid reading in °C first, then the mean; one remaining valid sensor alone; none: the weather value
+    from custom_components.freshairiq.repairs import _required_entity_references
+
+    freezer.move_to(NOON)
+    set_weather(hass, temp=30.0, rh=60.0)
+    set_climate(hass, "liv", 21.0, 55.0)
+    hass.states.async_set("binary_sensor.liv_window", "off")
+    hass.states.async_set("sensor.out_a", "10.0", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.out_b", "53.6", {"unit_of_measurement": "°F"})  # 12 °C
+    hass.states.async_set("sensor.out_rh", "70", {"unit_of_measurement": "%"})
+    entry, coordinator = await setup(hass, [room("liv")], data={
+        CONF_OUTDOOR_TEMPERATURE: ["sensor.out_a", "sensor.out_b", "sensor.out_a"], CONF_OUTDOOR_HUMIDITY: "sensor.out_rh"})
+    data = await step(hass, freezer, coordinator, 30)
+    assert data["outdoor_temperature"] == 11.0
+    assert data["rooms"]["liv"]["data_quality"] == "ok"
+    # every chosen sensor: updates, availability, repairs and the final measurement
+    assert dict(coordinator._required_source_groups())["outdoor_temperature"] == ["sensor.out_a", "sensor.out_b"]
+    assert {"sensor.out_a", "sensor.out_b"} <= set(coordinator._room_climate_refresh_entities(entry.data["rooms"][0]))
+    # also next to the weather entity
+    assert [ref for ref, _context in _required_entity_references(entry)][:3] == ["weather.home", "sensor.out_a", "sensor.out_b"]
+    coordinator._refresh_coalesce_unsub = None
+    hass.states.async_set("sensor.out_b", "55.4", {"unit_of_measurement": "°F"})
+    assert coordinator._refresh_coalesce_unsub is not None
+    # one sensor gone: the remaining valid one alone; the reference keeps its time basis
+    hass.states.async_set("sensor.out_b", "unavailable")
+    data = await step(hass, freezer, coordinator, 30)
+    assert data["outdoor_temperature"] == 10.0 and data["rooms"]["liv"]["data_quality"] == "ok"
+    hass.states.async_set("sensor.out_a", "unavailable")
+    data = await step(hass, freezer, coordinator, 30)
+    assert data["outdoor_temperature"] == 30.0  # no valid sensor: the weather entity's value, as with one sensor before
+    assert "outdoor_temperature" in coordinator._unavailable_required_sources
+    # ...together with the weather's measurement time: a fresh weather value stays fresh and fit for learning
+    freezer.tick(timedelta(seconds=5))
+    set_weather(hass, temp=30.0, rh=60.0)
+    set_climate(hass, "liv", 21.0, 55.0)
+    hass.states.async_set("sensor.out_rh", "70", {"unit_of_measurement": "%"}, force_update=True)
+    weather_at = hass.states.get("weather.home").last_reported
+    data = await step(hass, freezer, coordinator, 1)
+    liv = data["rooms"]["liv"]
+    assert liv["frame_reference_temp_reported_at"] == weather_at.isoformat()
+    assert liv["frame_age_reference_temp_s"] is not None and liv["frame_age_reference_temp_s"] <= 5
+    assert liv["measurement_frame_learning_eligible"] is True
+    for sensor_id in ("sensor.out_a", "sensor.out_b"):
+        hass.states.async_set(sensor_id, "10.0", {"unit_of_measurement": "°C"})
+
+
 async def test_final_measurement_helpers(hass: HomeAssistant, freezer, monkeypatch) -> None:
     _entry, coordinator = await _simple(hass, freezer)
     calls = []
@@ -967,3 +1047,31 @@ async def test_mature_routine_and_house_strategy_layers_refine_outputs(hass: Hom
     data = await step(hass, freezer, coordinator, 30)
     assert not any("Hauslernen" in r for r in seen[-1])
     assert data["intelligent_recommendation"]["house_strategy"]["maturity"] == 60.0
+
+
+async def test_an_imported_room_without_calculations_stays_visible_and_its_sensors_follow_the_switch(hass: HomeAssistant, freezer) -> None:
+    # GitHub #35: an imported room (switch off by default) with valid readings stays visible; its FreshAirIQ room
+    # sensors are unavailable while the Home Assistant sensors keep working, and available once it is included.
+    from homeassistant.helpers import entity_registry as er
+
+    freezer.move_to(NOON)
+    set_weather(hass, temp=12.0, rh=70.0)
+    set_climate(hass, "bad", 22.0, 60.0)
+    hass.states.async_set("binary_sensor.bad_window", "off")
+    entry, coordinator = await setup(hass, [room("bad", include_in_calculations=False)])
+    data = await step(hass, freezer, coordinator, 30)
+    assert data["rooms"]["bad"]["data_quality"] == "monitor_only"   # the room stays visible
+    registry = er.async_get(hass)
+    entities = {field: registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_bad_{field}") for field in ("action", "absolute_humidity")}
+    assert all(entities.values())
+    assert {field: hass.states.get(entity_id).state for field, entity_id in entities.items()} == {"action": "unavailable", "absolute_humidity": "unavailable"}
+    assert hass.states.get("sensor.bad_t").state == "22.0" and hass.states.get("sensor.bad_h").state == "60.0"
+    # switched on explicitly (all required inputs are there): the room sensors are available
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "rooms": [{**entry.data["rooms"][0], CONF_ROOM_INCLUDE_CALCULATIONS: True}]})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    set_climate(hass, "bad", 22.0, 60.0)
+    data = await step(hass, freezer, entry.runtime_data, 30)
+    assert data["rooms"]["bad"]["data_quality"] == "ok"
+    states = {field: hass.states.get(entity_id).state for field, entity_id in entities.items()}
+    assert "unavailable" not in states.values() and states["action"] != "monitor_only"

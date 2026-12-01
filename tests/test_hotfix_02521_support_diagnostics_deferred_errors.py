@@ -39,5 +39,5 @@ def test_support_cooldown_still_only_follows_success_and_flush():
 def test_regular_successful_hub_contact_also_replays_retained_errors():
     telemetry = module_source("telemetry")
     regular = telemetry.split("async def async_maybe_upload", 1)[1]
-    assert "_async_flush_client_error_queue(session, error_headers, timeout)" in regular
+    assert "_async_flush_client_error_queue(session, error_headers, timeout, automatic=automatic)" in regular
     assert regular.index("_async_flush_client_error_queue") < regular.index('"last_success_at": now.isoformat()')

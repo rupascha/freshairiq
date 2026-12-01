@@ -29,7 +29,7 @@ from .config_flow_fields import (
 )
 from .config_flow_rooms import _normalise_legacy_entry_data
 from .live_settings import room_structure
-from .config_flow_schemas import _outdoor_configuration_error, _outdoor_schema
+from .config_flow_schemas import _outdoor_configuration_error, _outdoor_input, _outdoor_schema
 from .config_flow_options_connections import OptionsConnectionsMixin
 from .config_flow_options_rooms import OptionsRoomsMixin
 from .config_flow_options_settings import OptionsSettingsMixin
@@ -285,6 +285,7 @@ class FreshAirIQOptionsFlow(ClearableFormMixin, OptionsSettingsMixin, OptionsRoo
             if error:
                 errors["base"] = error
             else:
+                user_input = _outdoor_input(user_input)
                 for key in (
                     CONF_OUTDOOR_WEATHER,
                     CONF_OUTDOOR_TEMPERATURE,

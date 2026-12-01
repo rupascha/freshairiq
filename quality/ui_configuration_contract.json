@@ -2,10 +2,10 @@
   "schema": 1,
   "approved_from_version": "0.26.2.14",
   "purpose": "User-approved Dashboard settings and Home Assistant Geräte & Dienste configuration contracts. Change hashes only for an explicitly approved UI/configuration change. Since 0.26.4.2 the only settings surface is Devices & services; the dashboard settings centre was removed.",
-  "config_flow_sha256": "3521f7157669192502d8cac542f9406fa220a2a356d687cc238e2a89bf141ee1",
-  "de_configuration_sha256": "514af73b63c09690bc604e45409111caa2b6708591d9814b2c270784b93b6be8",
-  "en_configuration_sha256": "2417f1ee5f5aa645bb77aefc779e79ab85ef8783cf024505fe569900efe3c0bd",
-  "strings_configuration_sha256": "2417f1ee5f5aa645bb77aefc779e79ab85ef8783cf024505fe569900efe3c0bd",
+  "config_flow_sha256": "882bcfe94a9c0b1f72daff4991a5bbdfbb2c5dbcdb11bcb8d6f6063da88272c1",
+  "de_configuration_sha256": "f9061ebf317e4d1266c425aab22541438132741d3082b8771a8c2fe913bc1287",
+  "en_configuration_sha256": "8416fc17b1871c67dd9548490c864f6046118b720be4d0742c97b772e93552ec",
+  "strings_configuration_sha256": "8416fc17b1871c67dd9548490c864f6046118b720be4d0742c97b772e93552ec",
   "approved_changes": [
     "0.26.4.6: one-dropdown reordering for goals/rooms, overnight presence hold option, several pollen sensors (user feedback)",
     "0.26.4.7: outdoor fine dust protection – PM2.5 sensors under Outdoor air source, 'Consider outdoor fine dust' and limit under Air quality (user feedback; pending maintainer approval)",
@@ -44,6 +44,10 @@
     "0.26.7.1 (order 15.11.2026 K02, Testvermerk): room form section 'Properties' gains 'Close strategy while airing' (default 'continue while the air still dries' = previous behaviour; option 'close once the goals are reached') and an optional own temperature limit while airing (empty = global value, 0 = none); no change to existing fields",
     "0.26.7.1 (IQ2 order of 15.11.2026, chapter 4.5, Testvermerk): room option 'Close strategy while airing' – the default is now 'Close once the goals are reached'; the earlier behaviour is the explicitly chosen option 'Keep drying while the outdoor air takes moisture out' (value keep_drying). The earlier stored default value continue_while_drying is read as 'nothing chosen'. Texts of the option and its description changed accordingly (DE/EN); no other field changed.",
     "0.26.7.2 (owner order 21.11.2026, Etagen): 'Reorder levels' gives every stored level its own field – two levels that show the same name (the stored 'ground_floor' and an own level 'Erdgeschoss') were one field and only one of them could be moved; the second now reads 'Erdgeschoss (2)'. Stored level ids and room assignments are unchanged; no text or other field changed.",
-    "0.26.7.2 (owner order 21.11.2026, third, approved): the unused constant _CROSS_PAIR_TEXT was removed from config_flow_options_settings.py; no schema, form or text change"
+    "0.26.7.2 (owner order 21.11.2026, third, approved): the unused constant _CROSS_PAIR_TEXT was removed from config_flow_options_settings.py; no schema, form or text change",
+    "0.26.7.3 (owner work orders 2026-11-25/26, approved): diagnostics sharing option daily is shown as \"Täglich\"/\"Daily\" (was \"Täglich nachts\"/\"Daily at night\"); its description and the consent dialog name the real send rule – a fixed time per installation spread over the whole day, slot from the diagnostics hub, at most two retries 60 minutes apart; option value and frequency unchanged, no schema change",
+    "0.26.7.3 (owner work order 2026-11-26 13:00, approved): Notifications & energy → automation lock takes several lock entities (input_boolean, switch, binary_sensor, timer, schedule; option key automation_lock_entity unchanged, an old single value is read and preselected, an empty selection removes the lock) and gets the option \"Lüftungsmeldungen ebenfalls pausieren\"/\"Also pause ventilation messages\" (automation_lock_pauses_notifications, default off)",
+    "0.26.7.3 (owner work order 2026-11-27 18:05, approved, GitHub #35): both room imports from Home Assistant keep \"In Berechnungen einbeziehen\"/\"Include in FreshAirIQ calculations\" off by default and say so before saving – step description and field help explain that the room stays visible, its FreshAirIQ room sensors show as unavailable while the Home Assistant sensors keep working, and how to turn it on now or later under \"Raum bearbeiten\"/\"Edit room\"; default and schema unchanged",
+    "0.26.7.3 (owner work order 2026-12-01 16:19, approved): setting texts reviewed against the code – \"Mindesttemperatur beim Lüften – Hausstandard/dieser Raum\" / \"Minimum room temperature while airing – home default/this room\" with empty/0/room value and example; surface factor direction; complete sensor, price and efficiency help; CO₂ release vs warning/critical; minimum duration, planned maximum, settling time, repeat cooldown and its minimum benefit; no schema, key, default or form change"
   ]
 }

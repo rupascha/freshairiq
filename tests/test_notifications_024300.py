@@ -102,7 +102,8 @@ def test_room_notifications_cover_all_transitions_and_corrupt_rooms():
     assert asyncio.run(process_notifications(hass, store, data, base_options(notification_scope="room"), now, []))
     messages = "\n".join(c[2]["message"] for c in hass.services.calls)
     assert "Jetzt lüften" in messages
-    assert "Sommerkühlung sinnvoll" in messages
+    assert "Kühlen durch Lüften sinnvoll" in messages  # 13a (0.26.7.3): season-neutral
+    assert "Weitere 10 Min Kühlen: Temperatur ±0.0 °C, die Raumfeuchte bleibt etwa gleich (±0 ml)" in messages
     assert "jetzt schließen" in messages
     assert "Schimmelrisiko high" in messages
     assert "Sensoren prüfen" in messages
@@ -304,3 +305,21 @@ def test_modern_notify_entity_is_not_sent_when_entity_is_missing():
     hass.states = States()
     assert asyncio.run(_send_targets(hass, ["entity:notify.missing"], "Test", "Hallo")) is False
     assert hass.services.calls == []
+
+
+def test_cooling_message_is_season_neutral_and_names_the_moisture_direction():
+    # 13a (0.26.7.3): wording only – the cooling recommendation itself is unchanged
+    from custom_components.freshairiq.notification_text import action_message
+
+    base = {"key": "c", "name": "Wohnen", "action": "Ventilate for cooling", "forecast_horizon_min": 10,
+            "forecast_temperature_change_c": -0.8,
+            "recommendation_reasons": ["Außenluft ist ausreichend kühler und der Feuchteeintrag bleibt vertretbar"]}
+    event, _title, body = action_message("Ventilate for cooling", {**base, "forecast_moisture_effect_ml": -40.2}, {})
+    assert event == "cool" and "Sommer" not in body and "Feuchteeintrag" not in body
+    assert "Weitere 10 Min Kühlen: Temperatur −0.8 °C, dabei kommen etwa 40 ml Feuchtigkeit herein (Raumfeuchte +40 ml)" in body
+    assert "die Feuchtigkeit, die sie hereinbringt, bleibt in einem vertretbaren Rahmen" in body
+    body = action_message("Ventilate for cooling", {**base, "forecast_moisture_effect_ml": 12.4}, {})[2]
+    assert "dabei gehen etwa 12 ml Feuchtigkeit hinaus (Raumfeuchte −12 ml)" in body
+    assert "bringt keine zusätzliche Feuchtigkeit herein" in body
+    body = action_message("Ventilate for cooling", {**base, "forecast_moisture_effect_ml": 0.2, "forecast_temperature_change_c": 0.3}, {})[2]
+    assert "Temperatur +0.3 °C, die Raumfeuchte bleibt etwa gleich (±0 ml)" in body

@@ -214,7 +214,7 @@ _ACTION_EVENTS = {"ventilate", "cool", "close", "fan_auto"}
 
 
 def delivery_ledger(store_data: dict[str, Any], key: str, signature: str, now: datetime | None = None,
-                    recipient: Any = str, episode: Any = None) -> dict[str, Any]:
+                    recipient: Any = str, episode: Any = None, adopt: bool = False) -> dict[str, Any]:
     """F14: the recipients that already accepted one message, and the failed attempts per recipient.
 
     A new message (another signature) under the same key starts a new ledger, so every recipient gets it. 0.26.7.2:
@@ -222,13 +222,26 @@ def delivery_ledger(store_data: dict[str, Any], key: str, signature: str, now: d
     room's action). The first attempt (``first_at``) is kept apart from the last round (``attempt_at``) – further
     rounds, a restart or another spelling of a recipient never move it. The lists are read by ``recipient``; ledgers
     written before keep their spelling ("phone" and "notify.phone" are one recipient), no episode (theirs is the
-    current one) and no first attempt (their earliest known time counts).
+    current one) and no first attempt (their earliest known time counts). GitHub #33 (``adopt``, a room recommendation
+    told apart by room, action and episode): a ledger of the same key that names this episode is taken over with its
+    accepted recipients and first attempt, also under another signature (the text signature of 0.26.7.2). One of
+    another episode starts over; so does one without an episode (0.26.7.1) unless it has this signature and was written
+    after this recommendation began – a recommendation that started later is provably a new one.
     """
     deliveries = store_data.get("notification_deliveries")
     if not isinstance(deliveries, dict):
         deliveries = store_data["notification_deliveries"] = {}
     entry = deliveries.get(key)
-    if not isinstance(entry, dict) or entry.get("signature") != signature or entry.get("episode", episode) != episode:
+    if adopt and isinstance(entry, dict) and "episode" in entry:
+        same = episode is not None and entry["episode"] == episode
+    elif adopt:
+        began, written = _parse(episode), _parse(entry.get("attempt_at")) if isinstance(entry, dict) else None
+        same = isinstance(entry, dict) and entry.get("signature") == signature and not (began and written and began > written)
+    else:
+        same = isinstance(entry, dict) and entry.get("episode", episode) == episode
+    if same and adopt:
+        entry["signature"] = signature
+    elif not same or entry.get("signature") != signature:
         entry = deliveries[key] = {"signature": signature, "accepted": [], "failed": {}}
     failed: dict[str, int] = {}
     for target, count in (entry.get("failed") if isinstance(entry.get("failed"), dict) else {}).items():
@@ -255,6 +268,18 @@ def push_episode(store: Any, room_key: str | None, event: str, reminder: bool) -
     """0.26.7.2: the recommendation a room push belongs to – an action message and its reminder to the start of the
     room's action (``action_notified_at``); other room messages are not tied to one."""
     return store.room(room_key).get("action_notified_at") if room_key and (reminder or event in _ACTION_EVENTS) else None
+
+
+def push_message(store: Any, room_key: str | None, event: str, reminder: bool, text: str) -> dict[str, Any]:
+    """GitHub #33: the ledger's message (``signature``) and recommendation (``episode``) of one push.
+
+    A room's recommendation stays one message while room, action and episode stay – its reason text may change with
+    every evaluation without starting a new ledger, so recipients that accepted it and the first attempt are kept.
+    Messages tied to no recommendation are told apart by their text, as before.
+    """
+    episode = push_episode(store, room_key, event, reminder)
+    bound = bool(room_key) and episode is not None
+    return {"signature": f"{event}|{room_key}" if bound else text, "episode": episode, "adopt": bound}
 
 
 def settle_delivery(store_data: dict[str, Any], key: str, accepted: list[str], failed: dict[str, Any],
@@ -295,9 +320,10 @@ def _reopen_held(action: Any, room: dict[str, Any], mem: dict[str, Any], now: da
     """0.26.5.3 (GitHub #15): no "ventilate" right after "close" for the same room.
 
     Within the repeat cooldown after a close message, a new ventilate message
-    waits – unless the room needs protection (critical mould risk or CO2).
+    waits – unless the room needs protection (critical mould risk or CO2) or a
+    moisture source is active in this room right now.
     """
-    if action not in {"Ventilate", "Ventilate for cooling"}:
+    if action not in {"Ventilate", "Ventilate for cooling"} or room.get("moisture_source_active") is True:
         return False
     closed = _parse(mem.get("last_close_message_at"))
     try:
@@ -314,13 +340,15 @@ def house_reopen_held(kind: str, last_close_at: Any, now: datetime, options: dic
 
     The two pushes have separate cooldowns, so "open" could follow "close" within minutes. Same rule
     as ``_reopen_held`` for room messages: within the repeat cooldown, unless a named room needs
-    protection (critical mould risk or CO2). Not stored as sent – it follows once the time is over.
+    protection (critical mould risk or CO2) or has an active moisture source. Not stored as sent – it
+    follows once the time is over.
     """
     if kind != "ventilate":
         return False
     held = _reopen_held("Ventilate", {}, {"last_close_message_at": last_close_at}, now, options)  # the time rule only
     keys = [str(k) for k in (iq.get("room_keys") or [])]
-    return held and not any(_protection_needed(rooms[k], options) for k in keys if isinstance(rooms.get(k), dict))
+    named = [rooms[k] for k in keys if isinstance(rooms.get(k), dict)]
+    return held and not any(_protection_needed(room, options) or room.get("moisture_source_active") is True for room in named)
 
 
 def _protection_needed(room: dict[str, Any], options: dict[str, Any]) -> bool:
@@ -342,3 +370,29 @@ def _parse(value: Any) -> datetime | None:
 def auto_house(iq: dict[str, Any], rooms: dict[str, Any]) -> bool:
     """A house close/ventilate that only concerns fans FreshAirIQ switches itself."""
     return house_handled_by_automation(iq.get("kind"), iq.get("room_keys"), rooms)
+
+
+# 0.26.7.3: events that the automation lock never pauses (sensor and mould warnings)
+LOCK_PAUSE_EXEMPT = frozenset({"sensor", "mould", "house_sensor", "iq_sensor"})
+LOCK_PAUSE_FLAG = "notifications_paused_by_lock"
+
+
+def lock_pause_transition(store: Any, paused: bool, rooms: dict[str, Any]) -> bool:
+    """Remember a notification pause of the automation lock; whether the persisted state changed.
+
+    While paused nothing is queued. When the pause ends, what was announced is forgotten, so the
+    next cycle reports only the current situation of every room and the house.
+    """
+    if paused == bool(store.data.get(LOCK_PAUSE_FLAG)):
+        return False
+    if paused:
+        store.data[LOCK_PAUSE_FLAG] = True
+        return True
+    store.data.pop(LOCK_PAUSE_FLAG, None)
+    for key in rooms:
+        mem = store.room(key)
+        mem.pop("last_action", None)
+        mem.pop(PUSH_PENDING, None)
+    for key in ("last_house_event_signature", "last_house_recommendation_signature"):
+        store.data.pop(key, None)
+    return True

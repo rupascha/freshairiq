@@ -18,7 +18,7 @@ FreshAirIQ **entscheidet** – und schaltet von sich aus **keine** Geräte. Nur 
 
 | Entität (Beispiel) | Zustände / Wert | Typische Nutzung |
 | --- | --- | --- |
-| `sensor.<raum>_aktion` | `ventilate` (lüften), `continue_ventilating`, `close`, `wait`, `do_not_ventilate`, `ventilate_for_cooling`, `okay`, `check_sensor`, `monitor_only`, `ventilate_indirectly` (Raum ohne eigenen Fenster-/Türkontakt: über Nachbarraum lüften), `open_fully` (reserviert) | **Wichtigster Trigger** pro Raum |
+| `sensor.<raum>_aktion` | `ventilate` (lüften), `continue_ventilating`, `close`, `wait`, `do_not_ventilate`, `ventilate_for_cooling`, `okay`, `check_sensor`, `ventilate_indirectly` (Raum ohne eigenen Fenster-/Türkontakt: über Nachbarraum lüften), `open_fully` (reserviert); bei einem Raum ohne „In Berechnungen einbeziehen“ (interner Raumstatus `monitor_only`, Standard beim Import aus Home Assistant) ist der Zustand `unavailable` – auf `monitor_only` kann eine Automation nicht reagieren | **Wichtigster Trigger** pro Raum |
 | `sensor.<raum>_empfehlung` | alle Werte der Aktion plus `ventilate_later` und `monitor_open` (Daueröffnung wird beobachtet) | Wirksame Empfehlung unter Berücksichtigung der Hausentscheidung |
 | `binary_sensor.<raum>_schliessen_empfohlen` | `on` / `off` | Ansage „Fenster schließen“ |
 | `binary_sensor.<raum>_feuchtequelle_aktiv` (ab 0.26.5.1) | `on` solange eine innere Feuchtequelle erkannt ist (Dusche, Bad, Kochen …); Attribute `source` (`shower`, `bath`, `sauna`, `cooking`, `washing_machine`, `dryer`, `ironing_station`, `laundry_drying` oder leer = nicht eindeutig), `confidence`, `rate_ml_min`, `generated_ml`, `started_at`, `last_ended_at`, `recovery` | Badlüfter nur nach dem Duschen; für Räume mit eingetragener Feuchtequelle aktiviert, sonst vorhanden, aber deaktiviert |
@@ -111,7 +111,7 @@ Nur für Räume mit „Automatische Steuerung“ des Ablüfters. Feuert, wenn si
 
 Ab 0.26.5.5 enthält das Raum-Ergebnis `fan_automation` zusätzlich `follow_up_until` (Ende der Nachlaufzeit, solange sie läuft) und `runtime_limit_at` (spätestes automatisches Aus durch die Höchstlaufzeit) – feste Zeitpunkte, die sich nicht jede Minute ändern. Mit der Raum-Einstellung „Andere Automation steuert den Lüfter“ (Schalter, Helfer oder Timer, z. B. für Alexa nach dem Trockner) überlässt FreshAirIQ die Lüfter dieser Automation, solange sie an ist, und schaltet sie nie aus.
 
-**Ab 0.26.7.0: globale Automationssperre.** Unter Benachrichtigungen & Energie → „Automationssperre“ lässt sich eine Entität wählen (z. B. `input_boolean.urlaub`; Schalter, Binärsensor, Timer oder Zeitplan gehen auch). Solange sie an ist, löst FreshAirIQ keine automatische Geräteaktion aus: keine Rollos, kein Einschalten eines Ablüfters. Einen Lüfter, den FreshAirIQ selbst eingeschaltet hat, schaltet es einmal aus (das Ergebnis wird verfolgt); von Hand oder von anderen Automationen geschaltete Geräte bleiben unberührt. Empfehlungen, Warnungen, Meldungen und Diagnose laufen weiter – `fan_automation.state` ist dann `locked` (bzw. `stopping`, solange das eigene Ausschalten läuft), der Lüfter ist also wieder deine Aufgabe. Nach dem Aufheben bewertet FreshAirIQ die Lage neu; aufgestaute Befehle gibt es nicht. Eine nicht verfügbare oder gelöschte Sperr-Entität sperrt nicht. Die Statusentität `binary_sensor.<…>_automationssperre` („Automationssperre“, Attribute `lock_entity`, `lock_entity_state`, `configured`) können eigene Automationen abfragen – FreshAirIQ kann fremde Automationen nicht selbst anhalten.
+**Ab 0.26.7.0: globale Automationssperre.** Unter Benachrichtigungen & Energie → „Automationssperre“ lässt sich eine Entität wählen (z. B. `input_boolean.urlaub`; Schalter, Binärsensor, Timer oder Zeitplan gehen auch). Solange sie an ist, löst FreshAirIQ keine automatische Geräteaktion aus: keine Rollos, kein Einschalten eines Ablüfters. Einen Lüfter, den FreshAirIQ selbst eingeschaltet hat, schaltet es einmal aus (das Ergebnis wird verfolgt); von Hand oder von anderen Automationen geschaltete Geräte bleiben unberührt. Empfehlungen, Warnungen, Meldungen und Diagnose laufen weiter – `fan_automation.state` ist dann `locked` (bzw. `stopping`, solange das eigene Ausschalten läuft), der Lüfter ist also wieder deine Aufgabe. Nach dem Aufheben bewertet FreshAirIQ die Lage neu; aufgestaute Befehle gibt es nicht. Eine nicht verfügbare oder gelöschte Sperr-Entität sperrt nicht. Die Statusentität `binary_sensor.<…>_automationssperre` („Automationssperre“, Attribute `lock_entity`, `lock_entity_state`, `configured`) können eigene Automationen abfragen – FreshAirIQ kann fremde Automationen nicht selbst anhalten. **Ab 0.26.7.3:** Es lassen sich mehrere Entitäten wählen (z. B. Urlaub, Kurzabwesenheit, Party); gesperrt ist, solange eine davon `on`, `true`, `active` oder `paused` ist, und die Sperre endet erst, wenn keine mehr aktiv ist. Unbekannte, nicht verfügbare oder gelöschte Quellen zählen als inaktiv. Eine früher gespeicherte Einzel-Entität wird übernommen. Bei mehreren Quellen zeigt die Statusentität zusätzlich `lock_entities`, `active_lock_entities` und `lock_entity_states`; sie wird beim ersten Speichern einer Quelle aktiviert (eine von dir deaktivierte bleibt aus), und ein Quellenwechsel wirkt sofort. Optional „Lüftungsmeldungen ebenfalls pausieren“ (Standard: aus): Während der Sperre gibt es dann keine normalen Lüftungsmeldungen für Raum, Haus, Erinnerungen und Nachtstrategie und keine zugehörigen `freshairiq_notification`-Ereignisse; Sensor- und Schimmelwarnungen, Dashboard und Diagnose laufen weiter. Nach dem Ende der Sperre kommt nur die aktuelle Lage, verpasste Meldungen werden nicht nachgeholt.
 
 ### Welches Signal wofür? (Aktion, Empfehlung, Haus, Benachrichtigung)
 
@@ -277,19 +277,21 @@ template:
         unique_id: schlafzimmer_fenster_zustand
         device_class: enum
         state: >
-          {% if is_state('binary_sensor.schlafzimmer_fenster_unten', 'on') %}open
-          {% elif is_state('binary_sensor.schlafzimmer_fenster_oben', 'on') %}tilted
+          {% set bottom = states('binary_sensor.schlafzimmer_fenster_unten') %}
+          {% set top = states('binary_sensor.schlafzimmer_fenster_oben') %}
+          {% if bottom not in ['on', 'off'] or top not in ['on', 'off'] %}unknown
+          {% elif bottom == 'on' %}open
+          {% elif top == 'on' %}tilted
           {% else %}closed{% endif %}
         availability: >
-          {{ states('binary_sensor.schlafzimmer_fenster_unten') not in ['unknown', 'unavailable']
-             and states('binary_sensor.schlafzimmer_fenster_oben') not in ['unknown', 'unavailable'] }}
+          {{ states('binary_sensor.schlafzimmer_fenster_unten') in ['on', 'off'] and states('binary_sensor.schlafzimmer_fenster_oben') in ['on', 'off'] }}
         attributes:
           options: "{{ ['closed', 'tilted', 'open'] }}"
 ```
 
 Ohne YAML geht es auch über **Einstellungen → Geräte & Dienste → Helfer → Helfer erstellen → Template → Template-Sensor** (nur das Zustandstemplate einfügen); FreshAirIQ erkennt den Sensor dann spätestens beim ersten Kippen als Drei-Zustands-Kontakt. Schritt für Schritt: [README_DE.md](../README_DE.md).
 
-Logik: unten offen → Fenster **offen** (beim Drehen öffnen sich beide Kontakte); nur oben offen → **gekippt**; beide zu → **geschlossen**. Die Option „Durchgangstür“ bitte für solche Helfer **nicht** aktivieren.
+Logik: Erst prüft das Template, ob beide Kontakte `on` oder `off` melden – sonst (unbekannt, nicht verfügbar, Entität fehlt) gibt es `unknown` aus und nie „geschlossen“. Dann gilt: unten offen → Fenster **offen** (beim Drehen öffnen sich beide Kontakte); nur oben offen → **gekippt**; beide zu → **geschlossen**. Die Option „Durchgangstür“ bitte für solche Helfer **nicht** aktivieren.
 
 ### Räume ohne eigenes Fenster (Flur, Gäste-WC, Waschküche, Abstellraum)
 

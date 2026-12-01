@@ -44,6 +44,7 @@ omit =
     custom_components/freshairiq/entity.py
     custom_components/freshairiq/feedback_api.py
     custom_components/freshairiq/house_map.py
+    custom_components/freshairiq/house_season.py
     custom_components/freshairiq/notifications.py
     custom_components/freshairiq/number.py
     custom_components/freshairiq/repairs.py
@@ -56,6 +57,7 @@ omit =
     custom_components/freshairiq/storage.py
     custom_components/freshairiq/telemetry.py
     custom_components/freshairiq/telemetry_reports.py
+    custom_components/freshairiq/telemetry_slots.py
     custom_components/freshairiq/typing.py
     custom_components/freshairiq/ventilation_log_api.py
     custom_components/freshairiq/weather_future.py

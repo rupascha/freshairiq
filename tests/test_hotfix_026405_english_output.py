@@ -375,7 +375,7 @@ def test_select_options_use_translated_selectors_instead_of_german_labels():
         assert set(data["selector"]["level_action"]["options"]) == {"add", "reorder", "remove", "back"}
         assert "close_windows" in data["entity"]["sensor"]["status"]["state"]
     en = json.loads((COMP / "translations/en.json").read_text(encoding="utf-8"))
-    assert en["selector"]["diagnostics_reporting_mode"]["options"]["daily"] == "Daily at night"
+    assert en["selector"]["diagnostics_reporting_mode"]["options"]["daily"] == "Daily"
     assert en["entity"]["sensor"]["status"]["state"]["close_windows"] == "Close windows"
 
 

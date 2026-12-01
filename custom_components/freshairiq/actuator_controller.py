@@ -18,9 +18,11 @@ from homeassistant.util import dt as dt_util
 
 from .actuator_control import (
     AUTOMATION_LOCK_REASON,
-    automation_lock_state,
+    configured_automation_lock,
+    lock_entities,
     clock_minutes,
     fan_block_active,
+    lock_switch_off, lock_watch_late,
     COVER_CLOSE,
     COVER_OPEN,
     COVER_POSITION,
@@ -77,6 +79,7 @@ class ActuatorController:
         self._memory: dict[str, Any] = {"covers": {}, "fans": {}, "fan_trace": []}
         self._unsubs: list[Any] = []
         self._rooms: list[dict[str, Any]] = []
+        self._attached_locks: list[str] = []
         self._lock = asyncio.Lock()
 
     def _configured_rooms(self) -> list[dict[str, Any]]:
@@ -105,10 +108,10 @@ class ActuatorController:
                     watched.update(setup.contacts)
         if watched:
             self._unsubs.append(async_track_state_change_event(self.hass, sorted(watched), self._on_state_change))
-        # 0.26.7.0: the automation lock takes effect when it is switched, not only with the next update
-        lock = self._lock_entity()
-        if lock:
-            self._unsubs.append(async_track_state_change_event(self.hass, [lock], self._on_lock_change))
+        # 0.26.7.0: the lock takes effect when switched; 0.26.7.3: every source, re-attached by async_sync
+        self._attached_locks = self._lock_entities()
+        if self._attached_locks:
+            self._unsubs.append(async_track_state_change_event(self.hass, self._attached_locks, self._on_lock_change))
         # 0.26.5.5: the fan lock period starts and ends on time, not only with the next coordinator update
         edges = {clock_minutes(room.get(key)) for room in self._rooms if _room_controls_fan(room) and self._block_times(room)
                  for key in ("exhaust_fan_block_start", "exhaust_fan_block_end")}
@@ -143,7 +146,7 @@ class ActuatorController:
         including a cover, window contact or follow switch added to a room
         whose control was already on.
         """
-        if self._configured_rooms() != self._rooms:
+        if self._configured_rooms() != self._rooms or (self._rooms and self._lock_entities() != self._attached_locks):  # 0.26.7.3
             await self.async_reload()
 
     async def async_reload(self) -> None:
@@ -200,14 +203,12 @@ class ActuatorController:
     def _on_lock_change(self, event: Event) -> None:
         self.hass.async_create_task(self._async_evaluate(fans=True), eager_start=True)
 
-    def _lock_entity(self) -> str | None:
-        return str((self.entry.options or {}).get(CONF_AUTOMATION_LOCK_ENTITY) or "").strip() or None
+    def _lock_entities(self) -> list[str]:
+        return lock_entities((self.entry.options or {}).get(CONF_AUTOMATION_LOCK_ENTITY))
 
     def automation_lock(self) -> dict[str, Any]:
-        """0.26.7.0: the global automation lock (configured, entity, active, source state)."""
-        entity = self._lock_entity()
-        state = self.hass.states.get(entity) if entity else None
-        return automation_lock_state(entity, state.state if state is not None else None)
+        """0.26.7.0: the global automation lock (configured, sources, active, source states)."""
+        return configured_automation_lock(self.entry.options, lambda entity: getattr(self.hass.states.get(entity), "state", None))
 
     @callback
     def _on_update(self) -> None:
@@ -342,16 +343,15 @@ class ActuatorController:
             mem = self._memory["fans"].setdefault(key, {})
             before = dict(mem)
             if mem.get("owned"):
-                running = [fan for fan in own_fans(mem, _fan_entities(room)) if fan not in locked and getattr(self.hass.states.get(fan), "state", None) == "on"]
+                running, watch = lock_switch_off(mem, [fan for fan in own_fans(mem, _fan_entities(room)) if fan not in locked], lambda fan: getattr(self.hass.states.get(fan), "state", None))
                 sent = await self._async_switch_fans("turn_off", running) if running else True
-                mem.update(owned=False, command="off", command_at=now.isoformat(), reason=AUTOMATION_LOCK_REASON,
-                           command_state=("pending" if running else "confirmed") if sent else "failed", off_entities=running if running and sent else None)
-                mem.pop("off_pending_since", None)
+                mem.update(owned=False, command="off", command_at=now.isoformat(), reason=AUTOMATION_LOCK_REASON, lock_watch=watch if sent and watch else None,
+                           command_state=("pending" if running or watch else "confirmed") if sent else "failed", off_entities=running if running and sent else None)
                 self._trace(key, FAN_CONTROL_OFF, mem, now)
             elif mem.get("reason") == AUTOMATION_LOCK_REASON and mem.get("command_state") == "pending":
-                sent_to = list(mem.get("off_entities") or [])
-                fan_on, _all_on, _count, all_off = self._fan_states(sent_to)
-                if settle_removed_off(mem, fan_on, now, all_off=all_off, reason=AUTOMATION_LOCK_REASON):
+                await self._async_switch_fans("turn_off", lock_watch_late(mem, locked, lambda fan: getattr(self.hass.states.get(fan), "state", None), now))  # a failed one fails by timeout
+                fan_on, _all_on, _count, all_off = self._fan_states(sent_to := list(mem.get("off_entities") or []))
+                if settle_removed_off(mem, fan_on if sent_to else False, now, all_off=all_off, reason=AUTOMATION_LOCK_REASON):
                     self._trace(key, FAN_CONTROL_OFF, mem, now)
             changed |= mem != before
         return changed

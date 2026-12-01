@@ -41,15 +41,20 @@ from .const import (
 from .cooldown import FEEDBACK_COOLDOWN_SECONDS, cooldown_result, hub_retry_after, remaining_seconds, started_cooldown
 from .runtime_health import HEALTH_CONTRACT_VERSION
 from .diagnostic_transport import (
+    _same_time_basis,
     build_upload_chunks,
+    daily_schedule,
     effective_reporting_mode,
+    next_upload_check,
     normalise_consent,
-    next_nightly_upload_time,
     normalise_reporting_mode,
     problem_fingerprint,
-    retry_delay_seconds,
+    retry_after_seconds,
+    slot_phase,
     upload_due,
+    upload_slot,
 )
+from .telemetry_slots import TelemetrySlotsMixin
 from .telemetry_hub import _GZIP_COMPRESSLEVEL, _normalise_hub_base, _encode_chunk_for_upload  # noqa: F401 - re-exported
 from .telemetry_reports import TelemetryReportsMixin
 
@@ -60,7 +65,11 @@ _INITIAL_UPLOAD_GRACE = timedelta(minutes=30)
 _ACTIVITY_HEARTBEAT_INTERVAL = timedelta(hours=6)
 
 
-class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
+class AutomaticUploadRevoked(Exception):
+    """The automatic diagnostics consent was withdrawn during an upload."""
+
+
+class FreshAirIQDiagnosticsClient(TelemetrySlotsMixin, TelemetryReportsMixin):
     """Schedule and upload locally anonymised diagnostics bundles."""
 
     def __init__(
@@ -80,15 +89,31 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
         self.endpoint = _normalise_hub_base(endpoint)
         self.enroll_endpoint = f"{self.endpoint}/v1/enroll" if self.endpoint else ""
         self.upload_endpoint = f"{self.endpoint}/v1/diagnostics/chunks" if self.endpoint else ""
+        self.slot_endpoint = f"{self.endpoint}/v1/diagnostics/slot" if self.endpoint else ""
+        self.schedule_endpoint = f"{self.endpoint}/v1/diagnostics/schedule" if self.endpoint else ""
+        self.status_endpoint = f"{self.endpoint}/v1/status" if self.endpoint else ""
         self.health_provider = health_provider or (lambda: {})
         self.health_snapshot_provider = health_snapshot_provider
         self.max_chunk_bytes = max_chunk_bytes
         self._store = Store(hass, _STORE_VERSION, f"{DOMAIN}.diagnostics_upload.{entry.entry_id}")
+        # The open batch (its chunks) lives in a store of its own, so a restart completes the same batch.
+        self._batch_store = Store(hass, _STORE_VERSION, f"{DOMAIN}.diagnostics_open_batch.{entry.entry_id}")
         self._state: dict[str, Any] = {}
+        self._state_unreadable = False
         self._unsub = None
         self._unsub_slot = None
         self._slot_armed_for: str | None = None
         self._retry_after_seconds: int | None = None
+        self._hub_reply: dict[str, Any] = {}
+        self._open_upload: dict[str, Any] | None = None
+        self._next_check_at: str | None = None
+        self._current_problem: Any = None
+        self._state_dirty = False
+        self._batch_obsolete = False
+        # Daily mode waits for the hub's assignment; a failed booking is asked again from this time on.
+        self._schedule_retry_at: datetime | None = None
+        # A daily time that passed before the first check after a start is skipped.
+        self._schedule_since: datetime | None = None
         self._task: asyncio.Task | None = None
         self._started = False
         self._runtime_state = "not_started"
@@ -114,7 +139,13 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
             "initial_snapshot_received": bool(self._state.get("initial_snapshot_sent")),
             "daily_upload_received": bool(self._state.get("regular_upload_sent")),
             "last_successful_upload": self._state.get("last_success_at"),
-            "next_scheduled_upload": self._state.get("next_retry_at"),
+            "next_scheduled_upload": ((upload_slot(self._state.get("upload_slot")) or {}).get("upload_at") or self._state.get("next_retry_at") or self._next_check_at) if mode != "off" else None,
+            "next_upload_slot": (upload_slot(self._state.get("upload_slot")) or {}).get("upload_at"),
+            "daily_upload_time": self._daily_upload_local(dt_util.now()) if mode == "daily" else None,
+            "upload_slot_valid_until": (upload_slot(self._state.get("upload_slot")) or {}).get("valid_until"),
+            "upload_pending": bool(self._state.get("upload_request_id")),
+            "open_transmission": self._state.get("open_batch"),
+            "last_dropped_upload": self._state.get("upload_settled_at"),
             "initial_snapshot_sent": bool(self._state.get("initial_snapshot_sent")),
             "regular_upload_sent": bool(self._state.get("regular_upload_sent")),
             "state": self._runtime_state,
@@ -139,13 +170,8 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
     async def async_start(self) -> None:
         if self._started:
             return
-        try:
-            stored = await self._store.async_load()
-        except Exception:  # noqa: BLE001 - telemetry persistence must never block FreshAirIQ
-            stored = None
-            _LOGGER.debug("Could not load FreshAirIQ diagnostics-upload state", exc_info=True)
-        self._state = dict(stored) if isinstance(stored, dict) else {}
-        if not self._state and not self._state.get("diagnostics_first_seen_at"):
+        await self._async_load_state()
+        if not self._state and not self._state_unreadable:
             self._state["diagnostics_first_seen_at"] = dt_util.now().isoformat()
             await self._save_state()
         self._started = True
@@ -181,6 +207,10 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
 
     async def _async_periodic_check(self) -> bool:
         """Run the privacy-safe activity heartbeat before the diagnostics cadence check."""
+        if self._state_unreadable and not await self._async_load_state():
+            return False  # read again with the next check; nothing is booked, registered or sent meanwhile
+        if self._state_dirty:
+            await self._save_state()
         await self.async_activity_heartbeat()
         result = await self.async_maybe_upload()
         await self._async_arm_slot_timer()
@@ -193,14 +223,11 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
         self._slot_armed_for = None
 
     async def _async_arm_slot_timer(self) -> None:
-        """E09: wake up exactly at this installation's night slot.
-
-        The 15-minute check grid alone would quantise every slot to the phase of
-        the last Home Assistant start. Only daily/weekly cadences use the night
-        slot; error-driven and manual uploads keep their immediate behaviour.
-        """
-        if not self._started or effective_reporting_mode(dict(self.entry.options)) not in {"daily", "weekly"}:
+        """Wake up exactly at the next slot, retry or daily time (not on the 15-minute grid of the last start)."""
+        mode = effective_reporting_mode(dict(self.entry.options))
+        if not self._started or mode == "off":
             self._cancel_slot_timer()
+            self._next_check_at = None
             return
         try:
             identity = await self.recorder.async_get_identity()
@@ -209,7 +236,19 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
         installation_id = str((identity or {}).get("installation_id") or "")
         if not installation_id:
             return
-        target = next_nightly_upload_time(dt_util.now(), installation_id)
+        now = dt_util.now()
+        # daily: the hub's assignment; the old local daily time never wakes a send
+        schedule = daily_schedule(self._state.get("daily_schedule")) if mode == "daily" else None
+        cadence = self._parse_dt(schedule["next_upload_at"]) if schedule else self._schedule_retry_at if mode == "daily" else next_upload_check(mode, now, installation_id)
+        self._next_check_at = cadence.isoformat() if cadence else None
+        # every candidate as an absolute instant (UTC), also across a DST change
+        moments = [_same_time_basis(cadence, now)] + [_same_time_basis(self._parse_dt(value), now) for value in (
+            (upload_slot(self._state.get("upload_slot")) or {}).get("upload_at"), self._state.get("next_retry_at"))]
+        future = [moment for moment in moments if moment is not None and moment > _same_time_basis(now, now)]
+        if not future:
+            self._cancel_slot_timer()
+            return
+        target = min(future)
         key = target.isoformat()
         if key == self._slot_armed_for:
             return
@@ -300,11 +339,19 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
             return None
 
     async def _save_state(self) -> bool:
+        if self._state_unreadable:
+            return False  # a store that could not be read is never overwritten with an incomplete state
         try:
             await self._store.async_save(dict(self._state))
         except Exception:  # noqa: BLE001 - telemetry persistence is strictly non-critical
             _LOGGER.debug("Could not persist FreshAirIQ diagnostics-upload state", exc_info=True)
+            self._state_dirty = True  # saved again with the next check
             return False
+        self._state_dirty = False
+        if self._batch_obsolete:
+            # the open batch file goes only once the stored state no longer points to it
+            self._batch_obsolete = False
+            await self._async_remove_batch_file()
         return True
 
     async def _async_cpu_job(self, func: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
@@ -328,6 +375,8 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
         restarts between enrollment and the first diagnostic chunk. The token is
         never exposed through ``status`` or the diagnostic payload.
         """
+        if self._state_unreadable:
+            await self._async_load_state()
         existing = self._state.get("client_token")
         if isinstance(existing, str) and 32 <= len(existing) <= 256:
             return existing
@@ -437,9 +486,14 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
         token: str,
         installation_id: str,
         timeout: ClientTimeout,
+        slot_id: str | None = None,
+        automatic: bool = False,
     ) -> int:
         """Upload one chunk, re-enrolling once after an authentication loss."""
         for attempt in range(2):
+            # A withdrawn consent stops an automatic send before every POST, also the retry.
+            if automatic and self._automatic_revoked():
+                raise AutomaticUploadRevoked()
             headers = {
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
@@ -453,17 +507,15 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
                 "X-FreshAirIQ-Chunk-Count": str(chunk.get("chunk_count") or 1),
                 "Idempotency-Key": str(chunk.get("chunk_id") or ""),
             }
+            if slot_id:
+                headers["X-FreshAirIQ-Slot-ID"] = slot_id
             async with session.post(self.upload_endpoint, data=compressed, headers=headers, timeout=timeout) as response:
                 status = int(response.status)
                 self._state["last_status_code"] = status
                 # E09: honour a server-side Retry-After (seconds) on 429/503.
-                retry_after = None
-                if status in (429, 503):
-                    try:
-                        retry_after = int(str((getattr(response, "headers", None) or {}).get("Retry-After") or "").strip())
-                    except (TypeError, ValueError):
-                        retry_after = None
-                self._retry_after_seconds = retry_after
+                self._retry_after_seconds = retry_after_seconds((getattr(response, "headers", None) or {}).get("Retry-After")) if status in (429, 503) else None
+                # 2xx replies carry the hub's batch state ("complete" for the batch_id); 409/429 a slot hint.
+                self._hub_reply = await self._async_reply_json(response) if 200 <= status < 300 or status in (409, 429) else {}
             if status != 401 or attempt:
                 break
             # A Hub database restore/reset can forget enrollments while the HA
@@ -476,93 +528,202 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
             )
         return status
 
+    def _status_session(self) -> Any:
+        return async_get_clientsession(self.hass)
+
+    @staticmethod
+    async def _async_reply_json(response: Any) -> dict[str, Any]:
+        try:
+            value = await response.json(content_type=None)
+        except Exception:  # noqa: BLE001 - a missing or broken body is just no hint
+            return {}
+        return value if isinstance(value, dict) else {}
 
     async def async_maybe_upload(self, *, force: bool = False, manual: bool = False) -> bool:
         """Upload once if the opt-in cadence is due.
 
         Returns ``True`` only after the hub accepted the payload.  Every failure
         is isolated from the coordinator and kept as a coarse error type only.
+        An automatic upload asks the hub for a slot first and sends only once
+        it is released; ``force``/``manual`` sends go out at once.
         """
         # Scheduled uploads require explicit consent (0.26.3); an explicit manual send is separate consent.
         mode = effective_reporting_mode(dict(self.entry.options))
         if mode == "off" and not manual:
             self._runtime_state = "disabled"
+            await self._async_stop_automatic()
             return False
         if not self.endpoint:
             self._runtime_state = "hub_unconfigured"
             return False
 
         now = dt_util.now()
-        next_retry = self._parse_dt(self._state.get("next_retry_at"))
-        if next_retry is not None:
-            if now.tzinfo is not None and next_retry.tzinfo is None:
-                next_retry = next_retry.replace(tzinfo=now.tzinfo)
-            elif now.tzinfo is None and next_retry.tzinfo is not None:
-                next_retry = next_retry.replace(tzinfo=None)
-            if now < next_retry and not force:
-                self._runtime_state = "backoff"
-                return False
+        self._schedule_since = self._schedule_since or now
+        if not manual and await self._async_settle_unconfirmed_attempt(now):
+            return False
+        next_retry = _same_time_basis(self._parse_dt(self._state.get("next_retry_at")), now)
+        if next_retry is not None and _same_time_basis(now, now) < next_retry and not force:
+            self._runtime_state = "backoff"
+            return False
 
         health = self._health()
-        current_problem = problem_fingerprint(health)
+        current_problem = self._current_problem = problem_fingerprint(health)
         identity = await self.recorder.async_get_identity()
         installation_id = str(identity.get("installation_id") or "")
         if not installation_id:
             self._runtime_state = "identity_unavailable"
             return False
 
-        first_sync_due = not self._state.get("last_success_at") and (
+        session = async_get_clientsession(self.hass)
+        timeout = ClientTimeout(total=DIAGNOSTICS_UPLOAD_TIMEOUT_SECONDS)
+        self._retry_after_seconds = None
+        # 0.26.7.3: daily sends follow the hub's permanent assignment; a begun send goes on with its retries first.
+        if mode == "daily" and not force and not manual and (not self._pending_begun() or self._state.get("daily_schedule_revoked")):
+            if await self._async_scheduled_daily(session, installation_id, timeout, now) == "wait":
+                return False
+        # A due automatic upload stays pending (also across restarts) until it is delivered.
+        pending = bool(self._state.get("upload_request_id"))
+        # A send dropped after its last failed attempt counts as finished for the cadence.
+        settled = self._last_settled()
+        first_sync_due = not settled and (
             mode in {"daily", "weekly"} or current_problem is not None
         )
-        if not force and not first_sync_due and not upload_due(
+        if not force and not pending and not first_sync_due and not upload_due(
             mode,
             now,
             installation_id,
-            last_success_at=self._state.get("last_success_at"),
+            last_success_at=settled,
             problem_fingerprint=current_problem,
             last_problem_fingerprint=self._state.get("last_problem_fingerprint"),
         ):
             self._runtime_state = "waiting"
             return False
+        if not force and not manual and not pending:
+            self._state["upload_request_id"] = f"auto-{secrets.token_hex(12)}"
+            await self._save_state()
 
         # Register the anonymous installation immediately once reporting is due,
         # but deliberately keep diagnostic/device payloads out of the Hub during
-        # the first 30 minutes of a brand-new installation.
-        session = async_get_clientsession(self.hass)
-        timeout = ClientTimeout(total=DIAGNOSTICS_UPLOAD_TIMEOUT_SECONDS)
-        self._retry_after_seconds = None
+        # the first 30 minutes of a brand-new installation. A needed registration
+        # is part of the attempt: the attempt is stored before it goes out.
+        if not force and not manual and slot_phase(self._state.get("upload_slot"), now) == "wait":
+            self._runtime_state = "slot_reserved"  # waiting for the slot is no attempt
+            return False
+        if not manual and not self._state.get("hub_enrolled") and not await self._async_begin_attempt(now):
+            return False
         try:
             await self._async_ensure_enrolled(session, installation_id, timeout)
         except (ClientError, TimeoutError, RuntimeError, ValueError, TypeError, OSError) as err:
-            failures = self._safe_failure_count(self._state.get("consecutive_failures")) + 1
-            delay = retry_delay_seconds(failures, installation_id, self._retry_after_seconds)
-            self._state.update({
-                "consecutive_failures": failures,
-                "next_retry_at": (now + timedelta(seconds=delay)).isoformat(),
-                "last_error_type": type(err).__name__,
-            })
-            self._runtime_state = "error"
-            await self._save_state()
+            await self._async_upload_failed(now, err)
             return False
-        first_seen = self._parse_dt(self._state.get("diagnostics_first_seen_at"))
+        first_seen = _same_time_basis(self._parse_dt(self._state.get("diagnostics_first_seen_at")), now)
         if not force and not self._state.get("last_success_at") and first_seen is not None:
-            if now.tzinfo is not None and first_seen.tzinfo is None:
-                first_seen = first_seen.replace(tzinfo=now.tzinfo)
-            elif now.tzinfo is None and first_seen.tzinfo is not None:
-                first_seen = first_seen.replace(tzinfo=None)
             if now < first_seen + _INITIAL_UPLOAD_GRACE:
+                if self._state.pop("upload_attempt", None) is not None:
+                    await self._save_state()  # only the registration went out
                 self._runtime_state = "onboarding_grace"
                 return False
 
-        return await self._async_upload_due_diagnostics(
-            current_problem=current_problem, installation_id=installation_id, now=now, session=session,
-            timeout=timeout,
-        )
+        # A slot that ran out during the upload is asked for once more; received chunks stay with the hub.
+        for _attempt in range(2):
+            slot_id = None
+            if not manual and not await self._async_begin_attempt(now):
+                return False
+            if not force and not manual:
+                released, slot_id = await self._async_upload_slot(session, now, timeout)
+                if not released:
+                    return False
+            sent = await self._async_upload_due_diagnostics(
+                current_problem=current_problem, installation_id=installation_id, now=now, session=session,
+                timeout=timeout, slot_id=slot_id, automatic=not manual,
+            )
+            if self._runtime_state != "slot_lost":
+                return sent
+        # The hub refused the renewed slot as well: a failed attempt.
+        await self._async_upload_failed(now, RuntimeError("hub_slot_rejected"))
+        return False
+
+    async def _async_prepared_chunks(self) -> tuple[list[dict[str, Any]], int]:
+        """Chunks of the open transmission and how many the hub already confirmed.
+
+        The open batch is stored with its batch_id and chunk IDs, so an
+        interrupted send - also after a restart - completes the same batch;
+        chunks the hub already has are answered by its idempotent receive.
+        """
+        opened = self._state.get("open_batch") if isinstance(self._state.get("open_batch"), dict) else {}
+        current = self._open_upload  # loaded (or settled with the hub) by _async_settle_lost_package
+        if current is None or not opened or current.get("batch_id") != opened.get("batch_id"):
+            exported = await self.recorder.async_export()  # a failed read sends nothing; a dropped bound stays stored
+            await self._async_apply_dropped_bound(exported)
+            chunks = await self._async_cpu_job(
+                build_upload_chunks,
+                exported,
+                include_client_context=bool(self.entry.options.get("diagnostics_include_client_context", True)),
+                # records of a dropped package are not sent again
+                after_cursor=self._state.get("last_record_cursor") if not self._state.get("dropped_record_cursor") else self._state["dropped_record_cursor"],
+                max_chunk_bytes=self.max_chunk_bytes,
+            )
+            current = self._open_upload = {"batch_id": chunks[0].get("batch_id") if chunks else None, "chunks": chunks}
+            opened = {"batch_id": current["batch_id"], "chunk_ids": [chunk.get("chunk_id") for chunk in chunks], "acked": 0,
+                      "cursor_after": next((c.get("cursor_after") for c in reversed(chunks) if c.get("cursor_after")), None)}
+            try:
+                await self._batch_store.async_save(dict(current))
+            except Exception as err:  # noqa: BLE001 - no chunk goes out before its package is stored
+                self._open_upload = None
+                raise RuntimeError("diagnostics_package_not_stored") from err
+            self._state["open_batch"] = opened
+            if not await self._save_state():
+                raise RuntimeError("diagnostics_state_not_stored")
+        return current["chunks"], min(self._safe_failure_count(opened.get("acked")), len(current["chunks"]))
+
+    def _batch_confirmed(self, batch_id: Any) -> bool:
+        return self._hub_reply.get("complete") is True and self._hub_reply.get("batch_id") == batch_id
+
+    async def _async_send_chunks(
+        self, chunks: list[dict[str, Any]], start: int, *, session: Any, token: str, installation_id: Any,
+        timeout: Any, slot_id: str | None, automatic: bool, now: datetime,
+    ) -> str | None:
+        """POST ``chunks[start:]``; ``None`` once all were accepted, else ``slot_lost`` or ``deferred``."""
+        for index, chunk in enumerate(chunks[start:], start=start + 1):
+            compressed = await self._async_cpu_job(_encode_chunk_for_upload, chunk)
+            status = await self._async_post_chunk(
+                session,
+                compressed=compressed,
+                chunk=chunk,
+                token=token,
+                installation_id=installation_id,
+                timeout=timeout,
+                slot_id=slot_id,
+                automatic=automatic,
+            )
+            if status == 409 and str(self._hub_reply.get("error") or "").startswith("slot_"):
+                self._state.pop("upload_slot", None)
+                self._runtime_state = "slot_lost"
+                await self._save_state()
+                return "slot_lost"
+            offer = upload_slot(self._hub_reply.get("slot")) if status == 429 else None
+            if status in (429, 503) and (offer is not None or self._retry_after_seconds):
+                await self._async_upload_deferred(now, self._retry_after_seconds, offer)
+                return "deferred"
+            if status < 200 or status >= 300:
+                raise RuntimeError(f"hub_http_{status}")
+
+            # Persist the confirmed chunk count; the record cursor moves only
+            # with a batch the hub reports as complete.
+            self._state["open_batch"] = {**self._state["open_batch"], "acked": max(index, self._safe_failure_count(self._state["open_batch"].get("acked")))}
+            self._state.update({
+                "last_batch_id": chunk.get("batch_id"),
+                "last_chunk_id": chunk.get("chunk_id"),
+                "last_payload_sha256": chunk.get("content_sha256"),
+            })
+            await self._save_state()
+        return None
 
     async def _async_upload_due_diagnostics(
         self,
         *,
-        current_problem: Any, installation_id: Any, now: Any, session: Any, timeout: Any,
+        current_problem: Any, installation_id: Any, now: Any, session: Any, timeout: Any, slot_id: str | None = None,
+        automatic: bool = False,
     ) -> Any:
         """Build, encode and post the diagnostic chunks; record success or the retry schedule."""
         self._runtime_state = "preparing"
@@ -573,49 +734,43 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
             # Reusing the persistent token here keeps installation registration
             # and diagnostic upload as two separate lifecycle stages.
             token = await self._async_client_token()
-            exported = await self.recorder.async_export()
-            chunks = await self._async_cpu_job(
-                build_upload_chunks,
-                exported,
-                include_client_context=bool(self.entry.options.get("diagnostics_include_client_context", True)),
-                after_cursor=self._state.get("last_record_cursor"),
-                max_chunk_bytes=self.max_chunk_bytes,
-            )
+            if (settled := await self._async_settle_lost_package(now, current_problem)) is not None:
+                return settled
+            chunks, acked = await self._async_prepared_chunks()
+            if automatic and self._automatic_revoked():
+                raise AutomaticUploadRevoked()
 
             self._runtime_state = "uploading"
-            total_records = sum(len(chunk.get("records") or []) for chunk in chunks)
-            for chunk in chunks:
-                compressed = await self._async_cpu_job(_encode_chunk_for_upload, chunk)
-                status = await self._async_post_chunk(
-                    session,
-                    compressed=compressed,
-                    chunk=chunk,
-                    token=token,
-                    installation_id=installation_id,
-                    timeout=timeout,
-                )
-                if status < 200 or status >= 300:
-                    raise RuntimeError(f"hub_http_{status}")
-
-                # Persist progress after every acknowledged chunk. If a later
-                # chunk fails, the next retry resumes after this cursor instead
-                # of retransmitting the already acknowledged 30-day history.
-                if chunk.get("cursor_after"):
-                    self._state["last_record_cursor"] = chunk.get("cursor_after")
-                self._state.update({
-                    "last_batch_id": chunk.get("batch_id"),
-                    "last_chunk_id": chunk.get("chunk_id"),
-                    "last_payload_sha256": chunk.get("content_sha256"),
-                })
-                await self._save_state()
+            batch_id = chunks[0].get("batch_id") if chunks else None
+            send = dict(session=session, token=token, installation_id=installation_id, timeout=timeout,
+                        slot_id=slot_id, automatic=automatic, now=now)
+            self._hub_reply = {}
+            outcome = await self._async_send_chunks(chunks, acked, **send)
+            if outcome is None and not self._batch_confirmed(batch_id):
+                # The hub does not report this batch as complete (a restored hub
+                # database, or a lost confirmation): send the stored batch again
+                # with the same chunk IDs; the hub keeps what it has.
+                outcome = await self._async_send_chunks(chunks, 0, **send)
+                if outcome is None and not self._batch_confirmed(batch_id):
+                    raise RuntimeError("hub_batch_incomplete")
+            if outcome is not None:
+                return False
 
             error_headers={"Authorization":f"Bearer {token}","Content-Type":"application/json","Accept":"application/json","User-Agent":f"FreshAirIQ/{VERSION}"}
-            await self._async_flush_client_error_queue(session, error_headers, timeout)
+            await self._async_flush_client_error_queue(session, error_headers, timeout, automatic=automatic)
 
+            # Success and cursor are stored before the local batch file is removed;
+            # a crash in between leaves only a stale file that no state points to.
+            cursor = next((c.get("cursor_after") for c in reversed(chunks) if c.get("cursor_after")), None)
+            self._discard_open_upload()
+            cursor = cursor or self._state.get("dropped_record_cursor")
+            self._state.pop("dropped_record_cursor", None)
+            if cursor:
+                self._state["last_record_cursor"] = cursor
             self._state.update({
                 "last_success_at": now.isoformat(),
                 "last_problem_fingerprint": current_problem,
-                "last_batch_record_count": total_records,
+                "last_batch_record_count": sum(len(chunk.get("records") or []) for chunk in chunks),
                 "last_batch_chunk_count": len(chunks),
                 "initial_snapshot_sent": bool(self._state.get("initial_snapshot_sent")) or any(bool(c.get("initial_snapshot")) for c in chunks),
                 "regular_upload_sent": bool(self._state.get("regular_upload_sent")) or any(not bool(c.get("initial_snapshot")) for c in chunks),
@@ -623,20 +778,20 @@ class FreshAirIQDiagnosticsClient(TelemetryReportsMixin):
                 "next_retry_at": None,
                 "last_error_type": None,
             })
+            # Reported as sent only once cursor and success are stored; otherwise the
+            # stored state still names the open batch (same batch ID) for the resume.
+            if not await self._save_state():
+                self._runtime_state = "store_failed"
+                return False
             self._runtime_state = "sent"
-            await self._save_state()
             return True
         except asyncio.CancelledError:
             raise
+        except AutomaticUploadRevoked:
+            self._runtime_state = "disabled"
+            await self._async_stop_automatic()
+            return False
         except (ClientError, TimeoutError, RuntimeError, ValueError, TypeError, OSError) as err:
-            failures = self._safe_failure_count(self._state.get("consecutive_failures")) + 1
-            delay = retry_delay_seconds(failures, installation_id, self._retry_after_seconds)
-            self._state.update({
-                "consecutive_failures": failures,
-                "next_retry_at": (now + timedelta(seconds=delay)).isoformat(),
-                "last_error_type": type(err).__name__,
-            })
-            self._runtime_state = "error"
-            await self._save_state()
+            await self._async_upload_failed(now, err)
             _LOGGER.debug("FreshAirIQ diagnostics upload failed safely: %s", type(err).__name__)
             return False

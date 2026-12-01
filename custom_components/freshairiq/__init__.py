@@ -62,6 +62,7 @@ from .room_history_api import FreshAirIQRoomHistoryView
 from .frontend_assets import ensure_precompressed
 from .dashboard_live import async_register_dashboard_live, async_track_dashboard
 from .house_map import async_register_house_map, async_remove_house_map
+from .house_season import async_register_house_season, async_remove_season, async_start_house_extras
 from .validation import RELATION_OPTION_KEYS, repair_option_relationships
 from .runtime import clear_runtime_coordinator, get_runtime_coordinator, iter_runtime_coordinators, set_runtime_coordinator
 from .intervention import executable_intervention
@@ -264,6 +265,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     if not hass.data.get(f"{DOMAIN}_dashboard_live_registered"):
         async_register_dashboard_live(hass)  # 0.26.5.3: live channel of the dashboard
         async_register_house_map(hass)  # 0.26.5.4: optional house map (layout + live hypothesis)
+        async_register_house_season(hass)
         hass.data[f"{DOMAIN}_dashboard_live_registered"] = True
     if not hass.services.has_service(DOMAIN, "execute_intervention"):
         hass.services.async_register(
@@ -594,6 +596,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: FreshAirIQConfigEntry) -
         entry.async_on_unload(async_track_dashboard(hass, entry))
     except Exception:  # noqa: BLE001 - an open dashboard then updates after reopening; setup must not fail
         _LOGGER.debug("Could not connect the FreshAirIQ dashboard live channel", exc_info=True)
+    try:
+        entry.async_on_unload(await async_start_house_extras(hass, entry.entry_id))
+    except Exception:  # noqa: BLE001 - optional map extras must not block setup
+        _LOGGER.debug("Could not start the FreshAirIQ house map schedule", exc_info=True)
     # 0.26.5.3: every saved change reaches the running integration at once
     try:
         _async_follow_entry_updates(hass, entry)
@@ -646,6 +652,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FreshAirIQConfigEntry) 
 async def async_remove_entry(hass: HomeAssistant, entry: FreshAirIQConfigEntry) -> None:
     """The entry is deleted: remove the house map files (floor plan and template picture)."""
     await async_remove_house_map(hass, entry.entry_id)
+    await async_remove_season(hass, entry.entry_id)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: FreshAirIQConfigEntry) -> bool:

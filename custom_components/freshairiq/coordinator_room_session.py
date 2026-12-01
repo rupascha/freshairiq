@@ -28,6 +28,14 @@ from .ventilation_result import (
 )
 
 
+def _ran_since(run_at: Any, started: Any) -> bool:
+    try:
+        run, start = datetime.fromisoformat(str(run_at)), datetime.fromisoformat(str(started))
+        return run.tzinfo is not None and start.tzinfo is not None and run >= start
+    except (TypeError, ValueError):
+        return False
+
+
 class RoomSessionMixin:
     """Per-room ventilation session lifecycle: start, restore/repair, tracking and close."""
 
@@ -248,6 +256,9 @@ class RoomSessionMixin:
         mem["forecast_recent_observed_at"] = None
         mem["session_moisture_source_detected"] = False
         mem["session_reference_moisture_reversal"] = False
+        # Issue #34: a run of the room's dehumidifier since the physical opening (noted at its state events) already
+        # belongs to this airing; later runs are added while it lasts.
+        mem["session_dehumidifier_seen"] = _ran_since(mem.get("dehumidifier_run_at"), mem.get("session_physical_started"))
         mem["session_cross_active"] = bool(cross)
         mem["session_cross_seconds"] = 0.0
         mem["session_cross_last_update"] = now.isoformat()

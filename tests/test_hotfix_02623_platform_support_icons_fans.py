@@ -26,7 +26,9 @@ def test_room_icon_is_configurable_and_propagated():
     assert 'CONF_ROOM_ICON = "icon"' in CONST
     assert 'selector.IconSelector()' in FLOW
     assert '"icon": cfg.get(CONF_ROOM_ICON)' in COORD
-    assert 'customIcon.startsWith("mdi:")' in CARD
+    # HACS review (0.26.7.3): only well-formed mdi names reach the icon attribute.
+    assert 'const ROOM_ICON_RE = /^mdi:[a-z0-9-]+$/;' in CARD
+    assert 'ROOM_ICON_RE.test(customIcon)' in CARD
 
 def test_multiple_mechanical_exhaust_entities_keep_legacy_compatibility():
     assert 'multiple=True' in FLOW[FLOW.index('CONF_ROOM_EXHAUST_FAN'):]

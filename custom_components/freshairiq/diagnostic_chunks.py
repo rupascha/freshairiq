@@ -11,6 +11,7 @@ from .diagnostic_transport import (
     _canonical_json_bytes,
     _chunk_payload_size,
     _collect_room_keys,
+    _parse_dt,
     _record_transport_id,
     _redact_text,
     _safe_client_context,
@@ -115,6 +116,17 @@ def select_records_after_cursor(
         record for record in records
         if _timestamp_at_or_after(record.get("timestamp"), cursor_timestamp)
     ]
+
+
+def cursor_until(chunks: list[dict[str, Any]], until: Any) -> dict[str, Any] | None:
+    """Cursor of the last record of ``chunks`` at or before ``until``, or ``None`` without one."""
+    cursor = None
+    for chunk in chunks:
+        for record, record_id in zip(chunk.get("records") or [], chunk.get("record_ids") or []):
+            timestamp = record.get("timestamp")
+            if _parse_dt(timestamp) is not None and _timestamp_at_or_after(until, timestamp):
+                cursor = {"schema_version": CURSOR_SCHEMA_VERSION, "timestamp": timestamp, "record_id": record_id}
+    return cursor
 
 
 def build_analysis_export(

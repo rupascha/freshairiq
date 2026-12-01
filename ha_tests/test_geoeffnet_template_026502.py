@@ -80,3 +80,47 @@ async def test_real_unavailable_keeps_its_protection(hass: HomeAssistant, freeze
     mem = coordinator.store.room("schlaf")
     assert data["rooms"]["schlaf"]["three_state_stale_contacts"] == [HANDLE]
     assert mem["session_learning_quarantine_code"] == "FAIQ-OPENING-3STATE-006"
+
+
+async def test_readme_two_contact_template_never_reports_closed_for_a_lost_contact(hass: HomeAssistant, freezer) -> None:
+    """0.26.7.3: the README example rendered by Home Assistant itself; a running tilt is not ended by a lost contact."""
+    import re
+    from pathlib import Path
+
+    from homeassistant.helpers.template import Template
+
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    body = re.search(r"```jinja\n((?:   .*\n)+?)   ```", readme).group(1)
+    bottom, top = "binary_sensor.bedroom_window_bottom", "binary_sensor.bedroom_window_top"
+
+    def render() -> str:
+        return str(Template(body, hass).async_render(parse_result=False)).strip()
+
+    for b, t, expected in (("on", "off", "open"), ("off", "on", "tilted"), ("off", "off", "closed"),
+                           ("unavailable", "off", "unknown"), ("off", "unknown", "unknown")):
+        hass.states.async_set(bottom, b)
+        hass.states.async_set(top, t)
+        assert render() == expected, (b, t)
+    hass.states.async_remove(top)
+    assert render() == "unknown"                                   # a missing entity
+    hass.states.async_set(top, "on")
+    assert render() == "tilted" if hass.states.get(bottom).state == "off" else True
+
+    freezer.move_to(START)
+    set_weather(hass, temp=2.0, rh=70.0)
+    set_climate(hass, "schlaf", 21.3, 62.0)
+    hass.states.async_set(HANDLE, "closed")
+    _entry, coordinator = await setup(hass, [room("schlaf", contacts=[HANDLE])])
+    await step(hass, freezer, coordinator, 30)
+    hass.states.async_set(HANDLE, "tilted")
+    for _ in range(2):
+        await step(hass, freezer, coordinator, 5)
+    started = coordinator.store.room("schlaf")["session_started"]
+    hass.states.async_set(HANDLE, "unknown")                       # what the template reports for a lost contact
+    data = await step(hass, freezer, coordinator, 5)
+    assert data["rooms"]["schlaf"]["opening_state"] != "closed"
+    hass.states.async_set(HANDLE, "tilted")                        # the contact is back
+    for _ in range(2):
+        data = await step(hass, freezer, coordinator, 5)
+    mem = coordinator.store.room("schlaf")
+    assert data["rooms"]["schlaf"]["opening_state"] == "tilted" and mem["session_started"] == started

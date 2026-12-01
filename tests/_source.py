@@ -51,6 +51,7 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     ),
     "telemetry": (
         "telemetry.py",
+        "telemetry_slots.py",
         "telemetry_reports.py",
         "telemetry_hub.py",
     ),

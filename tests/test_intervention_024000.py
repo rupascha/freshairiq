@@ -144,3 +144,21 @@ def test_executable_intervention_key_filters_candidates():
     )
     assert executable_intervention(rows, "dehumidify")["entity_id"] == "switch.dry"
     assert executable_intervention(rows, "does_not_exist") is None
+
+
+def test_dehumidifier_running_state_and_no_hint_while_it_runs():
+    from custom_components.freshairiq.intervention import dehumidifier_running
+
+    assert dehumidifier_running("switch.bad", "on") and dehumidifier_running("fan.bad", "ON")
+    assert not dehumidifier_running("switch.bad", "off") and not dehumidifier_running("switch.bad", None)
+    assert not dehumidifier_running("switch.bad", "unavailable") and not dehumidifier_running("fan.bad", "unknown")
+    assert dehumidifier_running("humidifier.bad", "on", {"action": "drying"})
+    assert not dehumidifier_running("humidifier.bad", "on", {"action": "idle"})
+    assert not dehumidifier_running("humidifier.bad", "on", {"action": "humidifying"})
+    assert dehumidifier_running("humidifier.bad", "on", {}) and dehumidifier_running("humidifier.bad", "on", None)
+    assert not dehumidifier_running("humidifier.bad", "off", {"action": "drying"})
+    room = {"humidity": 75.0, "temperature": 21.0, "action": "Wait"}
+    config = {"dehumidifier": "switch.bad"}
+    offered = build_interventions(room=room, config=config, options={})
+    assert [item["key"] for item in offered] == ["dehumidify"]
+    assert build_interventions(room={**room, "dehumidifier_running": True}, config=config, options={}) == []

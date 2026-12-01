@@ -1,4 +1,4 @@
-const FAIQ_VERSION = "0.26.7.2";
+const FAIQ_VERSION = "0.26.7.3";
 // FreshAirIQ house map card (optional, custom:freshairiq-house-card).
 // Shows the canonical room decisions of FreshAirIQ on a free floor plan, the
 // wind and a clearly marked air-path *hypothesis*. It never decides anything
@@ -16,6 +16,7 @@ const W = await import(new URL(`./freshairiq-house-weather.js${Q}`, import.meta.
 const M = await import(new URL(`./freshairiq-house-motion.js${Q}`, import.meta.url).href);  // 0.26.7.1(2): animation levels, the shared loop
 const P = await import(new URL(`./freshairiq-house-panels.js${Q}`, import.meta.url).href);  // 0.26.7.1(2): rooms, room details, house details, menu
 const D = await import(new URL(`./freshairiq-house-design.js${Q}`, import.meta.url).href);  // 0.26.7.1 UI order: FreshAirIQ / Home Assistant / own design
+const SE = await import(new URL(`./freshairiq-house-season.js${Q}`, import.meta.url).href);
 // Order 9: the FreshAirIQ dashboard card module (loaded in the background) – the house map takes "removable now" and
 // its time from the card's own function, so both cards always show the same value.
 let CARD = null;
@@ -27,7 +28,6 @@ const RETRY_MS = 30000;
 const GESTURE_LOST_MS = 60000;  // only for a release event that never arrived
 const LAYERS = ["action", "temperature", "humidity", "co2", "airflow", "quality"];
 const FOCUS_MODES = ["off", "hint", "auto"];
-const AUTO_COOLDOWN_MS = 60000;
 
 const T = {
   de: {
@@ -97,7 +97,7 @@ const T = {
     feedback: "Feedback", feedback_kind: "Art der Meldung", feedback_bug: "Fehler / Bug", feedback_idea: "Verbesserungsvorschlag", feedback_other: "Sonstiges",
     feedback_text: "Beschreibung", feedback_secret: "Bitte keine Passwörter, Tokens oder persönlichen Geheimnisse eintragen.", feedback_send: "Meldung senden",
     support_mail: "Support per E-Mail", support_auto: "Automatische Diagnoseübertragung",
-    upload_off: "Aus", upload_errors: "Nur bei erkannten Problemen", upload_daily: "Täglich nachts", upload_weekly: "Wöchentlich",
+    upload_off: "Aus", upload_errors: "Nur bei erkannten Problemen", upload_daily: "Täglich", upload_weekly: "Wöchentlich",
     // 0.26.7.1: rooms overview, moisture by room, weather overview
     rooms_btn: "Räume", rooms_title: "Räume", rooms_jump: "Im Grundriss zeigen", rooms_none: "Noch keine Raumdaten.", mould: "Schimmelrisiko",
     moist_by_room: "Nach Räumen", moist_rounding: "Rundung der Einzelwerte: {d} ml Unterschied zur Summe", moist_room_left: "noch {m} Min.", moist_room_for: "für {m} Min.",
@@ -175,7 +175,7 @@ const T = {
     feedback: "Feedback", feedback_kind: "Kind of report", feedback_bug: "Problem / bug", feedback_idea: "Suggestion", feedback_other: "Other",
     feedback_text: "Description", feedback_secret: "Please do not enter passwords, tokens or personal secrets.", feedback_send: "Send report",
     support_mail: "Support by e-mail", support_auto: "Automatic diagnostics upload",
-    upload_off: "Off", upload_errors: "Only on detected problems", upload_daily: "Nightly", upload_weekly: "Weekly",
+    upload_off: "Off", upload_errors: "Only on detected problems", upload_daily: "Daily", upload_weekly: "Weekly",
     rooms_btn: "Rooms", rooms_title: "Rooms", rooms_jump: "Show on the plan", rooms_none: "No room data yet.", mould: "Mould risk",
     moist_by_room: "By room", moist_rounding: "Rounding of the room values: {d} ml difference to the total", moist_room_left: "{m} min left", moist_room_for: "for {m} min",
     moist_room_live: "airing", moist_room_final: "final measurement", moist_total: "Total as on the FreshAirIQ card",
@@ -304,16 +304,7 @@ export const floorAction = (layout, rooms, floorId) => {
 };
 export const floorPriority = (layout, rooms, floorId) => Math.max(0, ...(layout.rooms || []).filter(r => r.floor_id === floorId).map(r => PRIORITY[roomTone(rooms[r.room_key])] || 0));
 
-// Auto focus: a newly appeared relevant action on another floor moves the view there (mode "auto"),
-// unless the user picked a floor (lock) or the last automatic switch was less than a minute ago.
-export const focusDecision = ({ mode, current, priorities, previous, lockUntil, lastAutoAt, now }) => {
-  if (current === "__all") return { floor: current, hint: null }; // the overview already shows every floor
-  const rising = Object.keys(priorities).filter(f => f !== current && priorities[f] >= 2 && priorities[f] > (previous[f] || 0));
-  if (!rising.length) return { floor: current, hint: null };
-  const best = rising.sort((a, b) => priorities[b] - priorities[a] || a.localeCompare(b))[0];
-  if (mode === "auto" && !(lockUntil && now < lockUntil) && !(lastAutoAt && now - lastAutoAt < AUTO_COOLDOWN_MS)) return { floor: best, hint: null, switched: true };
-  return { floor: current, hint: mode === "off" ? null : best };
-};
+export const focusDecision = (...a) => P.focusDecision(...a);  // auto focus (freshairiq-house-panels.js)
 
 
 // 0.26.7.1(2): what the windows module (freshairiq-house-panels.js) needs from the card – the same words, tones and rules
@@ -531,6 +522,8 @@ class FreshAirIQHouseCard extends HTMLElement {
     // 0.26.7.1(2): the FreshAirIQ card's English texts arrive later on an English dashboard – its views are drawn again then
     this._onEnglish = this._onEnglish || (() => { if (this._lang() === "en") this._queue(); });
     window.addEventListener("freshairiq-i18n-en-ready", this._onEnglish);
+    this._onVh = this._onVh || (() => { clearTimeout(this._vhT); this._vhT = setTimeout(() => window.innerHeight !== this._viewH && this._queue(), 150); });
+    window.addEventListener("resize", this._onVh);
     for (const type of ["touchstart", "pointerdown"]) this.addEventListener(type, this._onDown, { passive: true });
     this.addEventListener("keydown", this._onKey, { passive: true });
     this._lastActive = Date.now();
@@ -544,7 +537,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     }
     if (!this._resize && typeof ResizeObserver === "function") {
       // the labels keep a readable pixel size: re-render when the card width really changes
-      this._resize = new ResizeObserver(entries => { const w = Math.round(entries[0].contentRect.width); if (w && Math.abs(w - (this._observedWidth || 0)) > 24) { this._observedWidth = w; this._queue(); } });
+      this._resize = new ResizeObserver(entries => { V.fitUnder(this.shadowRoot); if (V.widthChange(this, entries[0].contentRect.width)) this._queue(); });
       this._resize.observe(this);
     }
     // 0.26.7.1: a card scrolled out of view pauses its animations (like a hidden page)
@@ -553,6 +546,7 @@ class FreshAirIQHouseCard extends HTMLElement {
       this._io.observe(this);
     }
     if (this._config.default_floor) this._floor = null;   // 0.26.7.1: this floor whenever the card is opened
+    this._prevPriorities = {}; this._focusDone = false; this._lastAutoAt = 0;
     if (this._hass && !this._subs.length) this._start();
     this._syncForecast();
     this._queue();
@@ -570,16 +564,17 @@ class FreshAirIQHouseCard extends HTMLElement {
     this._fcStop(); this._fcConn = null;
     document.removeEventListener("visibilitychange", this._onVisibility);
     if (this._onEnglish) window.removeEventListener("freshairiq-i18n-en-ready", this._onEnglish);
+    window.removeEventListener("resize", this._onVh); clearTimeout(this._vhT);
     clearTimeout(this._idleTimer); this._idleTimer = null;
     this.removeEventListener("keydown", this._onKey);
     for (const type of ["touchstart", "pointerdown"]) this.removeEventListener(type, this._onDown);
     for (const type of ["touchend", "touchcancel", "pointerup", "pointercancel", "blur"]) window.removeEventListener(type, this._onUp);
     for (const type of ["touchmove", "pointermove"]) window.removeEventListener(type, this._onMove);
     this._pointers.clear(); this._touching = false;
-    if (this._resize) { this._resize.disconnect(); this._resize = null; }
+    if (this._resize) { this._resize.disconnect(); this._resize = null; } V.watchMap(this, 1);
     if (this._motionQuery && this._motionQuery.removeEventListener) this._motionQuery.removeEventListener("change", this._onMotion);
     this._motionQuery = null;
-    this._stop(); this._windStop();
+    this._stop(); this._windStop(); SE.stop(this);
   }
 
   _lang() {
@@ -682,7 +677,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     if (!payload || typeof payload !== "object") return;
     const known = this._layoutInfo && this._layoutInfo.revision, scene = h => JSON.stringify({ ...h, wind: h.wind && { ...h.wind, age_s: 0 } });
     const values = !!this._house && scene(this._house) === scene(payload);   // only the age of the wind reading
-    this._house = payload;
+    this._house = payload; SE.note(payload);
     this._wantRev = payload.revision;
     if (payload.wind && payload.wind.from_deg != null) this._windSmooth = G.smoothBearing(this._windSmooth, payload.wind.from_deg);
     if (payload.revision !== known && !this._editing) this._refreshLayout();
@@ -711,7 +706,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     } finally {
       if (this._layoutBusy === gen) this._layoutBusy = null;
     }
-    if (gen === this._gen) this._queue();
+    if (gen === this._gen) { this._updateFocus(); this._queue(); }
   }
   _layout() {
     const info = this._layoutInfo;
@@ -731,9 +726,10 @@ class FreshAirIQHouseCard extends HTMLElement {
     if (!floors.length) return;
     if (!floors.some(f => f.id === this._floor)) this._floor = this._startFloor(floors);  // also a stored "__all" of older versions
     const priorities = Object.fromEntries(floors.map(f => [f.id, floorPriority(current.layout, this._rooms, f.id)]));
-    const now = Date.now();
-    const decision = focusDecision({ mode: this._config.auto_focus, current: this._floor, priorities, previous: this._prevPriorities,
-      lockUntil: this._lockUntil, lastAutoAt: this._lastAutoAt, now });
+    const now = Date.now(), first = !this._focusDone && !!this._payload;   // 17b: plan and live recommendation, once each opening
+    if (first) this._focusDone = true;
+    const decision = P.focusDecision({ mode: this._config.auto_focus, current: this._floor, priorities, previous: this._prevPriorities,
+      lockUntil: this._lockUntil, lastAutoAt: this._lastAutoAt, now, first });
     if (decision.switched) { this._floor = decision.floor; this._lastAutoAt = now; this._selected = null; this._persist(); }
     if (decision.hint) this._hint = decision.hint;
     if (this._hint && (priorities[this._hint] || 0) < 2) this._hint = null;
@@ -828,8 +824,9 @@ class FreshAirIQHouseCard extends HTMLElement {
     const amount = f.amount <= -1 ? `${f.live ? `${t("moist_so_far_chip")} ` : ""}<span class="added">+<b data-tw="ml">${ml}</b> ml ${t(f.live ? "moist_added" : "moist_would_add")}</span>`
       : `${f.live ? `${t("moist_so_far_chip")} ` : ""}≈ <b data-tw="ml">${ml}</b> ml${f.waits && f.amount >= 1 ? ` ${t("moist_possible")}` : ""}`;
     const showTime = f.minutes != null && (f.live || f.amount >= 1);
-    const time = showTime ? ` <span>⏱ ${f.live ? (f.over ? `<b>${f.minutes}</b> ${t("min_short")} ${t("moist_over")}` : `${t("moist_left")} <b>${f.minutes}</b> ${t("min_short")}`) : `${t("moist_in")} <b>${f.minutes}</b> ${t("min_short")}`}</span>` : "";
-    return `<button class="moist" data-moisture aria-label="${t("moist_chip")}"><span>💧 ${amount}</span>${time}</button>`;
+    const time = showTime ? `⏱ ${f.live ? (f.over ? `<b>${f.minutes}</b> ${t("min_short")} ${t("moist_over")}` : `${t("moist_left")} <b>${f.minutes}</b> ${t("min_short")}`) : `${t("moist_in")} <b>${f.minutes}</b> ${t("min_short")}`}` : "";
+    // during an airing: the amount in line 1, its time below in line 2 (kept, also while empty); otherwise one line
+    return `<button class="moist${f.live ? " two" : ""}" data-moisture aria-label="${t("moist_chip")}"><span>💧 ${amount}</span>${f.live ? ` <span class="t2">${time}</span>` : time ? ` <span>${time}</span>` : ""}</button>`;
   }
   // the number shown glides from its last value to the new one (~0.8 s, only when the value changes)
   _tweenValue(key, target) {
@@ -963,7 +960,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     const planFrame = { minX: vb[0], minY: -(vb[1] + vb[3]), maxX: vb[0] + vb[2], maxY: -vb[1] };
     // the drawing's real scale: a plan limited by the screen height (78vh, see the style) is drawn smaller than its width allows –
     // then the sky widens to the full width as well (no plain strips beside the drawing); labels keep their sizes as before
-    const mapW = this._lastWidth || 640, viewH = (typeof window !== "undefined" && window.innerHeight) || 900;
+    const mapW = this._lastWidth || 640, viewH = this._viewH = (typeof window !== "undefined" && window.innerHeight) || 900;
     const scale = this._bars && mapW * vb[3] / vb[2] > viewH * 0.78 ? Math.max(u, vb[3] / (viewH * 0.78)) : u;
     vb[1] -= bars.top * scale; vb[3] += (bars.top + bars.bottom) * scale;
     if (this._bars && mapW * scale > vb[2] + 0.5 * scale) { const wide = mapW * scale; vb[0] -= (wide - vb[2]) / 2; vb[2] = wide; }
@@ -1527,7 +1524,7 @@ class FreshAirIQHouseCard extends HTMLElement {
       // 0.26.6.1(7): a slim bar above the plan – notes that need a tap on the left, the local weather (or the card's
       // own sensors) on the right; like the bottom bar it never covers the plan
       const weather = this._weatherChip(), moist = this._moistureChip();
-      const top = warn.length || weather || moist ? `<div class="topbar">${moist || warn.length ? `<div class="warns">${moist}${warn.join("")}</div>` : ""}${weather}</div>` : "";
+      const top = warn.length || weather || moist ? `<div class="topbar">${moist || warn.length ? `<div class="warns${moist.includes("moist two") ? " live" : ""}">${moist}${warn.join("")}</div>` : ""}${weather}</div>` : "";
       // 0.26.7.1: an optional "Rooms" button next to the menu; a wide card uses its free sides for weather and status
       const roomsBtn = this._config.rooms_button ? `<button class="rooms-btn fab" data-rooms aria-haspopup="dialog">▦ ${esc(this._t("rooms_btn"))}</button>` : "";
       const side = this._sideWidth(layout);
@@ -1558,11 +1555,12 @@ class FreshAirIQHouseCard extends HTMLElement {
     main.innerHTML = current ? body : `${this._hero(null)}${body}`;
     this._shown = current ? this._parse(body) : null;
     card.classList.toggle("plan-first", !!current);
-    // 0.26.7.1: the weather column changed the plan's width – the labels are fitted again for the new width (once)
+    // 0.26.7.1: the weather column changed the plan's width – the labels are fitted again (once: no redraw loop)
     const mapNow = main.querySelector(".map"), mapW = mapNow ? mapNow.getBoundingClientRect().width : 0;
-    if (mapW && this._lastWidth && Math.abs(mapW - this._lastWidth) > 24) requestAnimationFrame(() => this._queue());
-    // 0.26.7.1 UI hotfix: the bars' real height decides how far the drawing reaches under them – measured after drawing; a
-    // changed height (another width, a warning more) draws once more (the bars never depend on the drawing: no loop)
+    const refit = V.refitDue(this, mapW);
+    if (refit) requestAnimationFrame(() => this._queue());
+    // 0.26.7.1 UI hotfix: the bars' real height (measured after drawing) decides how far the drawing reaches under them;
+    // a changed height draws once more (the bars never depend on the drawing: no loop)
     const stageNow = main.querySelector(".stage.over");
     if (stageNow) {
       const h = sel => { const n = stageNow.querySelector(`:scope > ${sel}`); return n ? Math.ceil(n.getBoundingClientRect().height) : 0; };
@@ -1572,6 +1570,7 @@ class FreshAirIQHouseCard extends HTMLElement {
       const aside = stageNow.querySelector(".wxside"), drawn = stageNow.querySelector("svg.plan");
       if (aside && drawn) aside.style.maxHeight = `${Math.max(Math.round(drawn.getBoundingClientRect().height) - bars.top - bars.bottom, 160)}px`;
     }
+    V.fitUnder(this.shadowRoot); V.watchMap(this);
     const asideNow = main.querySelector(".wxside");
     this._asideViewKey = asideNow ? `${this._floor == null ? "" : this._floor}|${this._layer == null ? "" : this._layer}` : null;
     if (asideNow) {
@@ -1640,7 +1639,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     // 0.26.7.1(2): a window over the plan (room, rooms, weather, menu, support) pauses the plan's motion while it is open
     const covered = !!card.querySelector(":scope > dialog[open]");
     if (covered !== !!this._covered) { this._covered = covered; this._syncPaused(); }
-    this._syncForecast();
+    this._syncForecast(); SE.sync(this);
   }
   // 0.26.7.1(2): a room from the overview – its details, with its floor shown behind (the room outlined there)
   _openRoom(id) {
@@ -1799,7 +1798,8 @@ class FreshAirIQHouseCard extends HTMLElement {
     const feedbackMins = h._feedbackCooldownMinutes(st);
     // R04 (0.26.7.1): the feedback fields show the shared draft of this entry (same store as the dashboard card)
     const draft = h._feedbackDraft(), opt = (v, k) => `<option value="${v}"${draft.type === v ? " selected" : ""}>${esc(t(k))}</option>`;
-    const mode = t(`upload_${String(up.configured_reporting_mode || "daily")}`);
+    const mode = t(`upload_${String(up.configured_reporting_mode || "daily")}`), next = Date.parse(up.next_scheduled_upload);
+    const nextText = next ? ` → ${new Date(next).toLocaleString(this._lang(), { dateStyle: "short", timeStyle: "short" })}` : "";
     return `<p>${esc(t("support_intro"))}</p>
       <h4>${esc(t("support_diag"))}</h4><label class="field"><b>${esc(t("support_message"))}</b><span class="hint2">${esc(t("support_privacy"))}</span>
       <textarea id="diagnostics-message" rows="4" minlength="10" maxlength="4000" required placeholder="${esc(t("support_placeholder"))}"></textarea></label>
@@ -1808,8 +1808,8 @@ class FreshAirIQHouseCard extends HTMLElement {
       <h4>${esc(t("feedback"))}</h4><label class="field"><b>${esc(t("feedback_kind"))}</b><select id="feedback-type">${opt("bug", "feedback_bug")}${opt("improvement", "feedback_idea")}${opt("other", "feedback_other")}</select></label>
       <label class="field"><b>${esc(t("feedback_text"))}</b><span class="hint2">${esc(t("feedback_secret"))}</span><textarea id="feedback-message" rows="5" maxlength="10000">${esc(draft.text)}</textarea></label>
       <div class="row"><button id="feedback-send"${feedbackMins ? " disabled" : ""}>${feedbackMins ? esc(h._t("feedback.cooldown_button", { mins: feedbackMins })) : `✉️ ${esc(t("feedback_send"))}`}</button></div>
-      <div id="feedback-result" class="hint2">${esc(h._feedbackResultText(draft, feedbackMins))}</div>
-      <h4>${esc(t("support_mail"))}</h4><div>support@freshairiq.com</div><div class="hint2">${esc(t("support_auto"))}: ${esc(mode)}</div>`;
+      <div id="feedback-result" class="hint2">${h._feedbackResultHtml(draft, feedbackMins)}</div>
+      <h4>${esc(t("support_mail"))}</h4><div>support@freshairiq.com</div><div class="hint2">${esc(t("support_auto"))}: ${esc(mode)}${esc(nextText)}</div>`;
   }
   _bindSupport(root) {
     const dialog = root.querySelector("dialog.roomdlg");

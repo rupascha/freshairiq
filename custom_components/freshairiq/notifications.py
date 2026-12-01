@@ -10,9 +10,10 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .automation_events import notification_category
-from .notification_policy import auto_house as _auto_house, delivery_late, delivery_ledger, house_reopen_held, push_episode, record_room_push, reminder_interval_min, room_notification_events, settle_delivery, status_messages_wanted
-from .notification_text import continuation as _continuation, fan_hint as _fan_hint, house_message, room_messages, speech_text
-from .const import NOTIFY_SCOPE_BOTH, NOTIFY_SCOPE_HOUSE, NOTIFY_SCOPE_ROOM
+from .actuator_control import configured_automation_lock
+from .notification_policy import LOCK_PAUSE_EXEMPT, auto_house as _auto_house, delivery_late, delivery_ledger, house_reopen_held, lock_pause_transition, push_message, record_room_push, reminder_interval_min, room_notification_events, settle_delivery, status_messages_wanted
+from .notification_text import continuation as _continuation, fan_hint as _fan_hint, house_message, night_message, room_messages, speech_text
+from .const import CONF_AUTOMATION_LOCK_PAUSES_NOTIFICATIONS, NOTIFY_SCOPE_BOTH, NOTIFY_SCOPE_HOUSE, NOTIFY_SCOPE_ROOM
 from .forecast import in_night_window, night_window_hours
 from .intelligence import mark_recommendation_notified
 from .localize import Translator, is_german, protected_names
@@ -491,7 +492,7 @@ async def _send_personalised(hass: HomeAssistant, options: dict[str, Any], title
 
 
 async def _push(hass: HomeAssistant, store, options: dict[str, Any], now: datetime, send: Any, *, event: str, scope: str, key: str,
-                signature: str, episode: Any = None) -> tuple[bool, bool, bool]:
+                signature: str, episode: Any = None, adopt: bool = False) -> tuple[bool, bool, bool]:
     """F14: one push to every recipient – (some recipient accepted it, held back because all are away, store changed).
 
     Each recipient is served on its own: a recipient whose notify service fails is recorded and tried again with the
@@ -499,7 +500,7 @@ async def _push(hass: HomeAssistant, store, options: dict[str, Any], now: dateti
     service took the call – not that a phone showed the message. The cooldown starts once the message is done.
     """
     target_count, available_count = _notification_service_counts(hass, options)
-    ledger = delivery_ledger(store.data, key, signature, now, _target_identity, episode)
+    ledger = delivery_ledger(store.data, key, signature, now, _target_identity, episode, adopt)
     outcome = _outcome(ledger["accepted"])
     try:
         if not delivery_late(ledger, now):  # 0.26.7.2: never a retry after the window, counted from the first attempt
@@ -622,6 +623,10 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
     # which the runtime is explicitly treating as transient.
     recovery = data.get("sensor_recovery") if isinstance(data.get("sensor_recovery"), dict) else {}
     sensor_recovery_active = bool(recovery.get("active"))
+    # 0.26.7.3: the automation lock may pause the ventilation messages (pushes and events); warnings continue
+    lock = configured_automation_lock(options, lambda entity: getattr(hass.states.get(entity), "state", None))
+    paused = bool(options.get(CONF_AUTOMATION_LOCK_PAUSES_NOTIFICATIONS)) and lock["active"]
+    changed = lock_pause_transition(store, paused, rooms)
 
     # Per-room messages on the house-aligned action, plus reminders (0.26.5.3).
     room_events, room_state_changed = room_notification_events(
@@ -631,6 +636,8 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
 
     def publish(event: str, title: str, message: str, room_key: str | None = None, extra: dict[str, Any] | None = None) -> None:
         nonlocal changed
+        if paused and event not in LOCK_PAUSE_EXEMPT:
+            return
         if _publish_event(hass, store, now, cooldown, event, title, message, room_key, rooms, suppress_at_night, extra, options):
             changed = True
 
@@ -639,7 +646,7 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
         nonlocal changed
         if publish_event:
             publish(event, title, message, room_key, {"reminder": True} if reminder else None)
-        if not push_enabled or not push or not status_messages_wanted(options, event):
+        if not push_enabled or not push or not status_messages_wanted(options, event) or (paused and event not in LOCK_PAUSE_EXEMPT):
             return True
         target_count, available_count = _notification_service_counts(hass, options)
         if suppress_at_night:
@@ -659,7 +666,7 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
             hass, store, options, now,
             (lambda outcome: _send_room_personalised(hass, options, title, message, room_key, event, outcome)) if room_key
             else (lambda outcome: _send(hass, options, title, message, event, outcome)),
-            event=event, scope="room" if room_key else "house", key=key, signature=f"{title}|{message}", episode=push_episode(store, room_key, event, reminder))
+            event=event, scope="room" if room_key else "house", key=key, **push_message(store, room_key, event, reminder, f"{title}|{message}"))
         changed = changed or pushed
         return reached or away
 
@@ -667,6 +674,8 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
     # Room-scope messages (events always; phone push per scope and toggle). F4: a push that was
     # attempted and not accepted is retried (bounded); "close was said" is stored once it is out.
     for m in room_messages(room_events, store, options, scope in {NOTIFY_SCOPE_ROOM, NOTIFY_SCOPE_BOTH}, sensor_recovery=sensor_recovery_active):
+        if paused and m["event"] not in LOCK_PAUSE_EXEMPT:
+            continue  # neither sent nor queued nor stored as said (a paused "close" holds no reopen)
         accepted = await emit(m["event"], m["title"], m["message"], m["room_key"], push=m["push"], reminder=m["reminder"], publish_event=not m["retry"])
         if record_room_push(store.room(m["room_key"]), m, accepted, now):
             changed = True
@@ -704,6 +713,10 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
                 # is then still eligible for delivery on the next cycle.
                 handled = False
                 if _record_notification_diagnostic(store, now=now, event="iq_sensor", scope="house", status="suppressed", target_count=target_count, available_service_count=available_count, reason="sensor_recovery_grace"):
+                    changed = True
+            elif paused and f"iq_{kind}" not in LOCK_PAUSE_EXEMPT:
+                enabled = False  # nothing is queued: after the lock only the current situation is reported
+                if _record_notification_diagnostic(store, now=now, event=f"iq_{kind}", scope="house", status="suppressed", target_count=target_count, available_service_count=available_count, reason="automation_lock"):
                     changed = True
             elif not enabled:
                 if _record_notification_diagnostic(store, now=now, event=f"iq_{kind}", scope="house", status="suppressed", target_count=target_count, available_service_count=available_count, reason="event_type_disabled"):
@@ -769,25 +782,13 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
     night_window_enabled = night_window_hours(
         options.get("night_start_hour", "22:00"), options.get("night_end_hour", "07:00")
     ) > 0.0
+    if paused:
+        return changed
     if night_window_enabled and hours_to_night <= 3.0:
         today=now.date().isoformat()
         if store.data.get("last_night_notification_date") != today and (options.get("notify_night") or store.data.get("last_night_event_date") != today):
             ns = data.get("night_strategy") if isinstance(data.get("night_strategy"), dict) else {}
-            detail = str(ns.get("summary") or "").strip()
-            instruction = str(ns.get("instruction") or data.get("night_recommendation", "")).strip()
-            without_action = ns.get("forecast_without_action_ml")
-            with_strategy = ns.get("forecast_with_strategy_ml")
-            if without_action is not None and with_strategy is not None and ns.get("action") == "open_selected":
-                message = (
-                    f"Ohne Nachtlüftung werden bis morgen früh etwa {_finite_float(without_action):+.0f} ml erwartet; "
-                    f"mit der empfohlenen Strategie etwa {_finite_float(with_strategy):+.0f} ml. {instruction}"
-                )
-            elif without_action is not None:
-                message = f"Bei geschlossenen Fenstern werden bis morgen früh etwa {_finite_float(without_action):+.0f} ml erwartet. {instruction}"
-            else:
-                message = f"Bis morgen früh werden voraussichtlich etwa {round(_finite_float(data.get('overnight_forecast_ml', 0), 0.0))} ml Feuchtigkeit hinzukommen. {instruction}"
-            if detail and detail not in message:
-                message += f" {detail}"
+            message = night_message(data, ns)
             if store.data.get("last_night_event_date") != today:
                 store.data["last_night_event_date"] = today
                 publish("night", "FreshAirIQ · Nachtstrategie", message, None, {"kind": str(ns.get("action") or "")})

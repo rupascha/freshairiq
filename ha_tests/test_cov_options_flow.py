@@ -230,13 +230,18 @@ async def test_outdoor_validation_and_clearing(hass) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
     result = await _open(hass, entry, "home_setup", "outdoor")
-    result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: "sensor.out_t"})
+    result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: ["sensor.out_t"]})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "outdoor_pair_required"}
-    result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: "sensor.out_t", CONF_OUTDOOR_HUMIDITY: "sensor.out_h"})
+    result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: ["sensor.out_t"], CONF_OUTDOOR_HUMIDITY: "sensor.out_h"})
     assert result["step_id"] == "home_setup"
     assert CONF_OUTDOOR_WEATHER not in entry.data
     assert entry.data[CONF_OUTDOOR_HUMIDITY] == "sensor.out_h"
+    # 02a (0.26.7.3): several sensors, each once
+    hass.config_entries.options.async_abort(result["flow_id"])
+    result = await _open(hass, entry, "home_setup", "outdoor")
+    result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: ["sensor.out_t", "sensor.out_t2", "sensor.out_t"], CONF_OUTDOOR_HUMIDITY: "sensor.out_h"})
+    assert result["step_id"] == "home_setup" and entry.data[CONF_OUTDOOR_TEMPERATURE] == ["sensor.out_t", "sensor.out_t2"]
 
 
 # --------------------------------------------------------------------------- room wizard
@@ -456,6 +461,15 @@ async def test_import_ha_rooms_without_areas_reports_error(hass) -> None:
     assert result["errors"] == {"base": "no_ha_areas_to_import"}
 
 
+def _include_default(result) -> object:
+    """Default of "Include in FreshAirIQ calculations" in a sectioned room form (GitHub #35)."""
+    for value in result["data_schema"].schema.values():
+        for field in getattr(getattr(value, "schema", None), "schema", None) or {}:
+            if str(field) == CONF_ROOM_INCLUDE_CALCULATIONS:
+                return field.default()
+    raise AssertionError("no include field in the form")
+
+
 async def test_import_ha_rooms_with_entity_suggestions(hass) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
@@ -524,12 +538,14 @@ async def test_import_ha_rooms_with_entity_suggestions(hass) -> None:
     res = await flow.async_step_import_ha_rooms({"areas": bath.id})
     assert res["step_id"] == "import_ha_room_details"
     assert res["description_placeholders"] == {"room_name": "Bad", "remaining": "1"}
+    assert _include_default(res) is False  # GitHub #35: off by default for an imported room, explained in the step
 
     # now through the manager: two areas, detail validation error, then complete both
     result = await _open(hass, entry, "home_setup", "rooms", "import_ha_rooms")
     result = await _submit(hass, result, {"areas": [kitchen.id, bath.id]})
     assert result["step_id"] == "import_ha_room_details"
     assert result["description_placeholders"] == {"room_name": "Küche", "remaining": "2"}
+    assert _include_default(result) is False  # also with detected, valid temperature and humidity
     kitchen_input = {
         "identity": {CONF_ROOM_NAME: "Küche", CONF_ROOM_FLOOR: "Obergeschoss", CONF_ROOM_INCLUDE_CALCULATIONS: True},
         "sensors": {CONF_ROOM_TEMPERATURE: [t1], CONF_ROOM_HUMIDITY: [h1], CONF_ROOM_CONTACTS: [win]},
@@ -549,6 +565,7 @@ async def test_import_ha_rooms_with_entity_suggestions(hass) -> None:
     assert result["type"] is FlowResultType.MENU and result["step_id"] == "rooms"
     names = [r[CONF_ROOM_NAME] for r in entry.data["rooms"]]
     assert names == ["Wohnzimmer", "Küche", "Bad"]
+    assert [r[CONF_ROOM_INCLUDE_CALCULATIONS] for r in entry.data["rooms"]] == [True, True, False]  # stored choices stay
     assert entry.data["levels"] == ["EG", "Obergeschoss"]
 
 
@@ -890,3 +907,27 @@ async def test_reset_learning_with_and_without_coordinator(hass) -> None:
     assert result["step_id"] == "maintenance"
     coordinator.store.async_reset_learning.assert_awaited_once()
     coordinator.async_request_refresh.assert_awaited()
+
+
+async def test_sorted_areas_reach_the_dashboard_untranslated(hass) -> None:
+    """"Bereiche sortieren": the saved order travels as level_sort_order (untranslated); "levels" stays for old clients."""
+    from custom_components.freshairiq.dashboard_live import DashboardPayload
+
+    entry = _entry(rooms=[_room(floor="Erdgeschoss")], levels=["Erdgeschoss", "Erster Stock", "Zweiter Stock"])
+    entry.add_to_hass(hass)
+    result = await _open(hass, entry, "home_setup", "levels")
+    result = await _submit(hass, result, {"action": "reorder"})
+    keys = [str(k) for k in result["data_schema"].schema]
+    result = await _submit(hass, result, {keys[0]: 3, keys[1]: 2, keys[2]: 1})
+    assert entry.data["levels"] == ["Zweiter Stock", "Erster Stock", "Erdgeschoss"]
+
+    class _Data(dict):
+        def __missing__(self, key):
+            return None
+
+    english = _Data(rooms={}, status_text="", levels=["Second floor", "First floor", "Ground floor"], output_language="en")
+    payload = DashboardPayload(SimpleNamespace(entry=entry, data=english, runtime_health=SimpleNamespace(user_summary={})), entry.entry_id).build()
+    assert payload["level_sort_order"] == ["Zweiter Stock", "Erster Stock", "Erdgeschoss"]
+    assert payload["levels"] == ["Second floor", "First floor", "Ground floor"]
+    empty = MockConfigEntry(domain="freshairiq", data={})
+    assert DashboardPayload(SimpleNamespace(entry=empty, data=_Data(rooms={}, status_text=""), runtime_health=SimpleNamespace(user_summary={})), "x").build()["level_sort_order"] == []

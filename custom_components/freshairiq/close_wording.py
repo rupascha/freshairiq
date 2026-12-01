@@ -6,7 +6,7 @@ would come in). Pure logic: no Home Assistant imports.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Iterable
 
 from .fan_automation import auto_start, auto_stop, automation_text, fan_automation
 
@@ -41,6 +41,52 @@ def opening_kind(room: Any) -> str | None:
     kinds = room.get("contact_kinds") if isinstance(room, dict) and isinstance(room.get("contact_kinds"), dict) else {}
     found = {kinds.get(c) for c in contacts}
     return next(iter(found)) if contacts and len(found) == 1 and found <= {"window", "door"} else None
+
+
+# 15 (0.26.7.3): instructions name an opening by what it is ("Fenster", "Tür") or by the contact's own name without the
+# room name and technical parts – never by its entity ID or a technical name such as "… Opening state".
+_TECHNICAL_WORDS = {"opening", "state", "status", "zustand", "öffnungszustand", "contact", "kontakt", "sensor", "binary"}
+_COMPOUND_TAILS = ("kontakt", "sensor", "contact")
+_ORIENTATION_DE = {"n": "Nord", "ne": "Nordost", "e": "Ost", "se": "Südost", "s": "Süd", "sw": "Südwest", "w": "West", "nw": "Nordwest"}
+
+
+def _named_kind(entity_id: Any) -> str | None:
+    """A kind the entity ID itself states (``binary_sensor.bad_fenster``); otherwise unknown."""
+    words = set(str(entity_id or "").split(".")[-1].lower().replace("-", "_").split("_"))
+    if words & {"fenster", "window", "dachfenster"}:
+        return "window"
+    return "door" if words & {"tuer", "tür", "door", "haustuer", "haustür"} else None
+
+
+def opening_word(room: dict[str, Any], contacts: Iterable[Any] | None = None) -> str:
+    """"Fenster", "Tür"/"Türen", "Fenster und Tür" from the stated kinds; "Fenster/Tür" when a kind is not stated."""
+    contacts = list(room.get("contact_entities") or []) if contacts is None else list(contacts)
+    kinds = room.get("contact_kinds") if isinstance(room.get("contact_kinds"), dict) else {}
+    found = [kinds.get(c) or _named_kind(c) for c in contacts]
+    windows, doors = found.count("window"), found.count("door")
+    if not found:
+        return ""
+    if windows + doors < len(found):
+        return "Fenster/Tür" if len(found) == 1 else "Fenster/Türen"
+    door = "Tür" if doors == 1 else "Türen"
+    return f"Fenster und {door}" if windows and doors else door if doors else "Fenster"
+
+
+def opening_name(name: Any, entity_id: Any, room: dict[str, Any], *, fallback: bool = True) -> str:
+    """One opening in an instruction: "Bad Fenster links Opening state" in the room "Bad" reads "Fenster links"."""
+    text = str(name or "")
+    if not text or text == str(entity_id or "") or ("." in text and " " not in text):
+        text = ""
+    room_words = {word.lower() for word in str(room.get("name") or "").split()}
+    words = []
+    for word in text.replace("_", " ").split():
+        low = word.lower()
+        if low in room_words or low in _TECHNICAL_WORDS:
+            continue
+        tail = next((t for t in _COMPOUND_TAILS if low.endswith(t) and len(low) > len(t) + 2), "")
+        words.append(word[: len(word) - len(tail)] if tail else word)
+    own = " ".join(words).strip(" -–·:,")
+    return own if own or not fallback else opening_word(room, [entity_id]) or "Öffnung"
 
 
 def _kind_parts(names_by_room: list[tuple[str, Any]], joiner: str) -> list[str]:
@@ -120,8 +166,9 @@ _CLOSE_CAUSE_TEXT = {
     "goals_reached": "Die Ziele des Raums sind erreicht",
     "goals_held": "Die Ziele des Raums wurden in dieser Lüftung erreicht",
     "benefit_exhausted": "Weiteres Lüften entfernt kaum noch Feuchtigkeit – das Feuchteziel ist noch nicht erreicht",
+    "co2_plateau": "Weiteres Lüften senkt CO₂ kaum noch – das CO₂-Ziel ist noch nicht erreicht",
 }
-_CLOSE_CAUSE_ORDER = ("temperature_limit", "goals_reached", "goals_held", "benefit_exhausted")
+_CLOSE_CAUSE_ORDER = ("temperature_limit", "goals_reached", "goals_held", "benefit_exhausted", "co2_plateau")
 
 
 def close_cause(rooms: Any) -> tuple[str | None, str | None]:

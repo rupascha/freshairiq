@@ -29,7 +29,7 @@ async def test_user_flow_requires_complete_outdoor_source(hass) -> None:
     assert result["step_id"] == "user"
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_OUTDOOR_TEMPERATURE: "sensor.outdoor_temperature"}
+        result["flow_id"], {CONF_OUTDOOR_TEMPERATURE: ["sensor.outdoor_temperature"]}
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
@@ -90,7 +90,7 @@ async def test_reconfigure_outdoor_source_validates_and_updates(hass) -> None:
     assert result["step_id"] == "reconfigure"
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_OUTDOOR_TEMPERATURE: "sensor.outdoor_temperature"}
+        result["flow_id"], {CONF_OUTDOOR_TEMPERATURE: ["sensor.outdoor_temperature"]}
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "outdoor_pair_required"
@@ -98,7 +98,7 @@ async def test_reconfigure_outdoor_source_validates_and_updates(hass) -> None:
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            CONF_OUTDOOR_TEMPERATURE: "sensor.outdoor_temperature",
+            CONF_OUTDOOR_TEMPERATURE: ["sensor.outdoor_temperature"],
             CONF_OUTDOOR_HUMIDITY: "sensor.outdoor_humidity",
         },
     )
@@ -114,3 +114,23 @@ async def test_reconfigure_outdoor_source_validates_and_updates(hass) -> None:
     if entry.state is config_entries.ConfigEntryState.LOADED:
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
+
+
+async def test_several_outdoor_temperature_sensors_are_stored_once_each(hass) -> None:
+    """02a (0.26.7.3): several outdoor temperature sensors at setup and reconfiguration; each ID once, one stays a plain ID."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {
+        CONF_OUTDOOR_TEMPERATURE: ["sensor.out_north", "sensor.out_south", "sensor.out_north"],
+        CONF_OUTDOOR_HUMIDITY: "sensor.out_rh",
+    })
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_OUTDOOR_TEMPERATURE] == ["sensor.out_north", "sensor.out_south"]
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id})
+    shown = {str(key): key for key in result["data_schema"].schema}
+    assert (shown[CONF_OUTDOOR_TEMPERATURE].description or {}).get("suggested_value") == ["sensor.out_north", "sensor.out_south"]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {
+        CONF_OUTDOOR_TEMPERATURE: ["sensor.out_south"], CONF_OUTDOOR_HUMIDITY: "sensor.out_rh"})
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_OUTDOOR_TEMPERATURE] == "sensor.out_south"

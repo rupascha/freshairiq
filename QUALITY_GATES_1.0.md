@@ -13,7 +13,7 @@ Die Release-Prüfung ist in fünf feste Qualitätsachsen aufgeteilt: **Korrekthe
 - **Performance:** normalisierte, runner-unabhängiger gemachte Microbenchmarks gegen eine akzeptierte Baseline; Warn- und Fehlergrenzen sind getrennt.
 - **Release-Hygiene:** das veröffentlichte ZIP darf keine `__pycache__`, `.pyc`, `.pytest_cache`, `.coverage`, `node_modules`, `.git` oder Betriebssystem-Artefakte enthalten.
 - **Release-Erzeugung:** der Clean-Release-Builder bricht ab, wenn ein verpflichtendes Gate fehlschlägt.
-- **Edge-Watch:** zukünftige Home-Assistant-Versionen werden wöchentlich advisory getestet, damit kommende Brüche früh sichtbar werden, ohne die aktuell unterstützte Matrix unnötig zu blockieren.
+- **Edge-Watch:** die jeweils neueste Home-Assistant-Version wird advisory getestet (`quality.yml`, Job `ha-edge-watch`), wenn die Prüfung von Hand gestartet wird (`validate.yml`); einen Zeitplan hat der Job derzeit nicht. Er blockiert die aktuell unterstützte Matrix nicht.
 
 ## Funktionale Konsistenz
 - Eine kanonische Berechnungskette für Sensorzustand → Forecast → Entscheidung → Session → Ergebnis → Learning.
@@ -26,7 +26,7 @@ Die Release-Prüfung ist in fünf feste Qualitätsachsen aufgeteilt: **Korrekthe
 - Migrationen sind idempotent und rückwärtskompatibel.
 
 ## Test & CI
-- Python-Kompilierung, JSON-Validierung, Frontend-Syntax und Regressionstests bei jedem Commit.
+- Python-Kompilierung, JSON-Validierung, Frontend-Syntax und Regressionstests lokal vor jedem Release (`tools/quality_gate.py`) und in GitHub Actions bei jedem Versions-Tag (`release.yml` → `quality.yml`) sowie bei manuellem Start (`validate.yml`). Ein Push auf `main` startet die Testsuite nicht; HACS-Validierung und hassfest laufen bei jedem Push, jedem Pull Request und täglich.
 - **Pure Logic: 100 % Line-Coverage als hartes CI-Gate.** Kein Release bei 99,99 %.
 - **Kanonische reale HA-Coverage für den v1-Kandidaten:** kombiniert **100 %**, jedes einzelne Python-Integrationsmodul **100 %**, `config_flow.py` **100 %** (seit 2026-10-19 hartes Gate, ANALYSIS A-23).
 - Kein Modul darf durch einen unvollständigen Coverage-Report aus dem Nenner verschwinden; fehlende Integrationsmodule gelten als 0 % und lassen das Gate scheitern.
@@ -57,10 +57,9 @@ Die Release-Prüfung ist in fünf feste Qualitätsachsen aufgeteilt: **Korrekthe
 - Diagnostics-Transport: die Performance-Härtung sowie der authentifizierte `/v1/enroll` → Bearer-Chunk-Vertrag für den privaten Staging-Hub bleiben Bestandteil des verpflichtenden Kompatibilitätsvertrags.
 - Frontend-JavaScript sowie die neuen Playwright-Testdateien bestehen den lokalen Syntaxcheck.
 - CI ist für Python 3.13/3.14, Home Assistant 2026.8/2026.9, reale HA-Lifecycle-/Coverage-Tests, HACS, Chromium/WebKit/Firefox und vier Viewportklassen konfiguriert.
-- Ein wöchentlicher HA-Edge-Watch prüft die jeweils neueste Home-Assistant-Version advisory.
+- Der HA-Edge-Watch prüft die jeweils neueste Home-Assistant-Version advisory, wenn die Prüfung von Hand gestartet wird (`validate.yml`).
 - Der Clean-Release-Builder erzeugt ZIPs aus einer bereinigten Staging-Struktur und führt danach erneut einen Forbidden-Artifact-Scan durch.
-- **Reale HA-Runtime-Coverage bleibt offen**, bis der tatsächliche GitHub-CI-Lauf den kanonischen Bericht erzeugt; lokal ist kein vollständiges Home-Assistant-Testpaket installiert.
-- **Browser-E2E bleibt bis zum tatsächlichen GitHub-CI-Lauf offen**; die Playwright-Matrix ist implementiert, die Browser-Runtimes werden erst im CI installiert.
+- **Reale HA-Runtime-Coverage bleibt offen** als dokumentierter v1-Nachweis: Der Job `ha-runtime` (kombiniert, je Modul und `config_flow.py` 100 %) und Browser-E2E (Chromium, Android WebView, WebKit, Firefox) sind Pflicht-Jobs jedes Release-Laufs (`release.yml` → `quality.yml`); veröffentlicht wird nur, wenn sie bestehen. Belegt ist ein Ergebnis nur mit dem jeweiligen Lauf auf der Actions-Seite des Repositorys, nicht mit diesem Dokument.
 - **Strict Typing bleibt offen.**
 - **Fremdhaushalt-Beta 10 → 25 → mindestens 50 bleibt offen.**
 - Kein 1.0-Tag, solange eines dieser offenen Produktreife-Gates besteht.

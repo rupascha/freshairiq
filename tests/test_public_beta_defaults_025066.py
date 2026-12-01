@@ -19,8 +19,9 @@ def test_public_beta_diagnostics_defaults():
 
 def test_public_beta_readme_and_screenshots_are_packaged():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "FreshAirIQ · Public Beta" in readme
-    assert "Daily at night" in readme
+    # 0.26.7.3: the released version is described as stable, no beta status or beta call any more
+    assert "FreshAirIQ · stable release" in readme and "Public Beta" not in readme and "beta" not in readme.lower()
+    assert "the default cadence is **“Daily”**" in readme
     assert "device/browser context" in readme
     screenshots = ROOT / "docs" / "screenshots"
     expected = {

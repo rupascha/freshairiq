@@ -11,12 +11,13 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
 
 from custom_components.freshairiq.const import DOMAIN
 from custom_components.freshairiq.dashboard_live import live_signal
@@ -95,7 +96,13 @@ async def test_the_dashboard_state_travels_over_the_live_channel(hass, hass_ws_c
     assert reply["error"]["code"] == "not_loaded"
 
 
+def _local(hour: int, minute: int = 0):
+    # a fixed local check time; the real clock could cross midnight, where the 14-day statistics window moves on
+    return datetime(2026, 11, 18, hour, minute, tzinfo=dt_util.get_default_time_zone())
+
+
 async def test_room_and_status_entities_do_not_change_without_news(hass, freezer) -> None:
+    freezer.move_to(_local(12))
     _set_sources(hass, "wohnzimmer")
     entry = await _setup(hass, _entry())
     coordinator = entry.runtime_data
@@ -118,6 +125,49 @@ async def test_room_and_status_entities_do_not_change_without_news(hass, freezer
     for eid in before:
         assert after[eid].last_changed == before[eid].last_changed
         assert after[eid].last_updated == before[eid].last_updated, eid  # no new state -> no recorder row
+    await _unload(hass, entry)
+
+
+async def test_the_local_day_change_moves_only_the_statistics_window(hass, freezer) -> None:
+    # Across local midnight the 14-day statistics window legitimately moves on once (live channel data); the room
+    # recommendation and its entity stay as they are, so the recorder gets no row for freshairiq_room_payload.
+    # The run stays inside the first five minutes after setup: the first learning observation is news of its own.
+    freezer.move_to(_local(23, 58) + timedelta(seconds=45))
+    _set_sources(hass, "wohnzimmer")
+    entry = await _setup(hass, _entry())
+    coordinator = entry.runtime_data
+    action_id, status_id = _id(hass, entry, "wohnzimmer_action"), _id(hass, entry, "status")
+    changed: list[str] = []
+    entry.async_on_unload(hass.bus.async_listen(
+        "state_changed", lambda event: changed.append(event.data["entity_id"]) if event.data["entity_id"] in (action_id, status_id) else None))
+
+    async def cycle() -> None:
+        freezer.tick(timedelta(seconds=30))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    for _ in range(2):  # settle (first cycles still learn the baseline)
+        await cycle()
+    room_before, status_before = hass.states.get(action_id), hass.states.get(status_id)
+    changed.clear()
+    windows, recommendations = [coordinator.data["history_14d"]], set()
+    for _ in range(4):  # 00:00:15 … 00:01:45
+        await cycle()
+        windows.append(coordinator.data["history_14d"])
+        recommendations.add(hass.states.get(action_id).state)
+    assert dt_util.as_local(dt_util.now()).date() == _local(23, 58).date() + timedelta(days=1)
+    assert sum(1 for old, new in zip(windows, windows[1:]) if old != new) == 1  # the window moves exactly once
+    assert recommendations == {room_before.state}
+    room = hass.states.get(action_id)
+    assert room.last_updated == room_before.last_updated and changed == []
+    assert "history_14d" not in room.attributes["freshairiq_room_payload"]
+    assert "freshairiq_room_payload" in (room.state_info or {}).get("unrecorded_attributes", ())  # live only
+    assert hass.states.get(status_id).last_updated == status_before.last_updated
+    for _ in range(3):  # quiet afterwards as well
+        await cycle()
+    assert changed == []
+    assert hass.states.get(status_id).last_updated == status_before.last_updated
+    assert hass.states.get(action_id).last_updated == room_before.last_updated
     await _unload(hass, entry)
 
 

@@ -8,8 +8,8 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .actuator_control import automation_lock_state
-from .const import CONF_AUTOMATION_LOCK_ENTITY, CONF_CONTACT_COVERS, CONF_ROOM_COVERS, CONF_ROOM_MOISTURE_SOURCES
+from .actuator_control import configured_automation_lock
+from .const import CONF_CONTACT_COVERS, CONF_ROOM_COVERS, CONF_ROOM_MOISTURE_SOURCES
 from .entity import FreshAirIQEntity
 from .room_devices import add_entities_by_room
 from .runtime import get_runtime_coordinator
@@ -50,24 +50,47 @@ class AutomationLockSensor(FreshAirIQEntity, BinarySensorEntity):
 
     For the user's own automations (Node-RED, HA automations): FreshAirIQ itself starts no device
     action while it is on, but it cannot pause other automations – they can read this entity.
-    Enabled by default only when a lock entity is configured.
+    Enabled by default only when a lock entity is configured; enabled by the integration once the
+    first source is saved (coordinator listeners). 0.26.7.3: several sources, on while one is active.
     """
 
     def __init__(self, coordinator: FreshAirIQCoordinator, entry: FreshAirIQConfigEntry) -> None:
         self._attr_translation_key = "automation_lock"
         super().__init__(coordinator, entry, "automation_lock", "Automation lock")
         self._attr_entity_registry_enabled_default = bool(self._lock()["configured"])
+        self._unsub_sources: Any = None
+        self._listened: list[str] = []
+
+    def _state_of(self, entity_id: str) -> str | None:
+        state = self.hass.states.get(entity_id) if getattr(self, "hass", None) is not None else None
+        return state.state if state is not None else None
 
     def _lock(self) -> dict[str, Any]:
-        entity = str((self._entry.options or {}).get(CONF_AUTOMATION_LOCK_ENTITY) or "").strip() or None
-        state = self.hass.states.get(entity) if entity and getattr(self, "hass", None) is not None else None
-        return automation_lock_state(entity, state.state if state is not None else None)
+        return configured_automation_lock(self._entry.options, self._state_of)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        entity = self._lock()["entity_id"]
-        if entity:
-            self.async_on_remove(async_track_state_change_event(self.hass, [entity], self._on_lock_change))
+        self._listen()
+        # a saved source change is followed at once, not only with the next refresh
+        self.async_on_remove(self._entry.add_update_listener(self._async_entry_updated))
+        self.async_on_remove(self._stop_listening)
+
+    def _listen(self) -> None:
+        self._stop_listening()
+        self._listened = self._lock()["entities"]
+        if self._listened:
+            self._unsub_sources = async_track_state_change_event(self.hass, self._listened, self._on_lock_change)
+
+    @callback
+    def _stop_listening(self) -> None:
+        if self._unsub_sources is not None:
+            self._unsub_sources()
+            self._unsub_sources = None
+
+    async def _async_entry_updated(self, _hass: HomeAssistant, _entry: Any) -> None:
+        if self._lock()["entities"] != self._listened:
+            self._listen()
+        self.async_write_ha_state()
 
     @callback
     def _on_lock_change(self, _event: Event) -> None:
@@ -80,7 +103,12 @@ class AutomationLockSensor(FreshAirIQEntity, BinarySensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         lock = self._lock()
-        return {**super().extra_state_attributes, "configured": lock["configured"], "lock_entity": lock["entity_id"], "lock_entity_state": lock["source_state"]}
+        attrs = {**super().extra_state_attributes, "configured": lock["configured"], "lock_entity": lock["entity_id"],
+                 "lock_entity_state": lock["source_state"]}
+        if len(lock["entities"]) > 1:
+            attrs.update(lock_entities=lock["entities"], active_lock_entities=lock["active_entities"],
+                         lock_entity_states=lock["source_states"])
+        return attrs
 
 
 class RoomCloseSensor(FreshAirIQEntity, BinarySensorEntity):

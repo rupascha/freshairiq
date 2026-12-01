@@ -97,7 +97,7 @@ def test_open_instruction_names_windows_or_doors_only_when_stated() -> None:
 
     assert instruction(kind="window") == "Fenster in Schlafzimmer öffnen · ca. 8 min"
     assert instruction(kind="door") == "Tür in Schlafzimmer öffnen · ca. 8 min"
-    assert instruction() == "Schlafzimmer: c öffnen · ca. 8 min"  # not stated: as before
+    assert instruction() == "Schlafzimmer: Fenster/Tür öffnen · ca. 8 min"  # not stated: 15 (0.26.7.3) never the raw ID
     rooms = {k: room(k, n, action="Ventilate", humidity=70, potential_ml=130, delta_g_m3=2.4, contact_entities=[f"binary_sensor.{k}"],
                      contact_kinds={f"binary_sensor.{k}": "door"}) for k, n in (("a", "Flur"), ("b", "Diele"))}
     assert build_recommendation(rooms, base_options(), threshold_ml=100, total_potential_ml=260, recommended_duration_min=8)["instruction"].startswith("Türen in ")

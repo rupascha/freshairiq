@@ -9,7 +9,7 @@ from math import isfinite
 from typing import Any
 
 from .close_wording import airing_running, benefit_close, close_instruction, fan_only, goal_close, keep_instruction, protective_close
-from .model import min_return_volume_factor
+from .model import CO2_PLATEAU_CLOSE_KIND, min_return_volume_factor
 
 
 _KINDS = {"okay", "sensor", "ventilate", "wait", "prepare", "pollen_wait", "continue", "close"}
@@ -418,8 +418,9 @@ def _active_session_invariant(
             r for r in closing
             # R09 (0.26.7.2): the user's released temperature limit is a protective close the aggregate keeps;
             # IQ2 (0.26.7.1): so is a close on reliably reached goals – a still drier air is no reason against it – and
-            # the room's confirmed close on an exhausted benefit
-            if protective_close(r) or goal_close(r) or benefit_close(r) or (
+            # the room's confirmed close on an exhausted benefit; GitHub #31: per room, the close of a CO2-only airing
+            # whose CO2 hardly falls any more
+            if protective_close(r) or goal_close(r) or benefit_close(r) or (r.get("close_recommended") and r.get("close_kind") == CO2_PLATEAU_CLOSE_KIND) or (
                 profile != "summer_cooling"
                 and _f(r.get("forecast_5_min_temperature_change_c", r.get("temp_next_5_min_c"))) <= -max_temp_loss
                 and _f(r.get("efficiency_ml_per_01c"), 999.0) < min_efficiency

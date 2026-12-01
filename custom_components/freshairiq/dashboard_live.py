@@ -23,7 +23,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.json import json_bytes
 
-from .const import DOMAIN, VERSION
+from .const import CONF_LEVELS, DOMAIN, VERSION
 from .dashboard_transport import DETAILS_API, slim_rooms
 
 LIVE_API = "dashboard_ws_v1"
@@ -55,6 +55,8 @@ class DashboardPayload:
             "freshairiq_version": VERSION,
             "output_language": self.coordinator.data.get("output_language", "de"),  # 0.26.5.0: the dashboard speaks this language
             "levels": self.coordinator.data.get("levels", []),
+            # the saved, untranslated order of the areas ("levels" is translated for an English dashboard)
+            "level_sort_order": [str(level) for level in (self.coordinator.entry.data.get(CONF_LEVELS) or [])],
             "potential_total_ml": self.coordinator.data.get("potential_total_ml", 0),
             "live_balance_ml": self.coordinator.data.get("live_balance_ml", 0),
             "next_5_min_ml": self.coordinator.data.get("next_5_min_ml", 0),

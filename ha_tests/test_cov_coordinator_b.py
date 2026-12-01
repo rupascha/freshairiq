@@ -850,3 +850,164 @@ async def test_direct_finish_without_session_start_temperature_uses_end_value(ha
     now = coord_mod.dt_util.now()
     event = await d.coordinator._finish_session(mem, _cfg(d, "bad"), 22.9, 70.0, 9.0, 82.0, now, False, None)
     assert event["temp_delta_c"] == 0
+
+
+# --------------------------------------------------------------------------- issue #34: dehumidifier
+
+
+def _dehumidifier_rooms() -> list[dict[str, Any]]:
+    rooms = _rooms()
+    rooms[0]["dehumidifier"] = "switch.bad_entfeuchter"
+    rooms[3]["dehumidifier"] = "humidifier.schlaf_entfeuchter"
+    return rooms
+
+
+async def _airing(d: Drive, *, before=None, start: float = 79.0) -> None:
+    await d.step(60, binary_sensor__bad_fenster="on")
+    if before:
+        await before()
+    for i in range(10):
+        await d.step(60, sensor__bad_h=round(start - 1.6 * (i + 1), 1), sensor__bad_t=round(23.4 - 0.12 * (i + 1), 2))
+    await d.step(60, binary_sensor__bad_fenster="off")
+    for i in range(6):
+        await d.step(120, sensor__bad_h=round(63.0 + 0.5 * (i + 1), 1), sensor__bad_t=round(22.2 + 0.05 * i, 2))
+
+
+async def test_a_short_dehumidifier_run_keeps_the_whole_airing_out_of_learning(hass, freezer) -> None:
+    d = await _make(hass, freezer, data=_data(_dehumidifier_rooms()), listeners=True,
+                    initial={"switch.bad_entfeuchter": ("off", {}), "humidifier.schlaf_entfeuchter": ("on", {"action": "idle"})})
+    room = d.room("bad")
+    assert room["dehumidifier_running"] is False and d.room("schlaf")["dehumidifier_running"] is False  # idle: not running
+    assert any(item["key"] == "dehumidify" for item in room["interventions"])  # humid bath: the hint may be offered
+    samples, iq2_before = d.mem("bad")["learning_samples"], copy.deepcopy(d.mem("bad").get("iq2"))
+
+    async def short_run() -> None:
+        assert d.mem("bad")["session_active"] is True and d.mem("bad")["session_dehumidifier_seen"] is False
+        # on and off again between two evaluations: noted at the state event
+        d.set("switch.bad_entfeuchter", "on")
+        d.set("switch.bad_entfeuchter", "off")
+        await hass.async_block_till_done()
+        assert d.mem("bad")["session_dehumidifier_seen"] is True
+    await _airing(d, before=short_run)
+    mem = d.mem("bad")
+    assert mem["session_active"] is False and mem["last_learning_valid"] is False
+    assert mem["learning_samples"] == samples and mem.get("iq2") == iq2_before
+    assert mem["diagnosis"] == "Lernmessung übersprungen: Entfeuchter lief während der Lüftung"
+    assert mem["session_dehumidifier_seen"] is False  # reset with the completed airing
+    log = [row for row in d.store.data.get("ventilation_log") or [] if row.get("room_key") == "bad"]
+    assert log and log[-1]["removed_ml"] is not None  # display and ventilation log stay
+    # The next airing without the device teaches again (after the bath became humid again with the window closed).
+    for i in range(5):
+        await d.step(300, sensor__bad_h=round(66.0 + 2.0 * (i + 1), 1), sensor__bad_t=23.4)
+    await _airing(d, start=76.0)
+    assert d.mem("bad")["last_learning_valid"] is True and d.mem("bad")["learning_samples"] >= samples
+
+
+@pytest.mark.parametrize(
+    ("entity", "initial", "runs"),
+    [
+        # short on/off after the opening, before the first evaluation
+        ("switch.bad_entfeuchter", ("off", {}), [(10, ("on", {})), (15, ("off", {}))]),
+        # already running at the opening, off before the first evaluation
+        ("switch.bad_entfeuchter", ("on", {}), [(10, ("off", {}))]),
+        # a humidifier that stays "on" and only switches its action idle -> drying -> idle (an attribute change)
+        ("humidifier.bad_entfeuchter", ("on", {"action": "idle"}), [(10, ("on", {"action": "drying"})), (15, ("on", {"action": "idle"}))]),
+    ],
+)
+async def test_a_dehumidifier_run_before_the_first_evaluation_belongs_to_the_airing(hass, freezer, entity, initial, runs) -> None:
+    rooms = _dehumidifier_rooms()
+    rooms[0]["dehumidifier"] = entity
+    d = await _make(hass, freezer, data=_data(rooms), listeners=True, initial={entity: initial})
+    if runs[-1][1] == initial:
+        # A run that ended before the window was opened does not belong to the airing.
+        for _advance, state in runs:
+            d.freezer.tick(timedelta(seconds=30))
+            d.set(entity, *state)
+    await d.step(60)
+    samples, iq2_before = d.mem("bad")["learning_samples"], copy.deepcopy(d.mem("bad").get("iq2"))
+    assert not d.mem("bad").get("session_dehumidifier_seen")
+    d.freezer.tick(timedelta(seconds=30))
+    d.set("binary_sensor.bad_fenster", "on")
+    opened = d.hass.states.get("binary_sensor.bad_fenster").last_changed
+    for advance, state in runs:
+        d.freezer.tick(timedelta(seconds=advance))
+        d.set(entity, *state)
+    assert d.mem("bad")["session_active"] is False  # no room evaluation since the opening yet
+    assert datetime.fromisoformat(d.mem("bad")["dehumidifier_run_at"]) > opened
+    await d.step(20)
+    room = d.room("bad")
+    assert d.mem("bad")["session_active"] is True and d.mem("bad")["session_dehumidifier_seen"] is True
+    assert room["dehumidifier_running"] is False and room["learning_dehumidifier_run"] is True
+    # Home Assistant restarts during the airing: the note stays with it.
+    restarted = coord_mod.FreshAirIQCoordinator(hass, d.entry, d.store)
+    _CREATED.append(restarted)
+    d.coordinator = restarted
+    for i in range(10):
+        await d.step(60, sensor__bad_h=round(79.0 - 1.6 * (i + 1), 1), sensor__bad_t=round(23.4 - 0.12 * (i + 1), 2))
+    assert d.mem("bad")["session_dehumidifier_seen"] is True
+    await d.step(60, binary_sensor__bad_fenster="off")
+    for i in range(6):
+        await d.step(120, sensor__bad_h=round(63.0 + 0.5 * (i + 1), 1), sensor__bad_t=round(22.2 + 0.05 * i, 2))
+    mem = d.mem("bad")
+    assert mem["session_active"] is False and mem["last_learning_valid"] is False
+    assert mem["learning_samples"] == samples and mem.get("iq2") == iq2_before
+    assert mem["diagnosis"] == "Lernmessung übersprungen: Entfeuchter lief während der Lüftung"
+    log = [row for row in d.store.data.get("ventilation_log") or [] if row.get("room_key") == "bad"]
+    assert log and log[-1]["removed_ml"] is not None  # display and ventilation log stay
+    # The next airing without the device teaches again.
+    for i in range(5):
+        await d.step(300, sensor__bad_h=round(66.0 + 2.0 * (i + 1), 1), sensor__bad_t=23.4)
+    await _airing(d, start=76.0)
+    assert d.mem("bad")["last_learning_valid"] is True and d.mem("bad")["learning_samples"] > samples
+
+
+async def test_a_dehumidifier_switched_on_during_a_running_airing_keeps_it_out_of_learning(hass, freezer) -> None:
+    # Issue #34: the room evaluation itself sees a device that runs while the airing is already active.
+    d = await _make(hass, freezer, data=_data(_dehumidifier_rooms()), initial={"switch.bad_entfeuchter": ("off", {})})
+    samples, iq2_before = d.mem("bad")["learning_samples"], copy.deepcopy(d.mem("bad").get("iq2"))
+    await d.step(60, binary_sensor__bad_fenster="on")
+    await d.step(60, sensor__bad_h=77.4, sensor__bad_t=23.3)
+    assert d.mem("bad")["session_active"] is True and not d.mem("bad").get("session_dehumidifier_seen")
+    await d.step(60, switch__bad_entfeuchter="on", sensor__bad_h=75.8, sensor__bad_t=23.2)
+    assert d.mem("bad")["session_dehumidifier_seen"] is True
+    assert d.room("bad")["dehumidifier_running"] is True and d.room("bad")["learning_dehumidifier_run"] is True
+    for i in range(8):
+        await d.step(60, sensor__bad_h=round(74.0 - 1.5 * (i + 1), 1), sensor__bad_t=round(23.0 - 0.1 * (i + 1), 2))
+    await d.step(60, binary_sensor__bad_fenster="off", switch__bad_entfeuchter="off")
+    for i in range(6):
+        await d.step(120, sensor__bad_h=round(63.0 + 0.5 * (i + 1), 1), sensor__bad_t=round(22.2 + 0.05 * i, 2))
+    mem = d.mem("bad")
+    assert mem["session_active"] is False and mem["last_learning_valid"] is False
+    assert mem["learning_samples"] == samples and mem.get("iq2") == iq2_before
+    assert mem["diagnosis"] == "Lernmessung übersprungen: Entfeuchter lief während der Lüftung"
+    log = [row for row in d.store.data.get("ventilation_log") or [] if row.get("room_key") == "bad"]
+    assert log and log[-1]["removed_ml"] is not None  # display and ventilation log stay
+
+
+async def test_a_dehumidifier_running_at_opening_is_seen_shown_and_kept_over_a_restart(hass, freezer) -> None:
+    d = await _make(hass, freezer, data=_data(_dehumidifier_rooms()),
+                    initial={"switch.bad_entfeuchter": ("on", {}), "humidifier.schlaf_entfeuchter": ("on", {"action": "drying"})})
+    room = d.room("bad")
+    assert room["dehumidifier_running"] is True and d.room("schlaf")["dehumidifier_running"] is True
+    assert not any(item["key"] == "dehumidify" for item in room["interventions"])  # no hint to switch it on again
+    await d.step(60, binary_sensor__bad_fenster="on")
+    assert d.mem("bad")["session_dehumidifier_seen"] is True  # already running when the window was opened
+    assert d.room("bad")["learning_dehumidifier_run"] is True
+    await d.step(60, switch__bad_entfeuchter="off", sensor__bad_h=77.0)
+    assert d.room("bad")["dehumidifier_running"] is False
+    # Home Assistant restarts during the airing: the note stays with it.
+    restarted = coord_mod.FreshAirIQCoordinator(hass, d.entry, d.store)
+    _CREATED.append(restarted)
+    d.coordinator = restarted
+    await d.step(60, sensor__bad_h=75.0, sensor__bad_t=23.0)
+    assert d.mem("bad")["session_active"] is True and d.mem("bad")["session_dehumidifier_seen"] is True
+    for i in range(6):
+        await d.step(60, sensor__bad_h=round(74.0 - 1.5 * (i + 1), 1), sensor__bad_t=round(23.0 - 0.1 * (i + 1), 2))
+    await d.step(60, binary_sensor__bad_fenster="off")
+    await d.finish()
+    assert d.mem("bad")["session_active"] is False and d.mem("bad")["last_learning_valid"] is False
+    # A humidifier without an activity counts by its state; an unavailable one does not run.
+    await d.step(60, humidifier__schlaf_entfeuchter=("on", {}))
+    assert d.room("schlaf")["dehumidifier_running"] is True
+    await d.step(60, humidifier__schlaf_entfeuchter=("unavailable", {}))
+    assert d.room("schlaf")["dehumidifier_running"] is False

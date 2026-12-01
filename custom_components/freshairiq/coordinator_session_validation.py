@@ -180,7 +180,12 @@ class SessionValidationMixin:
         mem["session_prediction_snapshot_valid"] = bool(original_snapshot_valid)
         if learning_contaminated:
             feedback_action = "skipped"
-            feedback_reason = ("Lernanpassung übersprungen, weil die Referenzluft während der Lüftung feuchter wurde." if reference_moisture_reversal else "Lernanpassung übersprungen, weil während der Lüftung eine interne Feuchtequelle erkannt wurde.")
+            feedback_reason = (
+                "Lernanpassung übersprungen, weil die Referenzluft während der Lüftung feuchter wurde." if reference_moisture_reversal
+                else "Lernanpassung übersprungen, weil während der Lüftung der Entfeuchter lief."  # issue #34
+                if mem.get("session_dehumidifier_seen") and not mem.get("session_moisture_source_detected")
+                else "Lernanpassung übersprungen, weil während der Lüftung eine interne Feuchtequelle erkannt wurde."
+            )
             feedback_accuracy = None
         elif feedback_processed:
             feedback_action = mem.get("last_outcome_feedback_action")

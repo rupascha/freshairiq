@@ -154,7 +154,7 @@ async def test_options_outdoor_error_recovers_and_persists(hass) -> None:
     assert result["step_id"] == "outdoor"
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_OUTDOOR_TEMPERATURE: "sensor.outdoor_temperature"}
+        result["flow_id"], {CONF_OUTDOOR_TEMPERATURE: ["sensor.outdoor_temperature"]}
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "outdoor"
@@ -164,7 +164,7 @@ async def test_options_outdoor_error_recovers_and_persists(hass) -> None:
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            CONF_OUTDOOR_TEMPERATURE: "sensor.outdoor_temperature",
+            CONF_OUTDOOR_TEMPERATURE: ["sensor.outdoor_temperature"],
             CONF_OUTDOOR_HUMIDITY: "sensor.outdoor_humidity",
         },
     )

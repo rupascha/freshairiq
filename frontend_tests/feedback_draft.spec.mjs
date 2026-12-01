@@ -1,7 +1,7 @@
 // U03 (0.26.7.1): the feedback form of the dashboard card keeps the user's draft.
 // Before, a live update reset an unfocused feedback text box to the empty server-rendered value, a full render lost the
 // draft and the receipt (feedback ID) vanished at the next render. The draft is now kept per integration entry and
-// feedback type for the session (in memory only), deleted only after the Hub confirmed it, and the ID stays visible.
+// feedback type for the session (05c: also over a reload, per login), deleted only after the Hub confirmed it, and the ID stays visible.
 import { test, expect } from '@playwright/test';
 import { loadCard } from './harness.mjs';
 
@@ -266,4 +266,100 @@ test('B2: returning to A while its request is still running, the answer is shown
   await answer(page, { feedback_id: 'ID-A-2', accepted: true, cooldown_until: new Date(Date.now() + 15 * 60e3).toISOString() });
   expect(await result(page)).toContain('ID-A-2');
   expect(await button(page)).toBe(true);
+});
+
+// ---- 05c (0.26.7.3): the draft survives a full reload – kept in this browser session per Home Assistant login,
+// integration entry and feedback type; a failed send keeps it, a confirmed send clears exactly the sent version --------
+const stored = page => page.evaluate(() => Object.fromEntries(Object.keys(sessionStorage).filter(k => k.startsWith('freshairiq-feedback:'))
+  .map(k => [k, JSON.parse(sessionStorage.getItem(k))])));
+
+test('05c: a draft survives a full reload; a failed send keeps it, a confirmed send clears only the sent version', async ({ page }) => {
+  await mount(page);
+  await typeIn(page, 'Nach dem Neuladen noch da');
+  await choose(page, 'improvement');
+  await typeIn(page, 'Eine Idee');
+  expect(await stored(page)).toEqual({ 'freshairiq-feedback:-:entry-1': { type: 'improvement', texts: { bug: 'Nach dem Neuladen noch da', improvement: 'Eine Idee' } } });
+  await mount(page);                                                                   // a full reload of the dashboard
+  expect([await type(page), await box(page)]).toEqual(['improvement', 'Eine Idee']);
+  await choose(page, 'bug');
+  expect(await box(page)).toBe('Nach dem Neuladen noch da');
+  await page.evaluate(() => { window.__reply = new Error('Failed to fetch'); });
+  await send(page); await page.waitForTimeout(80);
+  await mount(page);
+  expect([await type(page), await box(page)]).toEqual(['bug', 'Nach dem Neuladen noch da']);
+  await send(page);                                                                    // the default reply confirms
+  await expect.poll(() => result(page)).toContain('FAIQ-FB-TEST01');
+  expect(await stored(page)).toEqual({ 'freshairiq-feedback:-:entry-1': { type: 'bug', texts: { improvement: 'Eine Idee' } } });
+  await mount(page);
+  expect(await box(page)).toBe('');
+  await choose(page, 'improvement');
+  expect(await box(page)).toBe('Eine Idee');
+});
+
+test('05c: text typed during the send stays over a reload; every Home Assistant login has its own draft', async ({ page }) => {
+  await mount(page); await hold(page);
+  await typeIn(page, 'Erster Teil');
+  await send(page);
+  await typeIn(page, ' und mehr');
+  await answer(page, OK);
+  await mount(page);
+  expect(await box(page)).toBe('Erster Teil und mehr');
+  const login = id => card(page).evaluate((c, id) => { c.hass = { ...c._hass, user: { id } }; c._render(); }, id);
+  await login('ben'); await page.waitForTimeout(60);
+  expect(await box(page)).toBe('');
+  await typeIn(page, 'Bens Entwurf');
+  await login('anna'); await page.waitForTimeout(60);
+  expect(await box(page)).toBe('');
+  await login('ben'); await page.waitForTimeout(60);
+  expect(await box(page)).toBe('Bens Entwurf');
+  expect(Object.keys(await stored(page)).sort()).toEqual(['freshairiq-feedback:-:entry-1', 'freshairiq-feedback:ben:entry-1']);
+});
+
+test('05c: only the confirmed revision of the sent type is cleared; another type edited during the send and a newer edit stay', async ({ page }) => {
+  const append = async text => {
+    await card(page).evaluate(c => { const t = c.shadowRoot.getElementById('feedback-message'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
+    await page.keyboard.insertText(text);
+    await card(page).evaluate(c => c.shadowRoot.getElementById('feedback-message').blur());
+  };
+  await mount(page); await hold(page);
+  await append('Fehler A');
+  await send(page);
+  await choose(page, 'improvement');
+  await append('Idee B');                                                              // another type, edited during the send
+  await answer(page, OK);
+  expect(await stored(page)).toEqual({ 'freshairiq-feedback:-:entry-1': { type: 'improvement', texts: { improvement: 'Idee B' } } });
+  await mount(page);                                                                   // reload
+  expect([await type(page), await box(page)]).toEqual(['improvement', 'Idee B']);
+  await choose(page, 'bug');
+  expect(await box(page)).toBe('');
+  await choose(page, 'improvement');
+  await hold(page);
+  await send(page);
+  await append(' erweitert');                                                          // a newer edit of the sent type
+  await answer(page, OK);
+  expect(await box(page)).toBe('Idee B erweitert');
+  await mount(page);
+  expect([await type(page), await box(page)]).toEqual(['improvement', 'Idee B erweitert']);
+});
+
+// ---- 05b (0.26.7.3): the visible feedback ID can be copied, with a confirmation; always the ID of the entry shown ----
+test('05b: the feedback ID is copied with a confirmation; entry B has no button, a blocked clipboard still shows the ID', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { writeText: async text => { window.__copied.push(text); } } }); });
+  await typeIn(page, 'Mit ID');
+  await send(page);
+  await expect.poll(() => result(page)).toContain('FAIQ-FB-TEST01');
+  const copy = () => card(page).evaluate(c => { const b = c.shadowRoot.querySelector('#feedback-result [data-feedback-copy]'); if (b) b.click(); return !!b; });
+  expect(await copy()).toBe(true);
+  await expect.poll(() => card(page).evaluate(c => c.shadowRoot.querySelector('[data-feedback-copy]').textContent)).toBe('Kopiert ✓');
+  expect(await page.evaluate(() => window.__copied)).toEqual(['FAIQ-FB-TEST01']);
+  await rerender(page);                                                                // the button stays with the receipt
+  expect(await card(page).evaluate(c => c.shadowRoot.querySelector('#feedback-result [data-feedback-copy]').textContent)).toBe('ID kopieren');
+  await showEntry(page, 'entry-2'); await page.waitForTimeout(80);
+  expect(await copy()).toBe(false);                                                    // no ID of entry A in entry B
+  await showEntry(page, 'entry-1'); await page.waitForTimeout(80);
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }); document.execCommand = () => false; });
+  expect(await copy()).toBe(true);
+  await expect.poll(() => card(page).evaluate(c => c.shadowRoot.querySelector('[data-feedback-copy]').textContent)).toBe('Bitte von Hand kopieren: FAIQ-FB-TEST01');
 });

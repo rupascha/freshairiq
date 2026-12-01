@@ -26,6 +26,7 @@ from .cooldown import (
     started_cooldown,
 )
 from .runtime_health import HEALTH_CONTRACT_VERSION
+from .diagnostic_chunks import build_analysis_export
 from .telemetry_hub import _encode_chunk_for_upload
 
 
@@ -117,13 +118,21 @@ class TelemetryReportsMixin:
         fingerprint = hashlib.sha256(normalized.encode("utf-8", "replace")).hexdigest()
         return {"code":str(code)[:80],"component":str(component)[:80],"operation":str(operation)[:120],"message":str(message)[:2000],"fingerprint":fingerprint,"freshairiq_version":VERSION}
 
-    async def _async_flush_client_error_queue(self, session, headers: Mapping[str, str], timeout: ClientTimeout) -> None:
-        """Best-effort delivery of locally retained errors after Hub connectivity recovers."""
+    async def _async_flush_client_error_queue(self, session, headers: Mapping[str, str], timeout: ClientTimeout, *, automatic: bool = False) -> None:
+        """Best-effort delivery of locally retained errors after Hub connectivity recovers.
+
+        ``automatic``: called by the scheduled diagnostics send – withdrawn consent or reporting switched off
+        stops it before the queue is taken and before every POST; what was not sent stays queued.
+        """
         queued=[item for item in list(self._state.get("client_error_queue") or []) if isinstance(item, dict)]
-        if not queued:
+        if not queued or (automatic and self._automatic_revoked()):
             return
         self._state["client_error_queue"]=[]; await self._save_state()
-        for old in queued[:50]:
+        for index, old in enumerate(queued[:50]):
+            if automatic and self._automatic_revoked():
+                for rest in queued[index:50]:
+                    await self._async_queue_client_error(rest)
+                return
             try:
                 async with session.post(f"{self.endpoint}/v1/client-errors",json=old,headers=headers,timeout=timeout) as retry:
                     if not 200 <= retry.status < 300: raise RuntimeError("retry_failed")
@@ -203,6 +212,13 @@ class TelemetryReportsMixin:
             timeout = ClientTimeout(total=SUPPORT_DIAGNOSTICS_UPLOAD_TIMEOUT_SECONDS)
             token = await self._async_ensure_enrolled(session, installation_id, timeout)
             exported = await self.recorder.async_export()
+            # Same local redaction as the automatic upload: room and floor labels,
+            # entity IDs and exact device models never leave Home Assistant.
+            metadata, records = await self._async_cpu_job(
+                build_analysis_export,
+                exported,
+                include_client_context=bool(self.entry.options.get("diagnostics_include_client_context", True)),
+            )
             case_id = f"support-{secrets.token_hex(12)}"
         except Exception as err:
             detail = str(err) if isinstance(err, RuntimeError) and str(err) in {"identity_unavailable", "hub_unconfigured"} else type(err).__name__
@@ -219,7 +235,7 @@ class TelemetryReportsMixin:
             "diagnostics_schema_version": DIAGNOSTICS_SCHEMA_VERSION,
             "user_message": text,
             "health_snapshot": dict(self._health_snapshot(now)),
-            "diagnostics": exported,
+            "diagnostics": {**metadata, "records": records},
         }
         headers = {
             "Authorization": f"Bearer {token}", "Content-Type": "application/json",

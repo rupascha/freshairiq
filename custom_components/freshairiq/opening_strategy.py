@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from .close_wording import airing_running, close_instruction, fan_only, keep_instruction, protective_close  # noqa: F401 (R01, re-exported)
+from .close_wording import _ORIENTATION_DE, opening_name, opening_word
 
 
 def _f(value: Any, default: float = 0.0) -> float:
@@ -215,11 +216,25 @@ def enrich_opening_recommendation(
     for plan in plans:
         preferred = list(plan.get("preferred") or [])
         avoid = list(plan.get("avoid") or [])
-        preferred_names = [_name(x) for x in preferred]
-        avoid_names = [_name(x) for x in avoid]
+        room = rooms.get(str(plan.get("room_key"))) or {}
+        # 15 (0.26.7.3): "Bad: Fenster offen lassen" – clear opening names; two openings with the same word are told
+        # apart by their direction
+        labels = {id(x): opening_name(x.get("name"), x.get("entity_id"), room) for x in preferred + avoid}
+        doubled = {label for label in labels.values() if list(labels.values()).count(label) > 1}
+        for x in preferred + avoid:
+            if labels[id(x)] in doubled and _ORIENTATION_DE.get(str(x.get("orientation") or "")):
+                labels[id(x)] = f"{labels[id(x)]} {_ORIENTATION_DE[str(x.get('orientation'))]}"
+
+        def names(group: list[dict[str, Any]]) -> list[str]:
+            # openings without a name of their own are named together by their kind ("Fenster/Türen")
+            if group and all(opening_name(x.get("name"), x.get("entity_id"), room, fallback=False) for x in group):
+                return list(dict.fromkeys(labels[id(x)] for x in group))
+            return [opening_word(room, [x.get("entity_id") for x in group]) or "Öffnung"] if group else []
+        preferred_names, avoid_names = names(preferred), names(avoid)
         room_name = str(plan.get("room_name") or "Raum")
         if plan.get("mode") == "adjust_running":
-            part = f"{room_name}: {', '.join(preferred_names)} offen lassen"
+            keep = "gekippt lassen" if str(room.get("opening_state") or "") == "tilted" else "offen lassen"
+            part = f"{room_name}: {', '.join(preferred_names)} {keep}"
             if avoid_names:
                 part += f" · {', '.join(avoid_names)} schließen"
         else:
@@ -241,7 +256,7 @@ def enrich_opening_recommendation(
                 why = "gleich feucht oder feuchter als die Raumluft"
             else:
                 why = f"nur {delta:.1f} g/m³ trockener"
-            _append_unique(reasons, f"{_name(worst)} derzeit nicht bevorzugt: Referenzluft ist {why}")
+            _append_unique(reasons, f"{labels[id(worst)]} derzeit nicht bevorzugt: Referenzluft ist {why}")
 
         metadata.append({
             "room_key": plan.get("room_key"),

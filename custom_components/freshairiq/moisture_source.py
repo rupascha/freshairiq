@@ -160,6 +160,118 @@ def ventilated_moisture_balance(
     )
 
 
+# Slowly drying laundry (configured source "laundry_drying"): a separate, longer trend of the real humidity reports
+# (``humidity_reported_at``), next to the fast 3–8 minute baseline. Battery sensors report every few minutes or less
+# often; there is no short reporting deadline – only distinct reports count, at most TREND_MAX_POINTS of the last
+# TREND_WINDOW_MIN, only while every outside opening is closed (an airing starts a new trend).
+TREND_WINDOW_MIN = 120.0
+TREND_MAX_POINTS = 40
+TREND_MIN_REPORTS = 4
+TREND_MIN_SPAN_MIN = 20.0
+TREND_MIN_SPAN_AFTER_AIRING_MIN = 15.0   # a renewed, sustained rise after an airing is an additional clue
+TREND_MIN_AH_RISE_G_M3 = 0.30            # above quantisation and noise (~0.1 g/m³)
+TREND_MIN_RATE_ML_MIN = 1.0              # net water into the closed room
+TREND_MAX_STEP_G_M3 = 0.5                # one larger step is a jump, not drying laundry
+TREND_MAX_STEP_SHARE = 0.5               # no single step carries half of the rise
+TREND_MIN_MONOTONIC = 0.75
+TREND_MAX_TEMP_RISE_C = 0.6              # no meaningful heat source
+TREND_RECENT_SHARE = 0.6                 # the latest reports still rise at least this share of the whole trend
+TREND_MAX_REPORT_AGE_MIN = 60.0          # a sensor that stopped reporting ends the trend (no short deadline)
+TREND_MESSAGE = "Wäsche trocknen erkannt. Die absolute Feuchte steigt über längere Zeit gleichmäßig ohne deutliche Wärmequelle; FreshAirIQ berücksichtigt die zusätzliche Feuchtelast."
+
+
+def _record_trend(memory: dict[str, Any], *, now: datetime, reported_at: Any, ah: float, temp: float, window_open: bool) -> list[dict[str, Any]]:
+    """Keep the real humidity reports of the closed room (bounded; older stored states have none)."""
+    raw = memory.get("moisture_source_trend")
+    points = [x for x in raw if isinstance(x, dict)] if isinstance(raw, list) else []
+    if window_open:
+        points = []
+        memory["moisture_source_trend_from"] = "open"
+    else:
+        # a new trend starts with the confirmed close: a value reported before it (still the airing) is never taken
+        if memory.get("moisture_source_trend_from") == "open":
+            memory["moisture_source_trend_from"] = now.isoformat()
+        start, at = _dt(memory.get("moisture_source_trend_from")), _dt(reported_at)
+        if at is not None and at <= now and (start is None or at >= start) and (not points or (_dt(points[-1].get("at")) or now) < at):
+            points.append({"at": at.isoformat(), "ah": round(float(ah), 4), "temp": round(float(temp), 3)})
+    cutoff = now - timedelta(minutes=TREND_WINDOW_MIN)
+    points = [x for x in points if (_dt(x.get("at")) or cutoff) > cutoff][-TREND_MAX_POINTS:]
+    memory["moisture_source_trend"] = points
+    return points
+
+
+def _slope(rows: list[tuple[float, float]]) -> float:
+    """Least-squares slope (per minute) of (minute, value) rows."""
+    mean_t = sum(t for t, _ in rows) / len(rows)
+    mean_v = sum(v for _, v in rows) / len(rows)
+    den = sum((t - mean_t) ** 2 for t, _ in rows)
+    return sum((t - mean_t) * (v - mean_v) for t, v in rows) / den if den else 0.0
+
+
+def laundry_trend(points: list[dict[str, Any]], *, now: datetime, volume_m3: float, after_airing: bool) -> dict[str, float] | None:
+    """A sustained, slow rise of the absolute humidity over the real reports – or None.
+
+    A single jump, noise and a rebound that flattens out again (walls releasing moisture after an airing) do not
+    qualify: every step stays small, the rise is spread over the reports, and the latest reports still rise.
+    """
+    rows: list[tuple[datetime, float, float]] = []
+    for point in points:
+        at = _dt(point.get("at"))
+        if at is None:
+            continue
+        try:
+            rows.append((at, float(point.get("ah")), float(point.get("temp"))))
+        except (TypeError, ValueError):
+            continue
+    if len(rows) < TREND_MIN_REPORTS or (now - rows[-1][0]).total_seconds() / 60.0 > TREND_MAX_REPORT_AGE_MIN:
+        return None
+    start = rows[0][0]
+    span = (rows[-1][0] - start).total_seconds() / 60.0
+    if span < (TREND_MIN_SPAN_AFTER_AIRING_MIN if after_airing else TREND_MIN_SPAN_MIN):
+        return None
+    steps = [b[1] - a[1] for a, b in zip(rows, rows[1:])]
+    rise = rows[-1][1] - min(r[1] for r in rows)
+    series = [((r[0] - start).total_seconds() / 60.0, r[1]) for r in rows]
+    slope = _slope(series)
+    recent = _slope(series[-3:])
+    rate = slope * max(float(volume_m3), 0.0)
+    if (
+        rise < TREND_MIN_AH_RISE_G_M3 or rate < TREND_MIN_RATE_ML_MIN
+        or max(steps) > TREND_MAX_STEP_G_M3 or max(steps) > TREND_MAX_STEP_SHARE * rise
+        or sum(step >= -0.02 for step in steps) / len(steps) < TREND_MIN_MONOTONIC
+        or rows[-1][2] - rows[0][2] > TREND_MAX_TEMP_RISE_C
+        or recent < TREND_RECENT_SHARE * slope or steps[-1] < -0.02
+    ):
+        return None
+    return {"rate_ml_min": rate, "rise_g_m3": rise, "span_min": span}
+
+
+def _laundry_path(memory: dict[str, Any], *, now: datetime, configured_sources: Any, reported_at: Any, ah: float, temp: float,
+                  volume_m3: float, window_open: bool, active_before: bool, found: tuple[Any, Any, Any, Any, Any]) -> tuple[Any, Any, Any, Any, Any]:
+    """The longer trend of drying laundry, next to the fast path (identified source, label, message, confidence, rate)."""
+    if MOISTURE_SOURCE_LAUNDRY_DRYING not in (configured_sources or []):
+        for key in ("moisture_source_trend", "moisture_source_trend_from"):
+            memory.pop(key, None)  # only a room with drying laundry keeps the longer history
+        return found
+    points = _record_trend(memory, now=now, reported_at=reported_at, ah=ah, temp=temp, window_open=window_open)
+    last_open, first = _dt(memory.get("moisture_source_last_open_at")), _dt(points[0].get("at")) if points else None
+    after_airing = bool(last_open and first and 0 <= (first - last_open).total_seconds() / 60.0 <= TREND_WINDOW_MIN)
+    trend = laundry_trend(points, now=now, volume_m3=volume_m3, after_airing=after_airing)
+    if trend is None or memory.get("moisture_source_last_positive_at") == now.isoformat():
+        return found
+    # the slow path keeps the source on while the latest reports still rise; when the rise stops it ends through the
+    # same hysteresis as the fast path (six quiet minutes)
+    memory["moisture_source_detection"] = "signature"
+    memory["moisture_source_last_positive_at"] = now.isoformat()
+    if not active_before:
+        memory["moisture_source_started_at"] = now.isoformat()
+    memory["moisture_source_active"] = True
+    memory["moisture_source_last_ended_at"] = None
+    confidence = int(_bounded(60 + trend["rise_g_m3"] * 10 + (6 if after_airing else 0), 60, 85))
+    return (MOISTURE_SOURCE_LAUNDRY_DRYING, _LABELS[MOISTURE_SOURCE_LAUNDRY_DRYING], TREND_MESSAGE, confidence,
+            max(float(found[4]), trend["rate_ml_min"]))
+
+
 def _identify_source(matches: list[str]) -> tuple[str, str | None, str]:
     """Name an activity only when exactly one source-specific signature matches."""
     if len(matches) != 1:
@@ -205,6 +317,7 @@ def update_moisture_source(
     cross_ventilation: bool,
     configured_sources: list[str] | tuple[str, ...] | None,
     device_phase: str | None = None,
+    humidity_reported_at: Any = None,
 ) -> dict[str, Any]:
     """Update and return moisture-source state for one room.
 
@@ -291,6 +404,7 @@ def update_moisture_source(
         window_open=window_open,
     )
 
+    identified_source, label, source_message, confidence, source_rate = _laundry_path(memory, now=now, configured_sources=configured_sources, reported_at=humidity_reported_at, ah=absolute_humidity_g_m3, temp=temperature_c, volume_m3=volume_m3, window_open=window_open, active_before=active_before, found=(identified_source, label, source_message, confidence, source_rate))
     identified_source, label, source_message, confidence = _device_signal(
         memory, now=now, phase=device_phase, active_before=active_before, identified_source=identified_source,
         label=label, source_message=source_message, confidence=confidence)

@@ -8,9 +8,11 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
+    CONF_AUTOMATION_LOCK_ENTITY,
     CONF_CONTACT_REFERENCE_HUMIDITIES,
     CONF_CONTACT_REFERENCE_TEMPERATURES,
     CONF_OUTDOOR_HUMIDITY,
@@ -21,6 +23,7 @@ from .const import (
     CONF_ROOMS,
     CONF_ROOM_CLIMATE,
     CONF_ROOM_CO2,
+    CONF_ROOM_DEHUMIDIFIER,
     CONF_ROOM_MOLD_INDICATOR,
     CONF_ROOM_DISHWASHER_SIGNAL,
     CONF_ROOM_EXHAUST_FAN,
@@ -37,7 +40,9 @@ from .const import (
     SESSION_CLOSE_CONFIRM_SECONDS,
     SESSION_END_MEASUREMENT_WAIT_SECONDS,
 )
+from .actuator_control import lock_entities
 from .climate_sources import entity_ids
+from .intervention import dehumidifier_running
 from .live_settings import DIAGNOSTICS_OPTION_KEYS, changed_option_keys, optional_room_sensors, room_structure
 from .coordinator_contacts import _contact_ids
 from .coordinator_sources import _state_report_timestamp
@@ -55,13 +60,13 @@ class CoordinatorListenersMixin:
     def _required_source_groups(self) -> list[tuple[str, list[str]]]:
         """Return required source groups; redundant room sensors form one group."""
         groups: list[tuple[str, list[str]]] = []
-        for key, entity_id in (
+        for key, configured in (
             ("outdoor_weather", self.entry.data.get(CONF_OUTDOOR_WEATHER)),
-            ("outdoor_temperature", self.entry.data.get(CONF_OUTDOOR_TEMPERATURE)),
+            ("outdoor_temperature", self.entry.data.get(CONF_OUTDOOR_TEMPERATURE)),  # 02a: one or several sensors
             ("outdoor_humidity", self.entry.data.get(CONF_OUTDOOR_HUMIDITY)),
         ):
-            if entity_id:
-                groups.append((key, [str(entity_id)]))
+            if entity_ids(configured):
+                groups.append((key, entity_ids(configured)))
         rooms = self.entry.data.get(CONF_ROOMS, [])
         if isinstance(rooms, list):
             for index, room in enumerate(rooms):
@@ -109,6 +114,9 @@ class CoordinatorListenersMixin:
             _LOGGER.debug("Could not fire FreshAirIQ automation events", exc_info=True)
 
     async def async_start_listeners(self) -> None:
+        # 0.26.7.3: a lock source saved by an earlier version while its status entity stayed disabled. This runs
+        # before the platforms are set up, so the entity is added at once; no reload is needed.
+        self._enable_configured_room_sensors(lock_only=True)
         await self.telemetry.async_start()
         add_listener = getattr(self, "async_add_listener", None)
         if self._unsub_automation_events is None and callable(add_listener):
@@ -148,11 +156,17 @@ class CoordinatorListenersMixin:
         async_sync_missing_entity_issue(self.hass, self.entry)
         await self.async_request_refresh()
 
-    def _enable_configured_room_sensors(self) -> bool:
-        """Enable a room's shading / moisture-source sensor once the room uses it."""
+    def _enable_configured_room_sensors(self, *, lock_only: bool = False) -> bool:
+        """Enable a room's shading / moisture-source sensor once the room uses it.
+
+        0.26.7.3: also the automation lock status once a lock source is saved. Only a disable by the
+        integration is lifted; an entity the user switched off stays off.
+        """
         registry = er.async_get(self.hass)
         enabled = False
-        for suffix, configured in optional_room_sensors(self.entry.data).items():
+        wanted = {} if lock_only else optional_room_sensors(self.entry.data)
+        wanted["automation_lock"] = bool(lock_entities(self.entry.options.get(CONF_AUTOMATION_LOCK_ENTITY)))
+        for suffix, configured in wanted.items():
             entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{self.entry.entry_id}_{suffix}")
             entry = registry.async_get(entity_id) if entity_id else None
             if configured and entry is not None and entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
@@ -164,8 +178,8 @@ class CoordinatorListenersMixin:
         """All entities whose change triggers a refresh, and the opening contacts among them."""
         entities: set[str] = set()
         contacts: set[str] = set()
-        for entity_id in (self.entry.data.get(CONF_OUTDOOR_WEATHER), self.entry.data.get(CONF_OUTDOOR_TEMPERATURE), self.entry.data.get(CONF_OUTDOOR_HUMIDITY)):
-            if entity_id: entities.add(entity_id)
+        for configured in (self.entry.data.get(CONF_OUTDOOR_WEATHER), self.entry.data.get(CONF_OUTDOOR_TEMPERATURE), self.entry.data.get(CONF_OUTDOOR_HUMIDITY)):
+            entities.update(entity_ids(configured))
         entities.update(entity_ids(self.entry.data.get(CONF_POLLEN_ENTITY)))
         entities.update(entity_ids(self.entry.data.get(CONF_OUTDOOR_PM25_ENTITY)))
         options = self.options
@@ -184,6 +198,8 @@ class CoordinatorListenersMixin:
             # exhaust_fan is legacy-scalar compatible but may now contain multiple
             # fan/switch entities (including separate hardware stage entities).
             entities.update(entity_ids(room.get(CONF_ROOM_EXHAUST_FAN)))
+            if room.get(CONF_ROOM_DEHUMIDIFIER):  # issue #34: its running state
+                entities.add(str(room[CONF_ROOM_DEHUMIDIFIER]))
             for key, enabled in optional_sensor_keys:
                 if enabled and room.get(key):
                     entities.add(room[key])
@@ -261,7 +277,7 @@ class CoordinatorListenersMixin:
             *entity_ids(cfg.get(CONF_ROOM_TEMPERATURE)), *entity_ids(cfg.get(CONF_ROOM_HUMIDITY)),
             cfg.get(CONF_ROOM_REFERENCE_TEMPERATURE), cfg.get(CONF_ROOM_REFERENCE_HUMIDITY),
             active_reference_temperature, active_reference_humidity,
-            self.entry.data.get(CONF_OUTDOOR_TEMPERATURE),
+            *entity_ids(self.entry.data.get(CONF_OUTDOOR_TEMPERATURE)),
             self.entry.data.get(CONF_OUTDOOR_HUMIDITY),
             self.entry.data.get(CONF_OUTDOOR_WEATHER),
         ):
@@ -378,6 +394,31 @@ class CoordinatorListenersMixin:
             mem["session_close_humidity_feedback"] = True
         return int(bool(mem.get("session_close_temperature_feedback"))) + int(bool(mem.get("session_close_humidity_feedback")))
 
+    def _note_dehumidifier_run(self, entity_id: str, new_state: Any, old_state: Any = None) -> None:
+        """Issue #34: a dehumidifier run is noted at its state event (start or end of the run), so a short on/off
+        before the first evaluation of an airing and a device that stops right after the window was opened count
+        as well; the session start compares this time with the physical opening."""
+        running = new_state is not None and dehumidifier_running(entity_id, new_state.state, new_state.attributes)
+        stopped = not running and old_state is not None and dehumidifier_running(entity_id, old_state.state, old_state.attributes)
+        if not running and not stopped:
+            return
+        # the time the activity changed: a humidifier that stays "on" and only switches its action idle/drying
+        # changes last_updated, not last_changed
+        stamp = next((value for value in (getattr(new_state, "last_updated", None), getattr(new_state, "last_changed", None))
+                      if isinstance(value, datetime)), None)
+        stamp = (stamp or dt_util.utcnow()).isoformat()
+        rooms = self.store.data.get("rooms") or {}
+        noted = False
+        for room in self.entry.data.get(CONF_ROOMS, []):
+            mem = rooms.get(room.get("key")) if room.get(CONF_ROOM_DEHUMIDIFIER) == entity_id else None
+            if isinstance(mem, dict):
+                mem["dehumidifier_run_at"] = stamp
+                noted = True
+                if mem.get("session_active"):
+                    mem["session_dehumidifier_seen"] = True
+        if noted:
+            self.hass.async_create_task(self.store.async_save_deferred())
+
     @callback
     def _async_source_changed(self, event: Any) -> None:
         self.robustness.source_event()
@@ -387,6 +428,7 @@ class CoordinatorListenersMixin:
         # pending callback is cancelled. This prevents a brief accidental close
         # from ending/overwriting a still-running ventilation session.
         entity_id = str((event.data or {}).get("entity_id") or "")
+        self._note_dehumidifier_run(entity_id, (event.data or {}).get("new_state"), (event.data or {}).get("old_state"))
         if entity_id in self._contact_entities:
             previous = self._contact_confirm_unsubs.pop(entity_id, None)
             if previous:

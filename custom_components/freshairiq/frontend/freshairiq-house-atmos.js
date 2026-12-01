@@ -6,6 +6,8 @@ const r3 = v => Math.round(v * 1000) / 1000;
 const P = p => `${r3(p[0])},${r3(-p[1])}`;
 const num = v => (v == null || v === "" || typeof v === "boolean" ? NaN : Number(v));
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+// attribute values reach the card through innerHTML (HACS review): escaped like everywhere else
+const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // a fixed sequence of "random" numbers: the same plan always looks the same, a redraw never jumps
 const seq = seed => { let x = seed >>> 0 || 1; return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); };
 
@@ -247,7 +249,7 @@ export function weatherSvg(sky, frame, wind, northDeg, px, mask, under = null) {
   // the weather mode (``under.flash``: "full" or "dynamic", see FLASH)
   if (sky.thunder && under) under.html += `<div class="wx flash" style="${underBox(under, frame.minX, -frame.maxY, W, H)};animation-delay:${loopDelay(t, (FLASH[under.flash] || FLASH.dynamic).cycle)}s"></div>`;
   else if (sky.thunder) out += `<rect class="wx flash" x="${r3(frame.minX)}" y="${r3(-frame.maxY)}" width="${r3(W)}" height="${r3(H)}"/>`;
-  return out ? `<g class="weather" data-weather="${sky.condition || ""}" mask="url(#${mask})" pointer-events="none">${out}</g>` : "";
+  return out ? `<g class="weather" data-weather="${esc(sky.condition)}" mask="url(#${mask})" pointer-events="none">${out}</g>` : "";
 }
 
 // 0.26.7.2: the falling weather on one canvas per card, under the plan. Every drop, flake or hail stone is a particle of its own:

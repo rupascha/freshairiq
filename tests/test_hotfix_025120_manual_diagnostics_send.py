@@ -37,5 +37,7 @@ def test_support_upload_keeps_detailed_export_and_user_message_together():
     method = telemetry.split('async def async_submit_support_diagnostics', 1)[1].split('async def async_maybe_upload', 1)[0]
     assert 'exported = await self.recorder.async_export()' in method
     assert '"user_message": text' in method
-    assert '"diagnostics": exported' in method
+    # HACS review (0.26.7.3): the support package is redacted like the automatic upload.
+    assert 'build_analysis_export,' in method
+    assert '"diagnostics": {**metadata, "records": records}' in method
     assert 'len(text) > SUPPORT_DIAGNOSTICS_MESSAGE_MAX_CHARS' in method

@@ -123,3 +123,11 @@ def test_card_room_views_follow_the_house_aligned_value():
     assert card.count("roomActionLabel(r)") >= 3  # room tile, recommendation row, decision room list
     assert 'houseHoldsRoom ? "Lüften möglich · noch warten"' in card  # room detail
     assert '["Lüften möglich · noch warten", "Airing possible · wait for now"]' in card
+
+
+def test_on_demand_payload_carries_the_14_day_statistics_for_a_dashboard_without_live_channel():
+    rooms = {"a": {**_room("a"), "history_14d": [{"date": "2026-11-26", "sessions": 2, "removed_ml": 310.0}]},
+             "b": {key: value for key, value in _room("b").items() if key != "history_14d"}}
+    payload = room_history_payload(rooms)["rooms"]
+    assert payload["a"]["history_14d"] == rooms["a"]["history_14d"]
+    assert payload["b"]["history_14d"] is None  # not known: shown as unavailable, never as zero

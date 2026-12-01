@@ -52,8 +52,8 @@ NATIVE_OPTION_KEYS = frozenset({
     "notify_night", "notify_learning", "notification_cooldown_min",
     "notify_status_messages", "action_reminder_min",
     "suppress_notifications_at_night", "notify_only_when_home", "notify_important_when_away",
-    # automation lock (0.26.7.0)
-    "automation_lock_entity",
+    # automation lock (0.26.7.0; several sources and the notification pause 0.26.7.3)
+    "automation_lock_entity", "automation_lock_pauses_notifications",
     # statistics / optional diagnostics sharing
     "statistics_days", "diagnostics_reporting_mode", "diagnostics_consent",
     "diagnostics_include_client_context",

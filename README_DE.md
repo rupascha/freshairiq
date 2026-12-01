@@ -1,289 +1,285 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/freshairiq-logo.png" alt="FreshAirIQ-Logo" width="200">
+</p>
+
 # FreshAirIQ
 
-📄 This page keeps its earlier address so that existing links still work. The FreshAirIQ documentation is written in English; the main page is **[README.md](README.md)**.
+[English](https://github.com/rupascha/freshairiq/blob/main/README.md) · **Deutsch**
+
+FreshAirIQ zeigt dir in Home Assistant, wann und wo sich Lüften lohnt und was es bringt – für einzelne Räume, eine Etage oder das ganze Zuhause. Während ein Fenster offen ist, siehst du, wie viel Feuchtigkeit schon hinaus ist, und FreshAirIQ sagt dir, wann das Fenster wieder zu kann.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/freshairiq-branding-official-en.png" alt="FreshAirIQ – Intelligent Home Climate" width="720">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_marketplace_de.png" alt="FreshAirIQ-Hauskarte während einer Lüftung: Wohnen und Küche „Weiterlüften“, bisher etwa 186 ml entfernt, noch 7 Minuten; der geschätzte Luftweg führt durch das Wohnzimmerfenster hinein, durch die Küchentür und aus dem Küchenfenster hinaus (Demo-Daten)" width="680">
+</p>
+<p align="center"><sub>Die Hauskarte dieser Version mit Demo-Daten. Der Luftweg ist eine Schätzung aus Wind, Fassade und Fensterzustand – keine Messung.</sub></p>
+
+Ich entwickle FreshAirIQ in meiner Freizeit und stelle es kostenlos zur Verfügung. Wenn dir FreshAirIQ im Alltag hilft und du meine Arbeit unterstützen möchtest, freue ich mich über einen Kaffee.
+
+<p align="center">
+  <a href="https://buymeacoffee.com/freshairiq"><img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/buy_me_a_coffee.png" alt="Spendiere mir einen Kaffee (Buy me a coffee)" width="220"></a>
 </p>
 
-<p align="center"><strong>Your home can tell you when ventilation is actually worthwhile.</strong></p>
+**Inhalt:** [Schnellstart](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#schnellstart-ein-raum) · [Drei Dashboard-Karten](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#drei-dashboard-karten) · [Funktionen](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#funktionen) · [Voraussetzungen](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#voraussetzungen) · [Installation](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#installation-mit-hacs-und-dem-marketplace) · [Fensterkontakte](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#fensterkontakte-2-zustand-3-zustand--oder-zwei-kontakte-an-einem-fenster) · [Diagnose & Datenschutz](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#diagnose--datenschutz) · [Projektstatus](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#projektstatus)
 
-FreshAirIQ is a Home Assistant integration for intelligent, explainable ventilation decisions. Instead of merely displaying relative humidity, it combines **absolute humidity, the amount of water in room air, indoor/outdoor climate, room volume, window states, weather, temperature trends, presence, and learned building behavior** into a concrete recommendation.
+## Schnellstart: ein Raum
 
-**Wait → Ventilate → Keep ventilating → Close.** For individual rooms, floors, or the whole home.
+1. **Installation öffnen:** [FreshAirIQ in deinem Home Assistant öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration) (ab Home Assistant 2026.11 im Marketplace, davor in HACS), installieren und Home Assistant neu starten. Andere Wege: [Installation](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#installation-mit-hacs-und-dem-marketplace).
+2. **Einen Raum einrichten:** **Einstellungen → Geräte & Dienste → Integration hinzufügen → FreshAirIQ**, dann den Raum anlegen (bei der Einrichtung oder später über *Konfigurieren*). Du brauchst einen Innentemperatursensor, einen Sensor für die relative Luftfeuchte, das Raumvolumen (oder Länge, Breite und Höhe) und eine Außenreferenz – eine lokale `weather.*`-Entität oder einen oder mehrere Außentemperatursensoren und einen Außenfeuchtesensor.
+   Fenster- und Türkontakte sind für die Klimaberechnung optional: Mit ihnen erkennt und bewertet FreshAirIQ eine Lüftung direkt; ein Raum ohne eigenen Kontakt bleibt im Modell und kann, so eingerichtet, über einen verbundenen Raum gelüftet werden. Ebenfalls optional: ein CO₂-Sensor, Aktoren (Rollläden, Ablüfter) und die automatische Diagnose (nur mit deiner Zustimmung).
+3. **Erste Empfehlung ansehen:** eine der [drei Dashboard-Karten](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#drei-dashboard-karten) – **Hauskarte**, **Classic** oder **Freshy** – zu einem Dashboard hinzufügen (*Dashboard bearbeiten → Karte hinzufügen*) oder `sensor.<raum>_aktion` ansehen.
 
-> [!IMPORTANT]
-> ## 🧪 Public beta
-> FreshAirIQ is starting its public beta. To begin with, we are looking for around 20 German-speaking Home Assistant households with different buildings, sensors, and ventilation habits. Feedback and errors can be submitted directly from FreshAirIQ to the diagnostics hub.
->
-> **Beta diagnostics:** pseudonymized automatic diagnostics are sent **only after your explicit consent**. After the update the dashboard card asks admins once: “Share diagnostics?” – until then nothing is uploaded automatically. You can change the decision at any time under Settings → Privacy & diagnostics or Devices & services → FreshAirIQ → Configure. Once you agree, the default cadence is **“Daily at night”** and coarse **device/browser context** is included so Android, iOS, browser and rendering problems can be told apart; both can be changed.
+Details: [Fensterkontakte](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#fensterkontakte-2-zustand-3-zustand--oder-zwei-kontakte-an-einem-fenster) · [Automationen](https://github.com/rupascha/freshairiq/blob/main/docs/AUTOMATIONEN.md) · [Anleitung Hauskarte](https://github.com/rupascha/freshairiq/blob/main/docs/HAUSKARTE.md) · [Diagnose & Datenschutz](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#diagnose--datenschutz)
 
 ---
 
-## Two dashboard styles – with Freshy by your side
+## Drei Dashboard-Karten
 
-The FreshAirIQ Community Dashboard card includes **two dashboard views**. In the dashboard configuration you can switch at any time between **Classic** and **FreshAirIQ IQ**. You can keep the familiar classic presentation or use the more visual FreshAirIQ interface – both views remain available.
+FreshAirIQ bringt drei Karten mit. Alle zeigen dieselben Entscheidungen der Integration – Entitäten, Empfehlungen, Benachrichtigungen und Automationen hängen nicht davon ab, welche Karte du nutzt.
 
-> [!NOTE]
-> **Experimental FreshAirIQ IQ / Freshy dashboard:** This dashboard is still in an experimental phase. Its graphics, animations, layout, and visual presentation may change from version to version while the design is being refined. The **Classic** dashboard remains available as the more established view.
+### Hauskarte – dein Zuhause auf einen Blick
 
-### Colours & theme
-
-By default the card keeps its own dark FreshAirIQ design. With **Colours & theme → Home Assistant theme** in the card editor (YAML: `freshairiq_design: auto`; the older `theme: auto` still works, and a named Home Assistant theme in `theme:` – e.g. `theme: FrostedGlass` – now also makes the card follow that theme) it uses background, border, radius, shadow, text and accent colours of your active Home Assistant theme – glass themes with a transparent background included. Coloured hints are adjusted to the theme's text colour so they stay readable on light and dark themes.
-
-For your own styling (theme, card-mod, UIX) the card reads CSS variables such as `--freshairiq-card-background`, `--freshairiq-card-border-radius`, `--freshairiq-text-color`, `--freshairiq-secondary-text-color`, `--freshairiq-overlay-rgb` (tiles and lines, e.g. `255,255,255`), `--freshairiq-accent` and `--freshairiq-color-ventilate`, `-wait`, `-close`, `-ok`, `-alert`. Styles from card-mod and UIX are kept on every refresh.
-
-FreshAirIQ also has its own mascot: **Freshy**. Freshy keeps an eye on your home's climate and makes the current situation easier to understand at a glance. During ventilation Freshy rides the wind, shortly before night Freshy gets ready for bed with a sleeping cap, and at night Freshy sleeps. Other states react to the current situation in your home as well.
+`custom:freshairiq-house-card` ist das Herzstück von FreshAirIQ: Sie zeichnet deine Räume auf deinen eigenen Grundriss, mit der Empfehlung jedes Raums, dem Zustand von Fenstern und Türen (offen, gekippt, geschlossen, Bestätigung läuft), dem geschätzten Luftweg durch offene Türen, Sonne und Wind. Eine breite Karte zeigt das lokale Wetter neben dem Grundriss; während einer Lüftung stehen oben links die bisher entfernte Feuchtigkeit und die Restzeit.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/00-freshy-dashboard.jpeg" alt="FreshAirIQ dashboard with Freshy" width="520">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_sunny_de.png" alt="Breite Hauskarte mit dem Wetter neben dem Grundriss: aktuelle Lage, Luftfeuchte, Luftdruck, Sonne und Wind (Demo-Daten)" width="720">
 </p>
-
-## FreshAirIQ in action
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/01-house-ventilation.jpeg" alt="FreshAirIQ whole-home ventilation with live forecast" width="520">
-</p>
-
-### One decision instead of a wall of measurements
-
-FreshAirIQ continuously evaluates the current situation and presents one primary recommendation. During ventilation it shows **how much moisture has already been removed**, the expected additional benefit of the next few minutes, the temperature trend, and when the useful endpoint is reached.
-
-The reasoning remains visible: thresholds, expected net effect, learned patterns, and forecast confidence are not hidden behind an opaque “AI says …”.
-
----
-
-## House map – your home at a glance (optional)
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_cross_ventilation_en.png" alt="House map: cross ventilation through the house (demo render)" width="620">
-</p>
-
-An **additional** card, `custom:freshairiq-house-card`, draws your FreshAirIQ rooms on your own floor plan. It adds to the dashboard card – entities, recommendations, notifications and automations stay exactly as they are.
 
 | | |
 | --- | --- |
-| <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_sunny_en.png" alt="Sunny day on the house map" width="300"> | <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_strong_wind_en.png" alt="Strong wind around the house" width="300"> |
-| **Sun and weather** – the sun stands where `sun.sun` reports it, turned by your plan's north | **Wind** – a modelled wind field around the house, calm to stormy, with gusts |
-| <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_airing_en.png" alt="Active airing in the bathroom" width="300"> | <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_editor_90_locks_en.png" alt="Editor with lengths, angles, 90° and locks" width="300"> |
-| **Active airing** – fresh air at the open window, removable moisture and time left | **Editor** – one wall at a time, 90° corners, locked lengths and angles |
+| <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_cross_ventilation_de.png" alt="Querlüftung durch das Haus (Demo-Darstellung)" width="300"> | <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_strong_wind_de.png" alt="Starker Wind um das Haus" width="300"> |
+| **Querlüftung** – Räume lüften gemeinsam, mit dem geschätzten Weg der Luft | **Wind** – ein modelliertes Windfeld um das Haus, von still bis stürmisch, mit Böen |
+| <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_airing_de.png" alt="Laufende Lüftung im Bad" width="300"> | <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_editor_90_locks_de.png" alt="Editor mit Längen, Winkeln, 90° und Sperren" width="300"> |
+| **Laufende Lüftung** – Frischluft am offenen Fenster, entfernbare Feuchtigkeit und Restzeit | **Editor** – Wand für Wand, 90°-Ecken, gesperrte Längen und Winkel |
 
-- Every room shows its state: wait, air now, keep airing, close – with the reason one tap away.
-- Honest window and door states (open, tilted, closed, delay) and presumed air paths through open doors; nothing is invented when data is missing.
-- Rooms measured one by one can be **fitted together** – preview first, nothing scaled, locked dimensions win:
+- Jeder Raum zeigt seinen Zustand: warten, jetzt lüften, weiterlüften, schließen – die Begründung ist einen Tipp entfernt. Ehrliche Fenster- und Türzustände; fehlen Daten, wird nichts erfunden.
+- Grundrissvorschlag aus deinen FreshAirIQ-Räumen, Grundrissvorlage (Bild hochladen, Räume antippen), Etagen als Schaltflächen; mehrere Karten können verschiedene Etagen zeigen.
+- Einzeln vermessene Räume lassen sich **zusammenfügen** – erst eine Vorschau, nichts wird skaliert, gesperrte Maße haben Vorrang:
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_join_before_en.png" alt="Rooms before fitting together" width="300">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_join_after_en.png" alt="Rooms after fitting together" width="300">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_join_before_de.png" alt="Räume vor dem Zusammenfügen" width="300">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/house_map_join_after_de.png" alt="Räume nach dem Zusammenfügen" width="300">
 </p>
 
-- Floor plan proposal from your FreshAirIQ rooms, floor plan template (upload a picture, tap the rooms), floors as buttons, readable floor names.
+Anleitung: **[docs/HAUSKARTE.md](https://github.com/rupascha/freshairiq/blob/main/docs/HAUSKARTE.md)**
 
-Guide: **[docs/HOUSE_MAP_GUIDE.md](docs/HOUSE_MAP_GUIDE.md)** · German guide: **[docs/HAUSKARTE.md](docs/HAUSKARTE.md)**
+<sub>Bilder: mit dem Kartencode dieser Version und Demo-Daten erzeugt (Demo-Räume, keine echte Installation).</sub>
 
-<sub>Pictures: rendered from the card code of this release with demo data (demo rooms, no real installation).</sub>
+### Classic – die ausführliche Karte
 
----
-
-## What makes FreshAirIQ different
-
-| Feature | What FreshAirIQ does with it |
-| --- | --- |
-| **Absolute humidity & water balance** | Converts humidity to g/m³ and, together with room volume, into an understandable amount of water vapor in ml. |
-| **Dynamic ventilation recommendations** | Evaluates the expected real benefit instead of relying only on a fixed RH threshold. |
-| **Room, floor & whole-home ventilation** | Determines whether rooms should be handled individually or as a coordinated group. |
-| **Live balance** | Tracks actual humidity and temperature changes during ventilation. |
-| **Closing at the right time** | Closes once the room's goals are reached or the benefit of the next five minutes is confirmed used up – also with battery sensors that report temperature and humidity at different times. While the window stays open, the room says what the close is still waiting for. |
-| **Short-term forecast** | Simulates 5–120 minutes and estimates the efficient endpoint within the forecast window. |
-| **Night strategy** | Forecasts conditions through the night using occupancy, outdoor air, and learned night patterns. |
-| **Mould IQ** | Provides a conservative surface-RH indicator and highlights rooms that deserve attention. |
-| **Energy & cost context** | Estimates temperature loss and reheating energy for the configured heating system. |
-| **Presence & guests** | Adapts moisture forecasts to expected occupancy and overnight guests. |
-| **Additional sensors** | Can use CO₂, VOC/TVOC, PM2.5, pollen, illuminance, wind, and other contextual data. |
-| **Explainable decisions** | Shows reasons, data quality, learning maturity, and forecast confidence. |
-| **Persistent learning** | Learns real room behavior and routines from suitable observations without silently changing user thresholds. |
-
----
-
-## Every room has its own physics
+Die Ansicht **Classic** der FreshAirIQ-Karte (`custom:freshairiq-card`) ist die ausführliche Karte: die Empfehlung mit Gründen und Schwellen, die Live-Bilanz während einer Lüftung, Raumdaten (Temperatur, Luftfeuchte, absolute Feuchte, Wasser in der Raumluft, Schimmelindikator, Lernstand), das Lüftungsprotokoll mit Export als PDF oder CSV, der Verlauf und die Lernansichten von IQ2.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/02-room-overview.jpeg" alt="FreshAirIQ room overview" width="520">
-</p>
-
-FreshAirIQ does not treat rooms as identical boxes. Volume, sensor readings, windows, orientation, learned air exchange, and previous ventilation results are tracked per room. A small guest WC can therefore behave differently from a large open-plan living area or basement room.
-
-The room view combines room climate, absolute humidity, water content, mould indicator, and learning status. Rooms can also be configured as observation-only rooms without influencing the whole-home decision.
-
----
-
-# FreshAirIQ Intelligence 2.0
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/03-intelligence-overview.jpeg" alt="FreshAirIQ Intelligence 2.0 learning overview" width="520">
-</p>
-
-FreshAirIQ deliberately separates **experience maturity** from **forecast quality**. A large number of measurements does not automatically make a model good. FreshAirIQ therefore counts independent days, ventilation sessions, and robust outcome comparisons, while separately showing how closely forecasts matched reality.
-
-### Four learning areas
-
-**Your home** learns room physics, moisture buffering, and whole-home ventilation strategies. **Forecasts & learning** corrects live forecasts, compares predictions with real outcomes, and evaluates alternative shadow models in parallel. **Your habits** learns daily routines, adopted strategies, and personal context. **Long-term learning** collects night and seasonal experience slowly across genuinely different days and seasons.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/05-learning-home.jpeg" alt="FreshAirIQ learning room physics and moisture buffering" width="430">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/01-house-ventilation.jpeg" alt="Classic-Karte während einer Hauslüftung (Demo-Daten)" width="380">
   &nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/06-learning-forecast.jpeg" alt="FreshAirIQ forecasts and shadow learning" width="430">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/02-room-overview.jpeg" alt="Raumübersicht der Classic-Karte" width="380">
 </p>
 
-### Learning has to become measurably better
+### Freshy – experimentell
 
-FreshAirIQ validates its learned forecast model against real outcomes and a frozen baseline model. Model generations can be replayed under comparable conditions. MAE, directional accuracy, independent ventilation sessions, different days, and statistical uncertainty remain visible.
+Die Ansicht **FreshAirIQ IQ** mit dem Maskottchen **Freshy** ist die einzige experimentelle Karte. Freshy macht die aktuelle Lage auf einen Blick verständlich: Beim Lüften reitet Freshy auf dem Wind, vor der Nacht setzt Freshy eine Schlafmütze auf, nachts schläft Freshy. Grafik und Aufbau können sich noch von Version zu Version ändern. Eine kommende Überarbeitung macht Freshy kompakter, sodass nur noch die Informationen erscheinen, die gerade wichtig sind. Im Karteneditor kannst du jederzeit zwischen Classic und FreshAirIQ IQ wechseln.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/04-model-quality.jpeg" alt="FreshAirIQ model quality and diagnostics" width="520">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/00-freshy-dashboard.jpeg" alt="Ansicht FreshAirIQ IQ mit Freshy (experimentell)" width="420">
 </p>
 
-The learning system is not allowed to simply claim improvement: meaningful learning effectiveness requires multiple independent ventilation sessions on different days and conservative evidence rules.
+### Farben & Design
+
+Standardmäßig behalten die Karten ihr eigenes dunkles FreshAirIQ-Design. Mit **Farben & Design → Home-Assistant-Design** im Karteneditor (YAML: `freshairiq_design: auto`; das ältere `theme: auto` funktioniert weiter, und ein benanntes Home-Assistant-Design in `theme:` – z. B. `theme: FrostedGlass` – lässt die Karte ebenfalls diesem Design folgen) übernehmen sie Hintergrund, Rahmen, Radius, Schatten, Text- und Akzentfarben deines aktiven Home-Assistant-Designs – auch Glas-Designs mit transparentem Hintergrund. Farbige Hinweise werden an die Textfarbe des Designs angepasst und bleiben auf hellen und dunklen Designs lesbar.
+
+Für eigenes Styling (Design, card-mod, UIX) liest die Karte CSS-Variablen wie `--freshairiq-card-background`, `--freshairiq-card-border-radius`, `--freshairiq-text-color`, `--freshairiq-secondary-text-color`, `--freshairiq-overlay-rgb` (Kacheln und Linien, z. B. `255,255,255`), `--freshairiq-accent` und `--freshairiq-color-ventilate`, `-wait`, `-close`, `-ok`, `-alert`. Stile aus card-mod und UIX bleiben bei jeder Aktualisierung erhalten.
 
 ---
 
-## Making moisture tangible
+## Funktionen
+
+Für einen berechneten Raum nötig: Innentemperatur, relative Luftfeuchte, Raumvolumen (oder seine Maße) und eine Außenreferenz. Alles, was unten *optional* heißt, funktioniert ohne zusätzliche Hardware oder ergänzt das Ergebnis, wenn du sie hast.
+
+### Lüften
+
+FreshAirIQ gibt jedem Raum, jeder Etage oder dem ganzen Zuhause eine klare Empfehlung – **warten, jetzt lüften, weiterlüften, schließen** – mit Gründen und Schwellen. Beim Lüften siehst du, wie viel Feuchtigkeit du schon hinausgelüftet hast, wie stark sich der Raum abkühlt und was das Wiederaufheizen voraussichtlich kostet. Die Kosten sind eine Schätzung auf Basis deiner Heizungsart (Wärmepumpe, Gas, Heizöl, Fernwärme oder elektrische Direktheizung) und des eingestellten Energiepreises.
+
+- Raum-, Etagen- und Hauslüftung, Querlüftung über verbundene Räume, Räume ohne eigenes Fenster werden über einen Nachbarraum gelüftet; Nachtstrategie und Kühlen durch Lüften im Sommer.
+- *Optional:* Benachrichtigungen an deine Mobile-Apps (wann lüften, wann schließen, Lüftung fertig, Schimmel, Sensorprobleme), mit Nachtruhe und nur bei Anwesenheit.
+
+### Rollläden und Sonnenschutz
+
+FreshAirIQ kann deine Rollläden beim Fensteröffnen automatisch hochfahren. Im Sommermodus („Sommer kühlen“) kann der Sonnenschutz die Rollläden schon vor direkter Sonne am Fenster schließen und wieder öffnen, wenn das Fenster im Schatten liegt. Beides arbeitet dort, wo du für den Raum die automatische Steuerung eingeschaltet hast; die automatische Steuerung lässt sich jederzeit pausieren. Einrichtung: [Automatische Steuerung](https://github.com/rupascha/freshairiq/blob/main/docs/AUTOMATIONEN.md#automatische-steuerung-ohne-blueprint-ab-02651).
+
+### Ansichten und Lüftungsprotokoll
+
+- Hauskarte, Classic und Freshy (siehe oben); Raumübersicht, 14-Tage-Verlauf und Wasser in der Raumluft je Raum.
+- Lüftungsprotokoll je Lüftung und je Tag – Export als PDF oder CSV.
+
+### Sensoren und Wetter
+
+- Außenreferenz aus einer lokalen `weather.*`-Entität oder eigenen Sensoren; mehrere Außentemperatursensoren werden gemittelt, ein ausgefallener bleibt außen vor.
+- *Optional:* Fenster- und Türkontakte (2-Zustand, 3-Zustand mit Kippstellung oder zwei kombinierte Kontakte), Öffnungsverzögerung, Fensterausrichtung und Wind, ein Referenzsensor je Fenster, mehrere Temperatur- oder Feuchtesensoren je Raum.
+- *Optional:* CO₂, VOC/TVOC, PM2,5 (innen und außen), Pollen mit Sperre, Helligkeit, der Schimmelindikator von Home Assistant.
+
+### IQ2 und Prognosen
+
+- Kurzfristprognose für 5–120 Minuten und das effiziente Ende einer Lüftung; Nachtprognose aus Belegung, Außenluft und gelernten Nachtmustern.
+- **FreshAirIQ Intelligence 2.0 (IQ2)** lernt aus geeigneten Beobachtungen die Physik jedes Raums, die Feuchtepufferung, Lüftungsstrategien und deine Gewohnheiten – deine Schwellen ändert es nie stillschweigend. Erfahrungsreife und Prognosequalität werden getrennt angezeigt.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/07-water-balance.jpeg" alt="Water in home air by room" width="520">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/03-intelligence-overview.jpeg" alt="IQ2-Übersicht: Wasser in der Luft, Lüftungsschwelle, Nachtprognose, 14-Tage-Verlauf und Lernfortschritt" width="300">
+  &nbsp;
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/05-learning-home.jpeg" alt="IQ2-Lernbereich „Dein Zuhause“: Raumphysik und Feuchtepufferung" width="300">
+  &nbsp;
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/06-learning-forecast.jpeg" alt="IQ2-Lernbereich „Prognosen & Lernen“: Prognoseprüfung und Schattenlernen" width="300">
 </p>
 
-Relative humidity depends on temperature and can be difficult to interpret by itself. FreshAirIQ additionally calculates **absolute humidity** and the resulting **amount of water in room air**. This makes it easier to understand where moisture is located and how much can realistically be removed through ventilation.
-
-Throughout the FreshAirIQ interface: **minus = moisture removed**, **plus = moisture added**.
-
----
-
-## Mould IQ – an early indicator, not a laboratory diagnosis
+Lernen muss messbar besser werden: FreshAirIQ prüft seine gelernte Prognose an echten Ergebnissen und an einem eingefrorenen Basismodell; unabhängige Lüftungen an verschiedenen Tagen und die statistische Unsicherheit bleiben sichtbar.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/08-mould-iq.jpeg" alt="FreshAirIQ Mould IQ" width="520">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/04-model-quality.jpeg" alt="IQ2-Modellqualität und Diagnose" width="380">
 </p>
 
-FreshAirIQ estimates a conservative surface RH from the available room climate and highlights noteworthy rooms. This can help identify persistently problematic climate conditions. Without an actual surface-temperature measurement at a specific building component, FreshAirIQ **cannot determine or rule out real mould growth**.
+**Wie viel besser die IQ2-Prognose ist – und wo der Nachweis endet.** Im veröffentlichten Vergleich ([docs/IQ2.md, Abschnitt 5](https://github.com/rupascha/freshairiq/blob/main/docs/IQ2.md#5-vergleich-6--70--71--iq2), Werkzeug [`tools/iq2_compare.py`](https://github.com/rupascha/freshairiq/blob/main/tools/iq2_compare.py), von jedem nachrechenbar) lief die Prognose auf 30 simulierten Häusern mit insgesamt 6.054 Lüftungen. Für den 15-Minuten-Horizont (3.840 Fälle) sank der mittlere absolute Fehler der Netto-Feuchteänderung von 26,99 ml auf 20,03 ml. Das sind synthetische Häuser, keine Felddaten. Bei 5 Minuten ist der Gewinn kleiner (12,06 → 11,18 ml), alle Modelle überschätzen kurze Horizonte (IQ2 bei 5 und 10 Minuten etwas stärker), und der kleinste simulierte Raum hat 14 m³ – kleinere Räume wie ein Bad unter 10 m³ liegen außerhalb des simulierten Bereichs.
+
+### Feuchte und Schimmelindikator
+
+- Absolute Feuchte in g/m³ und das Wasser in der Raumluft in ml; überall in FreshAirIQ gilt **minus = Feuchtigkeit entfernt**, **plus = Feuchtigkeit hinzugekommen**.
+- Schimmelindikator: eine vorsichtige Schätzung der Oberflächenfeuchte oder der Schimmelindikator von Home Assistant, wenn du einen auswählst. Ohne Messung der Oberflächentemperatur am Bauteil kann FreshAirIQ **echten Schimmelbefall weder feststellen noch ausschließen**.
+- *Optional:* Feuchtequellen wie Duschen oder die Spülmaschine.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/07-water-balance.jpeg" alt="Wasser in der Hausluft nach Räumen" width="380">
+  &nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/screenshots/de/08-mould-iq.jpeg" alt="Schimmelindikator je Raum" width="380">
+</p>
+
+### Anwesenheit und Gäste
+
+- Bewohner mit `person.*` oder `device_tracker.*` verknüpft; Kinder und Personen ohne Tracker bleiben berücksichtigt, optionale Präsenzsensoren und ein Nachthalt für nachts ausgeschaltete Handys.
+- Ein schneller Gästemodus passt Kurzfrist- und Nachtprognose sofort an.
+
+### Automationen und Geräte
+
+- Raum-Entitäten wie `sensor.<raum>_aktion` und die Ereignisse `freshairiq_room_action`, `freshairiq_house_recommendation`, `freshairiq_mould_risk` und `freshairiq_moisture_source` mit einem fertigen Satz zum Vorlesen – für Node-RED, Sprachassistenten oder Lüfter. Fertige Blueprints: [Raumempfehlungen ansagen](https://github.com/rupascha/freshairiq/blob/main/blueprints/automation/freshairiq/announce_room_action.yaml), [ein Lüfter folgt dem Raum](https://github.com/rupascha/freshairiq/blob/main/blueprints/automation/freshairiq/device_follows_room_action.yaml), [Badlüfter nach dem Duschen](https://github.com/rupascha/freshairiq/blob/main/blueprints/automation/freshairiq/fan_after_moisture_source.yaml), [Rollläden folgen dem Sonnenschutz](https://github.com/rupascha/freshairiq/blob/main/blueprints/automation/freshairiq/covers_follow_sun_protection.yaml) – Import über **Einstellungen → Automationen & Szenen → Blueprints → Blueprint importieren** mit der Raw-GitHub-Adresse der Datei. Anleitung: **[docs/AUTOMATIONEN.md](https://github.com/rupascha/freshairiq/blob/main/docs/AUTOMATIONEN.md)**.
+- *Optional:* Mit der automatischen Steuerung schaltet FreshAirIQ auch einen Ablüfter nach dem Duschen oder nach der Empfehlung.
+- *Optional:* Luftentfeuchter, Luftbefeuchter, Luftreiniger und Lüftungsgeräte werden berücksichtigt; eine Lüftung, während der ein Luftentfeuchter lief, geht nicht ins Lernen ein.
+
+### Diagnose, Feedback und Support
+
+- Feedback und Fehlermeldungen direkt aus der Karte, mit einer Feedback-ID zum Kopieren.
+- Admins können mit einem Tipp ein Supportpaket an den FreshAirIQ-Diagnoseserver senden.
+- Automatische pseudonymisierte Diagnose nur mit deiner Zustimmung – siehe [Diagnose & Datenschutz](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#diagnose--datenschutz).
 
 ---
 
-## More features
+## Voraussetzungen
 
-FreshAirIQ supports freely configurable floors and rooms, multiple window/door contacts per room, opening delays, window orientation and wind context, alternative outdoor/reference air, pollen veto, CO₂ context, VOC/TVOC, PM2.5, and illuminance. Residents can be linked to `person.*`/`device_tracker.*`; children or other people without trackers remain supported. A quick guest mode immediately adjusts short-term and night forecasts.
+- Home Assistant **2026.8.0 oder neuer**
+- Der Home-Assistant-Marketplace (Home Assistant 2026.11 oder neuer) oder HACS (ältere Versionen) für die empfohlene Installation
+- Für berechnete Räume: Innentemperatur, relative Luftfeuchte und das Raumvolumen (oder seine Maße); Fenster- und Türkontakte sind optional (mit ihnen erkennt FreshAirIQ eine Lüftung direkt)
+- Außenreferenz: eine lokale `weather.*`-Entität **oder** Außentemperatur + relative Außenluftfeuchte
 
-**House map (optional):** an additional card `custom:freshairiq-house-card` shows the rooms on a freely shaped floor plan with wind, window/door states and presumed air paths – with a proposed plan, an editor and a floor plan template (upload a picture, tap the rooms): **[docs/HOUSE_MAP_GUIDE.md](docs/HOUSE_MAP_GUIDE.md)**.
+## Installation mit HACS und dem Marketplace
 
-For energy estimates, heat pumps, gas, heating oil, district heating, or direct electric heating can be configured with the relevant parameters. Optional actuators do **not** automatically imply autonomous control: FreshAirIQ remains recommendation-oriented by default and only performs explicitly enabled, clearly defined interventions.
+[![Öffne deine Home-Assistant-Instanz und das FreshAirIQ-Repository im Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration)
 
----
+Die Schaltfläche öffnet FreshAirIQ in deinem eigenen Home Assistant – ab Home Assistant 2026.11 im **Marketplace**, davor in **HACS**. Solange FreshAirIQ nicht im Standardkatalog steht, wird zuerst angeboten, das Repository als benutzerdefiniertes Repository hinzuzufügen. Ohne die Schaltfläche:
 
-# Install the beta
+1. **Einstellungen → Marketplace** (Home Assistant 2026.11+) oder **HACS** (ältere Versionen) → **Benutzerdefinierte Repositories** öffnen.
+2. `https://github.com/rupascha/freshairiq` als Repository vom Typ **Integration** hinzufügen.
+3. **FreshAirIQ** installieren.
+4. Home Assistant neu starten.
+5. **Einstellungen → Geräte & Dienste → Integration hinzufügen → FreshAirIQ** öffnen.
+6. Räume, Sensoren und weitere Optionen lassen sich danach über **Geräte & Dienste** oder das FreshAirIQ-Einstellungssymbol einrichten.
 
-## Your own automations (Node-RED, Alexa, fans)
+> FreshAirIQ lässt sich zunächst auch ohne fertige Raumeinrichtung hinzufügen. Fehlen nötige Klimadaten, werden Berechnungen zurückgehalten statt Werte zu erfinden.
 
-FreshAirIQ does not switch devices on its own – only covers and exhaust fans, and only if you enable "Automatic control" for a room (the cover opens with its window, a lock-out guard at the passage door, sun protection, exhaust fan after showering or following the recommendation). Besides that you can react to every recommendation: via the room entities (e.g. `sensor.bedroom_action`) or via the events `freshairiq_room_action`, `freshairiq_house_recommendation`, `freshairiq_mould_risk` and `freshairiq_moisture_source`, which carry a ready-to-speak sentence (“Bedroom: please close the window.”). Examples for Alexa, exhaust fans and Node-RED, four ready-made blueprints (announce recommendations, a fan follows the room, a fan after a moisture source, covers against the sun) and tips for tilt contacts and rooms without windows: **[docs/AUTOMATIONS.md](docs/AUTOMATIONS.md)** (German: [docs/AUTOMATIONEN.md](docs/AUTOMATIONEN.md)). The blueprints are also available in English (`*_en.yaml`).
+## Manuelle Installation
 
-## Requirements
+Lade `freshairiq.zip` aus dem [neuesten Release](https://github.com/rupascha/freshairiq/releases/latest) herunter und entpacke es nach `/config/custom_components/freshairiq` (das Archiv enthält die Dateien dieses Ordners), oder kopiere den vollständigen Ordner `custom_components/freshairiq` dorthin. Starte Home Assistant neu und füge FreshAirIQ unter **Einstellungen → Geräte & Dienste** hinzu.
 
-- Home Assistant **2026.8.0 or newer**
-- The Home Assistant Marketplace (Home Assistant 2026.11 or newer) or HACS (older versions) for the recommended installation method
-- For calculated rooms: temperature, relative humidity, room volume, and at least one window/door contact
-- Outdoor reference: a local `weather.*` entity **or** outdoor temperature + outdoor relative humidity
+## Fensterkontakte: 2-Zustand, 3-Zustand – oder zwei Kontakte an einem Fenster
 
-## Installation via HACS and the Marketplace
+FreshAirIQ erkennt die Art des Fensterkontakts **automatisch**:
 
-[![Open your Home Assistant instance and open the FreshAirIQ repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration)
+- **2-Zustand** (`binary_sensor`, offen/geschlossen) – wird als normales Fenster gelesen.
+- **3-Zustand** (geschlossen / gekippt / offen, z. B. ein Homematic-Fenstergriffsensor) – FreshAirIQ lernt *gekippt* und *offen* getrennt.
 
-The button opens FreshAirIQ in your own Home Assistant – in the **Marketplace** from Home Assistant 2026.11, in **HACS** before. As long as FreshAirIQ is not listed in the default catalog, it offers to add the repository as a custom repository first. Without the button:
+**Du hast zwei 2-Zustand-Kontakte an einem Fenster** (unten = Fenster gedreht geöffnet, oben = Fenster gekippt)? Fasse sie in Home Assistant mit einem **Template-Helfer** zu einem 3-Zustand-Sensor zusammen und gib FreshAirIQ nur diesen Helfer als Fensterkontakt.
 
-1. Open **Settings → Marketplace** (Home Assistant 2026.11+) or **HACS** (older versions) → **Custom repositories**.
-2. Add `https://github.com/rupascha/freshairiq` as an **Integration** repository.
-3. Install **FreshAirIQ**.
-4. Restart Home Assistant.
-5. Open **Settings → Devices & services → Add integration → FreshAirIQ**.
-6. Rooms, sensors, and additional options can then be configured through **Devices & services** or the FreshAirIQ settings icon.
-
-> FreshAirIQ can initially be added without a completed room setup. If required climate data is missing, calculations are withheld instead of inventing values.
-
-## Manual installation
-
-Download `freshairiq.zip` from the [latest release](https://github.com/rupascha/freshairiq/releases/latest) and extract it into `/config/custom_components/freshairiq` (the archive holds the files of that folder), or copy the complete `custom_components/freshairiq` folder there. Restart Home Assistant, then add FreshAirIQ under **Settings → Devices & services**.
-
-## Window contacts: 2-state, 3-state – or two contacts on one window
-
-FreshAirIQ detects the kind of window contact **automatically**:
-
-- **2-state** (`binary_sensor`, open/closed) – read as a normal window.
-- **3-state** (closed / tilted / open, e.g. a Homematic handle sensor) – FreshAirIQ learns *tilted* and *open* separately.
-
-**You have two 2-state contacts on one window** (bottom = window turned open, top = window tilted)? Combine them in Home Assistant with a **template helper** into one 3-state sensor and give FreshAirIQ only that helper as the window contact.
-
-| bottom contact | top contact | helper shows |
+| Kontakt unten | Kontakt oben | Helfer zeigt |
 | --- | --- | --- |
-| open | any | `open` |
-| closed | open | `tilted` |
-| closed | closed | `closed` |
+| offen | offen oder geschlossen | `open` |
+| geschlossen | offen | `tilted` |
+| geschlossen | geschlossen | `closed` |
+| unbekannt, nicht verfügbar oder fehlt | beliebig | `unknown` |
+| beliebig | unbekannt, nicht verfügbar oder fehlt | `unknown` |
 
-**Option A – in the UI (no YAML)**
+**Variante A – in der Oberfläche (ohne YAML)**
 
-1. **Settings → Devices & services → Helpers → Create helper → Template → Template sensor**.
-2. Name, e.g. `Bedroom window`.
-3. Paste into **State template** and replace both entity IDs with yours:
+1. **Einstellungen → Geräte & Dienste → Helfer → Helfer erstellen → Template → Template-Sensor**.
+2. Name, z. B. `Schlafzimmerfenster`.
+3. In **Zustandstemplate** einfügen und beide Entitäts-IDs durch deine ersetzen:
 
    ```jinja
-   {% if is_state('binary_sensor.bedroom_window_bottom', 'on') %}open
-   {% elif is_state('binary_sensor.bedroom_window_top', 'on') %}tilted
+   {% set bottom = states('binary_sensor.schlafzimmer_fenster_unten') %}
+   {% set top = states('binary_sensor.schlafzimmer_fenster_oben') %}
+   {% if bottom not in ['on', 'off'] or top not in ['on', 'off'] %}unknown
+   {% elif bottom == 'on' %}open
+   {% elif top == 'on' %}tilted
    {% else %}closed{% endif %}
    ```
 
-4. Leave the unit empty and save.
+4. Die Einheit leer lassen und speichern.
 
-**Option B – YAML (`configuration.yaml`)** – with availability and an options list, so FreshAirIQ recognises the sensor as 3-state right away:
+**Variante B – YAML (`configuration.yaml`)** – dasselbe Zustandstemplate plus Verfügbarkeit (nur solange beide Kontakte `on` oder `off` melden) und eine Optionsliste, damit FreshAirIQ den Sensor sofort als 3-Zustand erkennt:
 
 ```yaml
 template:
   - sensor:
-      - name: "Bedroom window"
-        unique_id: bedroom_window_state
+      - name: "Schlafzimmerfenster"
+        unique_id: schlafzimmer_fenster_zustand
         device_class: enum
         state: >
-          {% if is_state('binary_sensor.bedroom_window_bottom', 'on') %}open
-          {% elif is_state('binary_sensor.bedroom_window_top', 'on') %}tilted
+          {% set bottom = states('binary_sensor.schlafzimmer_fenster_unten') %}
+          {% set top = states('binary_sensor.schlafzimmer_fenster_oben') %}
+          {% if bottom not in ['on', 'off'] or top not in ['on', 'off'] %}unknown
+          {% elif bottom == 'on' %}open
+          {% elif top == 'on' %}tilted
           {% else %}closed{% endif %}
         availability: >
-          {{ states('binary_sensor.bedroom_window_bottom') not in ['unknown', 'unavailable']
-             and states('binary_sensor.bedroom_window_top') not in ['unknown', 'unavailable'] }}
+          {{ states('binary_sensor.schlafzimmer_fenster_unten') in ['on', 'off'] and states('binary_sensor.schlafzimmer_fenster_oben') in ['on', 'off'] }}
         attributes:
           options: "{{ ['closed', 'tilted', 'open'] }}"
 ```
 
-Then restart Home Assistant or use **Developer tools → YAML → Template entities**.
+Danach Home Assistant neu starten oder **Entwicklerwerkzeuge → YAML → Template-Entitäten** neu laden.
 
-**In FreshAirIQ:** edit the room and select **only the new helper** (`sensor.bedroom_window`) as the window/door contact – not the two single contacts as well, otherwise the window counts twice. With option B FreshAirIQ detects the three states immediately, with option A at the latest when the window is tilted for the first time.
-
----
-
-# For beta testers
-
-We are looking for real-world variety rather than the largest possible install count: apartments and houses, basements, different sensor manufacturers, small and large setups, Android, iOS, and browsers. Feedback about **initial setup, clarity of recommendations, forecast behavior, learning progress, mobile views, and unusual building situations** is particularly valuable.
-
-### Diagnostics & privacy during beta
-
-FreshAirIQ keeps a limited technical diagnostic history locally. Since 0.26.3 it is uploaded automatically to the FreshAirIQ diagnostics server (`diagnostics.freshairiq.com`, HTTPS) **only with your consent**; undecided or “No” means nothing is sent automatically. After consent the chosen cadence applies (default: nightly, spread per installation between 02:00 and 03:59). A support package you send yourself counts as consent for that single upload.
-
-Direct identifiers are removed or pseudonymized before upload. Diagnostics are intended for technical analysis, forecast/learning validation, and compatibility issues—not advertising or profiling. Free-text feedback is transmitted only when you explicitly submit it.
+**In FreshAirIQ:** den Raum bearbeiten und **nur den neuen Helfer** (`sensor.schlafzimmerfenster`) als Fenster-/Türkontakt auswählen – nicht zusätzlich die beiden Einzelkontakte, sonst zählt das Fenster doppelt. Mit Variante B erkennt FreshAirIQ die drei Zustände sofort, mit Variante A spätestens beim ersten Kippen des Fensters.
 
 ---
 
-# Technical principles
+## Diagnose & Datenschutz
 
-FreshAirIQ is vendor-independent and works with Home Assistant entity semantics. Canonical ventilation physics is based on psychrometric quantities and remains separated from optional context sensors. Sensor latency, data quality, and measurement freshness are considered; unsuitable measurements should not become trusted learning evidence.
+FreshAirIQ führt lokal einen begrenzten technischen Diagnoseverlauf. Er wird **nur mit deiner Zustimmung** automatisch an den FreshAirIQ-Diagnoseserver (`diagnostics.freshairiq.com`, HTTPS) übertragen; unentschieden oder „Nein“ bedeutet, dass nichts automatisch gesendet wird. Nach dem Update fragt die Dashboard-Karte Admins einmal: „Diagnose teilen?“ – die Entscheidung lässt sich jederzeit unter Einstellungen → Datenschutz & Diagnose oder Geräte & Dienste → FreshAirIQ → Konfigurieren ändern. Nach der Zustimmung gilt standardmäßig der Rhythmus **„Täglich“**, und ein grober **Geräte-/Browserkontext** wird mitgesendet, damit sich Android-, iOS-, Browser- und Darstellungsprobleme unterscheiden lassen; beides ist änderbar.
 
-The project includes a Continuous Quality System with pure-logic tests, frontend/contract tests, release hygiene, and GitHub/HACS release gates. A release ZIP is only generated after the intended quality gates pass.
+Tägliche Übertragungen erfolgen zu einer festen Uhrzeit je Installation, über den ganzen Tag verteilt; vor jeder Übertragung teilt der Diagnoseserver einen freien Platz zu. Ist der Server nicht erreichbar, versucht FreshAirIQ es höchstens zweimal im Abstand von 60 Minuten erneut; nach dem dritten fehlgeschlagenen Versuch wird dieses Paket ohne Meldung verworfen, und die nächste reguläre Übertragung sendet nur neuere Daten. Ein Supportpaket, das du selbst sendest, gilt als Zustimmung für genau diese Übertragung und geht sofort hinaus.
 
-### Local quality checks
+Direkte Kennungen werden vor der Übertragung entfernt oder pseudonymisiert. Die Diagnose dient technischer Analyse, der Prüfung von Prognosen und Lernen sowie Kompatibilitätsproblemen – nicht Werbung oder Profilbildung. Freitext-Feedback wird nur übertragen, wenn du es ausdrücklich absendest.
+
+---
+
+# Technische Grundsätze
+
+FreshAirIQ ist herstellerunabhängig und arbeitet mit der Entitätslogik von Home Assistant. Die maßgebliche Lüftungsphysik beruht auf psychrometrischen Größen und bleibt von optionalen Kontextsensoren getrennt. Sensorverzögerung, Datenqualität und Aktualität der Messwerte werden berücksichtigt; ungeeignete Messungen sollen nicht zu verlässlichen Lernbelegen werden.
+
+Das Projekt enthält ein kontinuierliches Qualitätssystem mit Tests der reinen Logik, Frontend- und Vertragstests, Release-Hygiene und GitHub-/HACS-Release-Prüfungen. Ein Release-ZIP entsteht erst, wenn die vorgesehenen Qualitätsprüfungen bestanden sind.
+
+### Wann die Prüfungen laufen
+
+- **Bei jedem Release:** Ein Versions-Tag startet [`release.yml`](https://github.com/rupascha/freshairiq/blob/main/.github/workflows/release.yml). Es führt zuerst das vollständige [`quality.yml`](https://github.com/rupascha/freshairiq/blob/main/.github/workflows/quality.yml) aus – die Python-Testsuite mit 100 % Zeilenabdeckung der reinen Logik, Python 3.14, die Home-Assistant-Importprüfungen, die echten Home-Assistant-Laufzeittests mit ihrer Abdeckungsprüfung und die Browsertests (Chromium, Android WebView, WebKit, Firefox) –, prüft, dass der Tag zu `manifest.json` passt, und veröffentlicht erst dann das Release mit `freshairiq.zip`. Läufe: [Release-Workflow](https://github.com/rupascha/freshairiq/actions/workflows/release.yml) · [Releases](https://github.com/rupascha/freshairiq/releases).
+- **Auf Abruf:** [`validate.yml`](https://github.com/rupascha/freshairiq/blob/main/.github/workflows/validate.yml) führt denselben Qualitäts-Workflow für einen beliebigen Branch aus, wenn er von Hand gestartet wird ([Läufe](https://github.com/rupascha/freshairiq/actions/workflows/validate.yml)). `quality.yml` hat keinen eigenen Auslöser; ein Push auf `main` startet die Testsuite also nicht.
+- **Bei jedem Push, jedem Pull Request und täglich:** [HACS-Prüfung](https://github.com/rupascha/freshairiq/actions/workflows/hacs.yml) und [hassfest](https://github.com/rupascha/freshairiq/actions/workflows/hassfest.yml).
+
+Eine bestandene Prüfung oder eine Abdeckungszahl gilt nur mit ihrem Lauf auf der [Actions-Seite](https://github.com/rupascha/freshairiq/actions). Die Prüfregeln selbst: [QUALITY_GATES_1.0.md](https://github.com/rupascha/freshairiq/blob/main/QUALITY_GATES_1.0.md).
+
+### Lokale Qualitätsprüfungen
 
 ```bash
 python tools/quality_gate.py --profile local
@@ -292,28 +288,18 @@ python tools/build_release.py
 
 ### Updates
 
-For Marketplace and HACS installations, published GitHub releases are the update source: the Marketplace and HACS install the installation archive `freshairiq.zip` of every release whose `hacs.json` names it (GitHub counts its downloads) and earlier releases from their source archive as before; `freshairiq.zip` can also be unpacked into `custom_components/freshairiq` by hand. The release tag and `custom_components/freshairiq/manifest.json` use the same version. Older releases can still be installed from the repository menu. Learning and history data are stored separately in Home Assistant storage and remain intact during normal updates.
+Für Installationen über Marketplace und HACS sind die veröffentlichten GitHub-Releases die Update-Quelle: Marketplace und HACS installieren das Installationsarchiv `freshairiq.zip` jedes Releases, dessen `hacs.json` es nennt (GitHub zählt seine Downloads), und frühere Releases wie bisher aus ihrem Quellarchiv; `freshairiq.zip` lässt sich auch von Hand nach `custom_components/freshairiq` entpacken. Release-Tag und `custom_components/freshairiq/manifest.json` tragen dieselbe Version. Ältere Releases lassen sich weiterhin über das Repository-Menü installieren. Lern- und Verlaufsdaten liegen getrennt im Speicher von Home Assistant und bleiben bei normalen Updates erhalten.
 
-### Removal
+### Entfernen
 
-First remove the FreshAirIQ integration entry under **Settings → Devices & services**, then restart Home Assistant. For manual installations, `/config/custom_components/freshairiq` can then be removed.
-
----
-
-## ☕ Support FreshAirIQ
-
-FreshAirIQ is an independent open-source project. If you like FreshAirIQ and would like to support continued development voluntarily, you can buy me a coffee:
-
-**[☕ Buy me a coffee – FreshAirIQ](https://buymeacoffee.com/freshairiq)**
-
-Feedback, bug reports, and beta testing are equally valuable and very welcome.
+Entferne zuerst den FreshAirIQ-Integrationseintrag unter **Einstellungen → Geräte & Dienste** und starte Home Assistant neu. Bei manueller Installation kann danach `/config/custom_components/freshairiq` gelöscht werden.
 
 ---
 
-## Project status
+## Projektstatus
 
-**FreshAirIQ · Public Beta**
+**FreshAirIQ · stabile Version**
 
-FreshAirIQ is under active development. Forecasts and recommendations are decision aids for indoor climate and do not replace professional building, mould, health, or safety assessment.
+FreshAirIQ ist eine stabile Version und wird aktiv weiterentwickelt; Feedback und Fehlermeldungen sind jederzeit willkommen. Nur die Freshy-Ansicht ist experimentell. Prognosen und Empfehlungen sind Entscheidungshilfen für das Raumklima und ersetzen keine fachliche Beurteilung von Gebäude, Schimmel, Gesundheit oder Sicherheit.
 
-Developed by **rupascha** for Home Assistant.
+Entwickelt von **rupascha** für Home Assistant.

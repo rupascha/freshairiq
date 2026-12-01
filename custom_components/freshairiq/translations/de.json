@@ -60,7 +60,7 @@
           "ventilation_threshold_percent": "Raumgrenze in Prozent",
           "ventilation_threshold_ml": "Feste Raumgrenze",
           "close_strategy": "Abschluss beim Lüften",
-          "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)",
+          "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)",
           "goal_priorities": "Lüftungsziele priorisieren",
           "target_temperature_mode": "Komfort-Zieltemperatur",
           "target_temperature": "Manuelle Zieltemperatur",
@@ -69,8 +69,8 @@
         },
         "data_description": {
           "name": "Frei wählbarer Anzeigename, z. B. „Wohnzimmer“. Daraus erzeugt FreshAirIQ einen stabilen internen Raumschlüssel.",
-          "temperature": "Temperatursensor des Raums. Für berechnete Räume erforderlich;",
-          "humidity": "Luftfeuchtesensor des Raums. Für berechnete Räume erforderlich;",
+          "temperature": "Ein oder mehrere Temperatursensoren des Raums (°C, °F oder K; FreshAirIQ rechnet in °C um). Für berechnete Räume erforderlich – ohne Temperatur und Luftfeuchte berechnet FreshAirIQ für den Raum keine Feuchte. Möglichst die tatsächliche Raumluft messen, nicht direkt am Heizkörper oder Fenster.",
+          "humidity": "Ein oder mehrere Sensoren für die relative Luftfeuchte des Raums in %. Für berechnete Räume erforderlich – zusammen mit der Raumtemperatur ergibt sich daraus die absolute Feuchte. Nicht direkt im Spritzwasser, über einem Heizkörper oder unmittelbar am Fenster platzieren.",
           "contacts": "Wähle alle Kontakte, über die FreshAirIQ eine Lüftung erkennen soll.",
           "contact_mode": "Mindestens eine Außenöffnung offen: Die Lüftung beginnt, sobald ein dafür vorgesehener Außenkontakt geöffnet ist. Alle Außenöffnungen offen: Die Lüftung beginnt erst, wenn sämtliche dafür vorgesehenen Außenkontakte geöffnet sind. Innentüren zählen nicht als Lüftungsauslöser. Sie können jedoch die Luftverbindung zwischen Räumen beeinflussen.",
           "volume": "Entweder Volumen direkt in m³ oder vollständige Maße angeben.",
@@ -104,7 +104,7 @@
           "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
           "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
           "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-          "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund.",
+          "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums.",
           "goal_priorities": "Ordne Entfeuchtung, CO₂/Luftqualität und Temperaturkomfort nach deiner Raum-Priorität. Alle Ziele werden parallel bewertet; Schutzgrenzen haben immer Vorrang.",
           "target_temperature_mode": "Automatisch nutzt den letzten plausiblen Thermostat-Sollwert vor Lüftungsbeginn. Fensterautomationen mit Frostschutz oder Aus verfälschen die laufende Session nicht.",
           "target_temperature": "Optionaler manueller Komfort-Sollwert von 12–30 °C.",
@@ -203,7 +203,7 @@
       "connected_room_outside": "„Verbundener Raum“ gilt nur für Innentüren. Wähle oben „Anderen Innenraum“ oder lasse das Feld leer.",
       "outdoor_pair_required": "Außen-Temperatur und Außen-Luftfeuchtigkeit müssen gemeinsam ausgewählt oder beide leer gelassen werden.",
       "exhaust_reference_pair_required": "Für die Zuluft beim Ablüfter bitte Temperatur und Luftfeuchte des Nebenraums zusammen auswählen (oder beide leer lassen).",
-      "invalid_airing_temperature_limit": "Die Temperaturgrenze beim Lüften muss 0 (keine Grenze) sein oder zwischen 5 und 30 °C liegen."
+      "invalid_airing_temperature_limit": "Die Mindesttemperatur beim Lüften – Hausstandard muss 0 (keine Grenze) sein oder zwischen 5 und 30 °C liegen."
     },
     "abort": {
       "reconfigure_successful": "FreshAirIQ wurde erfolgreich neu konfiguriert."
@@ -395,7 +395,7 @@
       "options": {
         "off": "Aus",
         "errors": "Nur bei erkannten Problemen",
-        "daily": "Täglich nachts",
+        "daily": "Täglich",
         "weekly": "Wöchentlich"
       }
     },
@@ -532,7 +532,7 @@
           "ventilation_threshold_percent": "Raumgrenze in Prozent",
           "ventilation_threshold_ml": "Feste Raumgrenze",
           "close_strategy": "Abschluss beim Lüften",
-          "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)",
+          "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)",
           "temperature_aggregation": "Temperatur-Auswertung",
           "humidity_aggregation": "Feuchte-Auswertung",
           "goal_priorities": "Lüftungsziele priorisieren",
@@ -578,7 +578,7 @@
           "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
           "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
           "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-          "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund.",
+          "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums.",
           "temperature_aggregation": "Legt fest, wie mehrere gültige Temperatursensoren zusammengeführt werden: Mittelwert (empfohlen) = Durchschnitt aller gültigen Werte; Median = mittlerer Wert und robuster gegen einzelne Ausreißer, besonders ab drei Sensoren; Minimalwert = niedrigste gemessene Temperatur; Maximalwert = höchste gemessene Temperatur.",
           "humidity_aggregation": "Legt fest, wie mehrere gültige Feuchtigkeitssensoren zusammengeführt werden: Mittelwert (empfohlen) = Durchschnitt aller gültigen Werte; Median = mittlerer Wert und robuster gegen einzelne Ausreißer, besonders ab drei Sensoren; Minimalwert = trockenste Messstelle; Maximalwert = feuchteste Messstelle.",
           "goal_priorities": "Ordne Entfeuchtung, CO₂/Luftqualität und Temperaturkomfort nach deiner Raum-Priorität. Alle Ziele werden parallel bewertet; Schutzgrenzen haben immer Vorrang.",
@@ -606,7 +606,7 @@
           },
           "properties": {
             "name": "Raumeigenschaften",
-            "description": "Besondere Eigenschaften wie Dusche, Badewanne oder Sauna. Standard: keine Feuchtequelle hinterlegt.",
+            "description": "Feuchtequellen wie Dusche, Badewanne oder Sauna, die eigene Lüftungsgrenze, der Abschluss beim Lüften und die Mindesttemperatur beim Lüften für diesen Raum. Standard: keine Feuchtequelle, automatische Grenze, Schließen bei erreichten Zielen, Hausstandard der Mindesttemperatur.",
             "data": {
               "moisture_sources": "Feuchtequellen im Raum",
               "dishwasher_signal": "Geschirrspüler-Signal (optional)",
@@ -614,7 +614,7 @@
               "ventilation_threshold_percent": "Raumgrenze in Prozent",
               "ventilation_threshold_ml": "Feste Raumgrenze",
               "close_strategy": "Abschluss beim Lüften",
-              "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)"
+              "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)"
             },
             "data_description": {
               "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
@@ -623,7 +623,7 @@
               "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
               "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
               "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-              "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund."
+              "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums."
             }
           },
           "sensors": {
@@ -819,7 +819,7 @@
           "ventilation_threshold_percent": "Raumgrenze in Prozent",
           "ventilation_threshold_ml": "Feste Raumgrenze",
           "close_strategy": "Abschluss beim Lüften",
-          "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)",
+          "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)",
           "temperature_aggregation": "Temperatur-Auswertung",
           "humidity_aggregation": "Feuchte-Auswertung",
           "goal_priorities": "Lüftungsziele priorisieren",
@@ -865,7 +865,7 @@
           "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
           "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
           "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-          "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund.",
+          "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums.",
           "temperature_aggregation": "Legt fest, wie mehrere gültige Temperatursensoren zusammengeführt werden: Mittelwert (empfohlen) = Durchschnitt aller gültigen Werte; Median = mittlerer Wert und robuster gegen einzelne Ausreißer, besonders ab drei Sensoren; Minimalwert = niedrigste gemessene Temperatur; Maximalwert = höchste gemessene Temperatur.",
           "humidity_aggregation": "Legt fest, wie mehrere gültige Feuchtigkeitssensoren zusammengeführt werden: Mittelwert (empfohlen) = Durchschnitt aller gültigen Werte; Median = mittlerer Wert und robuster gegen einzelne Ausreißer, besonders ab drei Sensoren; Minimalwert = trockenste Messstelle; Maximalwert = feuchteste Messstelle.",
           "goal_priorities": "Ordne Entfeuchtung, CO₂/Luftqualität und Temperaturkomfort nach deiner Raum-Priorität. Alle Ziele werden parallel bewertet; Schutzgrenzen haben immer Vorrang.",
@@ -893,7 +893,7 @@
           },
           "properties": {
             "name": "Raumeigenschaften",
-            "description": "Besondere Eigenschaften wie Dusche, Badewanne oder Sauna. Standard: keine Feuchtequelle hinterlegt.",
+            "description": "Feuchtequellen wie Dusche, Badewanne oder Sauna, die eigene Lüftungsgrenze, der Abschluss beim Lüften und die Mindesttemperatur beim Lüften für diesen Raum. Standard: keine Feuchtequelle, automatische Grenze, Schließen bei erreichten Zielen, Hausstandard der Mindesttemperatur.",
             "data": {
               "moisture_sources": "Feuchtequellen im Raum",
               "dishwasher_signal": "Geschirrspüler-Signal (optional)",
@@ -901,7 +901,7 @@
               "ventilation_threshold_percent": "Raumgrenze in Prozent",
               "ventilation_threshold_ml": "Feste Raumgrenze",
               "close_strategy": "Abschluss beim Lüften",
-              "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)"
+              "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)"
             },
             "data_description": {
               "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
@@ -910,7 +910,7 @@
               "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
               "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
               "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-              "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund."
+              "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums."
             }
           },
           "sensors": {
@@ -1064,7 +1064,7 @@
         },
         "data_description": {
           "room": "Wähle den zu entfernenden Raum. Räume werden erst nach zusätzlicher Bestätigung gelöscht.",
-          "confirm": "Sicherheitsabfrage."
+          "confirm": "Anhaken und mit OK bestätigen, um den oben gewählten Raum aus FreshAirIQ zu entfernen. Ohne Haken wird nichts gelöscht."
         }
       },
       "model": {
@@ -1088,7 +1088,7 @@
           "repeat_min_benefit_ml": "Mindestnutzen für erneute Empfehlung",
           "min_return_next_5_min_ml": "Mindestertrag der nächsten 5 Minuten",
           "max_temp_loss_next_5_min_c": "Maximaler Temperaturverlust in 5 Minuten",
-          "airing_min_room_temp_c": "Temperaturgrenze beim Lüften (°C, 0 = keine)",
+          "airing_min_room_temp_c": "Mindesttemperatur beim Lüften – Hausstandard (°C)",
           "min_efficiency_ml_per_01c": "Minimale Feuchte-/Temperatur-Effizienz",
           "surface_factor": "Oberflächenfaktor",
           "mould_slight_surface_rh": "Schimmelrisiko „leicht erhöht“ ab Oberflächen-RH (%)",
@@ -1105,7 +1105,7 @@
         "data_description": {
           "start_rh": "Ab diesem normalen Feuchteniveau wird ein Raum eher zum Lüftungskandidaten. Die absolute Feuchtedifferenz und das Potenzial müssen weiterhin passen.",
           "high_rh": "Ab hier senkt FreshAirIQ die Anforderungen an die notwendige absolute Feuchtedifferenz, damit hohe Raumfeuchte schneller priorisiert wird.",
-          "target_rh": "Orientierungswert für das Ende einer erfolgreichen Entfeuchtung. FreshAirIQ berücksichtigt zusätzlich Restpotenzial, Prognose und Mindest-/Maximaldauer.",
+          "target_rh": "Feuchteziel des Raums: Bei „Schließen, wenn die Ziele erreicht sind“ empfiehlt FreshAirIQ das Schließen, sobald die Luftfeuchte belastbar höchstens diesen Wert erreicht. Bei „Weiterentfeuchten“ ist er ein Orientierungswert; geschlossen wird dann, wenn die Außenluft keine nennenswerte Feuchte mehr abführt. Keine Zeitgrenze beendet die Lüftung.",
           "min_delta": "Mindestunterschied zwischen absoluter Feuchte innen und Referenzluft für normale Entfeuchtung.",
           "min_delta_high_rh": "Reduzierte Mindestdifferenz bei bereits hoher Raumfeuchte.",
           "close_delta": "Ist die verbleibende absolute Feuchtedifferenz kleiner, bringt weiteres Lüften meist nur noch wenig Feuchteertrag.",
@@ -1113,23 +1113,23 @@
           "min_potential_percent_total_water": "Nur im Prozentmodus: Mindestanteil der aktuell überwachten Wassermenge, der entfernbar sein soll.",
           "min_potential_total_ml": "Nur im Modus „Fester mL-Wert“: Mindestpotenzial über alle berechneten Räume.",
           "min_potential_room_ml": "Ein einzelner problematischer Raum kann ab diesem entfernbaren Potenzial unabhängig von der Haussumme priorisiert werden.",
-          "min_duration_min": "Vor diesem Zeitpunkt empfiehlt FreshAirIQ normalerweise nicht allein wegen nachlassendem Zusatznutzen das Schließen.",
-          "max_duration_min": "Begrenzt nur die beim Öffnen angezeigte, geplante Dauer. FreshAirIQ beendet eine Lüftung nicht nach Zeit: geschlossen wird erst, wenn die Außenluft keine Feuchtigkeit mehr aufnimmt, Feuchtigkeit hereinkäme oder deine Temperaturgrenze erreicht ist.",
-          "post_ventilation_stabilization_min": "Nach dem Schließen wartet FreshAirIQ diese Zeit, damit sich Sensorwerte und Raumluft stabilisieren, bevor eine neue Empfehlung entsteht.",
-          "repeat_recommendation_cooldown_min": "Verhindert, dass kurz nach einer abgeschlossenen Lüftung sofort dieselbe Empfehlung erneut erscheint.",
-          "repeat_min_benefit_ml": "Eine erneute Empfehlung innerhalb der Nachlaufphase benötigt mindestens diesen zusätzlichen erwarteten Feuchtenutzen.",
+          "min_duration_min": "So lange läuft eine Lüftung mindestens, bevor FreshAirIQ wegen geringen Zusatznutzens oder erreichter Ziele das Schließen empfiehlt; zugleich die kürzeste geplante Dauer. Schutzgründe schließen auch früher: hereinkommende Feuchte, die Mindesttemperatur beim Lüften und im Sommer wärmer werdende Außenluft.",
+          "max_duration_min": "Obergrenze der beim Öffnen angezeigten, geplanten Lüftungsdauer (die geplante Dauer liegt zwischen Mindestdauer und diesem Wert). Kein eigener Schließauslöser: FreshAirIQ beendet eine Lüftung nicht nach Zeit, sondern wenn die Außenluft keine nennenswerte Feuchte mehr abführt, Feuchte hereinkäme, die Ziele erreicht sind oder die Mindesttemperatur beim Lüften erreicht ist.",
+          "post_ventilation_stabilization_min": "Beruhigungszeit direkt nach dem Schließen, bis sich Raumluft und Sensorwerte eingependelt haben: In dieser Zeit löst der Raum keine kritische CO₂- oder Schimmel-Hausempfehlung aus, aus dieser Phase entstehen keine Lernproben, und trockenere Referenzluft kann die Wiederholungssperre frühestens danach aufheben. Die Wiederholungssperre selbst ist eine eigene, meist längere Einstellung.",
+          "repeat_recommendation_cooldown_min": "Wiederholungssperre: So lange nach dem Ende einer Lüftung wird derselbe Raum nicht erneut zum Lüften aufgefordert (die Empfehlung wird zu „Warten“). Vorher aufgehoben wird sie durch kritisches CO₂, kritische oder seit dem Schließen deutlich gestiegene Oberflächenfeuchte, eine aktive Feuchtequelle im Raum oder deutlich trockenere Referenzluft – diese frühestens 15 Minuten nach dem Schließen bzw. nach der Beruhigungszeit, wenn sie länger ist.",
+          "repeat_min_benefit_ml": "Wird im aktuellen Ablauf für die Wiederholungssperre nicht ausgewertet: Eine aktive Feuchtequelle im Raum hebt die Sperre unabhängig von diesem Wert auf, und nach dem Ende einer Quelle (Nachphase) hebt eine Feuchtequelle die Sperre nicht auf. Der Wert bleibt gespeichert und ändert keine Lüftungsentscheidung.",
           "min_return_next_5_min_ml": "Weitere fünf Minuten sollen mindestens diese zusätzliche Wassermenge entfernen, sonst sinkt der Nutzen.",
-          "max_temp_loss_next_5_min_c": "Begrenzt den zusätzlich tolerierten Temperaturverlust der nächsten fünf Minuten.",
-          "airing_min_room_temp_c": "Fällt die Raumtemperatur beim Lüften auf diesen Wert, empfiehlt FreshAirIQ das Schließen – auch wenn die Außenluft noch Feuchtigkeit abführen könnte. Die Meldung nennt dann ausdrücklich die Temperaturgrenze. 0 = keine Grenze: ohne diesen Wert gibt es keine versteckte Temperaturgrenze.",
+          "max_temp_loss_next_5_min_c": "Gemeinsam mit der Mindest-Effizienz: Sinkt die Raumtemperatur in den nächsten fünf Minuten voraussichtlich um mindestens diesen Wert und entfernt das Lüften dabei weniger Feuchte je 0,1 °C als die Mindest-Effizienz, gilt weiteres Lüften als zu teuer. Begrenzt die Abkühlgeschwindigkeit, keine feste Raumtemperatur – dafür gibt es die Mindesttemperatur beim Lüften. Gilt nicht beim Kühlen und nicht bei kritischen Werten.",
+          "airing_min_room_temp_c": "Gilt für jeden Raum ohne eigene Mindesttemperatur und wird je Raum mit dessen gemessener Raumtemperatur verglichen. Liegt die Raumtemperatur auf oder unter diesem Wert und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund – auch wenn die Außenluft noch Feuchte abführen könnte. Ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält dann „Warten“ statt einer Öffnungsempfehlung. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Im Zahlenfeld 0 eingeben, um den Hausstandard zu deaktivieren; ist kein Hauswert gespeichert, gilt 0. Erlaubt: 0 oder 5–30 °C. Beispiel bei Hausstandard 18 °C: Schlafzimmer mit leerem Raumfeld → 18 °C, Bad mit 20 °C → 20 °C, Keller mit 0 → keine Grenze. Getrennt davon: die Komfort-Zieltemperatur des Raums (Wohlfühlwert für Temperaturziel und Kühlen), „Kühlen frühestens ab Raumtemperatur“ (Start einer Kühllüftung) und der maximale Temperaturverlust in 5 Minuten (wie schnell der Raum abkühlen darf, keine feste Untergrenze).",
           "min_efficiency_ml_per_01c": "Bewertet, wie viel Feuchte pro 0,1 °C Temperaturverlust entfernt wird.",
-          "surface_factor": "Näherungsfaktor für kältere Innenoberflächen. Niedrigere Werte bedeuten stärkere angenommene Abkühlung Richtung Außentemperatur.",
+          "surface_factor": "Schätzt, wie viel kälter die Innenoberflächen (Außenwand, Fensterlaibung) als die Raumluft sind: Oberflächentemperatur = Raumtemperatur − (Raumtemperatur − Außentemperatur) × Faktor. Bei kälterer Außenluft bedeutet ein höherer Faktor eine kälter geschätzte Oberfläche und damit eine höhere geschätzte Oberflächenfeuchte (frühere Schimmelwarnung); ein niedrigerer Faktor schätzt die Oberfläche wärmer. Erlaubt 0,05–0,80. Wird nicht verwendet, wenn für den Raum ein Schimmelindikator (HA-Helfer) gewählt ist.",
           "mould_slight_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte (nicht Raumluftfeuchte) gilt das Schimmelrisiko als leicht erhöht. Standard 60 %.",
           "mould_elevated_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte gilt das Schimmelrisiko als erhöht. Standard 70 %. Die vier Grenzen müssen von „leicht erhöht“ bis „sehr hoch“ aufsteigen.",
           "mould_warn_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte meldet FreshAirIQ erhöhtes Schimmelrisiko.",
           "mould_critical_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte gilt das Schimmelrisiko als kritisch.",
-          "co2_warn": "Ab diesem CO₂-Wert steigt die Lüftungspriorität, sofern ein CO₂-Sensor vorhanden ist.",
-          "co2_critical": "Ab diesem CO₂-Wert wird die Luftqualität als kritisch behandelt.",
-          "co2_release": "Bis zu diesem CO₂-Wert läuft eine wegen CO₂ begonnene Lüftung weiter, bevor die Empfehlung endet (z. B. 750 ppm). 0 = automatisch: 50 ppm unter der Warnschwelle (bisheriges Verhalten). Muss zwischen 400 ppm und der Warnschwelle liegen.",
+          "co2_warn": "Ab diesem CO₂-Wert (ppm) gilt die Raumluft als verbraucht: FreshAirIQ empfiehlt eine CO₂-Lüftung, soweit Außenluft, Pollen-/Feinstaubsperre und Mindesttemperatur beim Lüften es zulassen. Muss unter der kritischen Schwelle liegen. Wirkt nur in Räumen mit CO₂-Sensor.",
+          "co2_critical": "Ab diesem CO₂-Wert (ppm) gilt die Luftqualität als kritisch: Lüften wird dann auch trotz Pollen-/Feinstaubsperre, Wiederholungssperre und Mindesttemperatur beim Lüften empfohlen. Muss über der Warnschwelle liegen.",
+          "co2_release": "Zielwert einer wegen CO₂ begonnenen Lüftung: Die CO₂-Empfehlung bleibt bestehen, bis der Wert unter diesen Freigabewert gesunken ist (z. B. 750 ppm). Die Warnschwelle startet eine CO₂-Lüftung, die kritische Schwelle macht sie dringend; der Freigabewert legt nur fest, wie weit gelüftet werden soll. 0 = automatisch 50 ppm unter der Warnschwelle. Sonst ab 400 ppm und unter der Warnschwelle. Vorzeitiges Ende bei geringem Nutzen: Liegt der Messwert in einer laufenden CO₂-Lüftung unter der Warnschwelle, aber noch auf oder über dem Freigabewert, und sinkt das CO₂ nach der Mindestlüftungsdauer in zwei aufeinanderfolgenden Messintervallen kaum noch, kann die CO₂-Lüftung früher enden – sofern kein anderes Lüftungsziel oder Schutzgrund Vorrang hat.",
           "learning_enabled": "Aktiviert das persistente Lernen von Luftwechsel, Routinen und Prognosekorrekturen.",
           "learning_max_duration_min": "Längere Sessions werden nicht als saubere Lernprobe verwendet, weil Wetter-, Heizungs- und Nutzungseinflüsse zunehmend dominieren.",
           "cross_ventilation_pairs": "Diese Einstellung dient nur der Kompatibilität mit älteren Versionen. Querlüftungspaare bearbeitest du unter ‚Querlüftung‘."
@@ -1149,7 +1149,7 @@
             "data_description": {
               "start_rh": "Ab diesem normalen Feuchteniveau wird ein Raum eher zum Lüftungskandidaten. Die absolute Feuchtedifferenz und das Potenzial müssen weiterhin passen.",
               "high_rh": "Ab hier senkt FreshAirIQ die Anforderungen an die notwendige absolute Feuchtedifferenz, damit hohe Raumfeuchte schneller priorisiert wird.",
-              "target_rh": "Orientierungswert für das Ende einer erfolgreichen Entfeuchtung. FreshAirIQ berücksichtigt zusätzlich Restpotenzial, Prognose und Mindest-/Maximaldauer.",
+              "target_rh": "Feuchteziel des Raums: Bei „Schließen, wenn die Ziele erreicht sind“ empfiehlt FreshAirIQ das Schließen, sobald die Luftfeuchte belastbar höchstens diesen Wert erreicht. Bei „Weiterentfeuchten“ ist er ein Orientierungswert; geschlossen wird dann, wenn die Außenluft keine nennenswerte Feuchte mehr abführt. Keine Zeitgrenze beendet die Lüftung.",
               "min_delta": "Mindestunterschied zwischen absoluter Feuchte innen und Referenzluft für normale Entfeuchtung.",
               "min_delta_high_rh": "Reduzierte Mindestdifferenz bei bereits hoher Raumfeuchte.",
               "close_delta": "Ist die verbleibende absolute Feuchtedifferenz kleiner, bringt weiteres Lüften meist nur noch wenig Feuchteertrag."
@@ -1167,7 +1167,7 @@
           },
           "ventilation_timing": {
             "name": "Lüftungsdauer & Wiederholung",
-            "description": "Zeitgrenzen, Stabilisierung und Schutz vor zu häufigen Wiederholungsempfehlungen.",
+            "description": "Mindestdauer und Obergrenze der geplanten Dauer (kein eigener Schließauslöser), Beruhigungszeit nach dem Schließen sowie Wiederholungssperre und wann eine neue Feuchtequelle sie aufhebt.",
             "data": {
               "min_duration_min": "Minimale Lüftungsdauer",
               "max_duration_min": "Obergrenze der geplanten Lüftungsdauer",
@@ -1176,32 +1176,32 @@
               "repeat_min_benefit_ml": "Mindestnutzen für erneute Empfehlung"
             },
             "data_description": {
-              "min_duration_min": "Vor diesem Zeitpunkt empfiehlt FreshAirIQ normalerweise nicht allein wegen nachlassendem Zusatznutzen das Schließen.",
-              "max_duration_min": "Begrenzt nur die beim Öffnen angezeigte, geplante Dauer. FreshAirIQ beendet eine Lüftung nicht nach Zeit: geschlossen wird erst, wenn die Außenluft keine Feuchtigkeit mehr aufnimmt, Feuchtigkeit hereinkäme oder deine Temperaturgrenze erreicht ist.",
-              "post_ventilation_stabilization_min": "Nach dem Schließen wartet FreshAirIQ diese Zeit, damit sich Sensorwerte und Raumluft stabilisieren, bevor eine neue Empfehlung entsteht.",
-              "repeat_recommendation_cooldown_min": "Verhindert, dass kurz nach einer abgeschlossenen Lüftung sofort dieselbe Empfehlung erneut erscheint.",
-              "repeat_min_benefit_ml": "Eine erneute Empfehlung innerhalb der Nachlaufphase benötigt mindestens diesen zusätzlichen erwarteten Feuchtenutzen."
+              "min_duration_min": "So lange läuft eine Lüftung mindestens, bevor FreshAirIQ wegen geringen Zusatznutzens oder erreichter Ziele das Schließen empfiehlt; zugleich die kürzeste geplante Dauer. Schutzgründe schließen auch früher: hereinkommende Feuchte, die Mindesttemperatur beim Lüften und im Sommer wärmer werdende Außenluft.",
+              "max_duration_min": "Obergrenze der beim Öffnen angezeigten, geplanten Lüftungsdauer (die geplante Dauer liegt zwischen Mindestdauer und diesem Wert). Kein eigener Schließauslöser: FreshAirIQ beendet eine Lüftung nicht nach Zeit, sondern wenn die Außenluft keine nennenswerte Feuchte mehr abführt, Feuchte hereinkäme, die Ziele erreicht sind oder die Mindesttemperatur beim Lüften erreicht ist.",
+              "post_ventilation_stabilization_min": "Beruhigungszeit direkt nach dem Schließen, bis sich Raumluft und Sensorwerte eingependelt haben: In dieser Zeit löst der Raum keine kritische CO₂- oder Schimmel-Hausempfehlung aus, aus dieser Phase entstehen keine Lernproben, und trockenere Referenzluft kann die Wiederholungssperre frühestens danach aufheben. Die Wiederholungssperre selbst ist eine eigene, meist längere Einstellung.",
+              "repeat_recommendation_cooldown_min": "Wiederholungssperre: So lange nach dem Ende einer Lüftung wird derselbe Raum nicht erneut zum Lüften aufgefordert (die Empfehlung wird zu „Warten“). Vorher aufgehoben wird sie durch kritisches CO₂, kritische oder seit dem Schließen deutlich gestiegene Oberflächenfeuchte, eine aktive Feuchtequelle im Raum oder deutlich trockenere Referenzluft – diese frühestens 15 Minuten nach dem Schließen bzw. nach der Beruhigungszeit, wenn sie länger ist.",
+              "repeat_min_benefit_ml": "Wird im aktuellen Ablauf für die Wiederholungssperre nicht ausgewertet: Eine aktive Feuchtequelle im Raum hebt die Sperre unabhängig von diesem Wert auf, und nach dem Ende einer Quelle (Nachphase) hebt eine Feuchtequelle die Sperre nicht auf. Der Wert bleibt gespeichert und ändert keine Lüftungsentscheidung."
             }
           },
           "efficiency": {
             "name": "Nutzen & Temperaturverlust",
-            "description": "Abwägung zwischen zusätzlichem Feuchteertrag und Wärmeverlust.",
+            "description": "Abwägung zwischen zusätzlichem Feuchteertrag und Wärmeverlust sowie die Mindesttemperatur beim Lüften als Hausstandard für alle Räume ohne eigenen Wert.",
             "data": {
               "min_return_next_5_min_ml": "Mindestertrag der nächsten 5 Minuten",
               "max_temp_loss_next_5_min_c": "Maximaler Temperaturverlust in 5 Minuten",
-              "airing_min_room_temp_c": "Temperaturgrenze beim Lüften (°C, 0 = keine)",
+              "airing_min_room_temp_c": "Mindesttemperatur beim Lüften – Hausstandard (°C)",
               "min_efficiency_ml_per_01c": "Minimale Feuchte-/Temperatur-Effizienz"
             },
             "data_description": {
               "min_return_next_5_min_ml": "Weitere fünf Minuten sollen mindestens diese zusätzliche Wassermenge entfernen, sonst sinkt der Nutzen.",
-              "max_temp_loss_next_5_min_c": "Begrenzt den zusätzlich tolerierten Temperaturverlust der nächsten fünf Minuten.",
-              "airing_min_room_temp_c": "Fällt die Raumtemperatur beim Lüften auf diesen Wert, empfiehlt FreshAirIQ das Schließen – auch wenn die Außenluft noch Feuchtigkeit abführen könnte. Die Meldung nennt dann ausdrücklich die Temperaturgrenze. 0 = keine Grenze: ohne diesen Wert gibt es keine versteckte Temperaturgrenze.",
+              "max_temp_loss_next_5_min_c": "Gemeinsam mit der Mindest-Effizienz: Sinkt die Raumtemperatur in den nächsten fünf Minuten voraussichtlich um mindestens diesen Wert und entfernt das Lüften dabei weniger Feuchte je 0,1 °C als die Mindest-Effizienz, gilt weiteres Lüften als zu teuer. Begrenzt die Abkühlgeschwindigkeit, keine feste Raumtemperatur – dafür gibt es die Mindesttemperatur beim Lüften. Gilt nicht beim Kühlen und nicht bei kritischen Werten.",
+              "airing_min_room_temp_c": "Gilt für jeden Raum ohne eigene Mindesttemperatur und wird je Raum mit dessen gemessener Raumtemperatur verglichen. Liegt die Raumtemperatur auf oder unter diesem Wert und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund – auch wenn die Außenluft noch Feuchte abführen könnte. Ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält dann „Warten“ statt einer Öffnungsempfehlung. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Im Zahlenfeld 0 eingeben, um den Hausstandard zu deaktivieren; ist kein Hauswert gespeichert, gilt 0. Erlaubt: 0 oder 5–30 °C. Beispiel bei Hausstandard 18 °C: Schlafzimmer mit leerem Raumfeld → 18 °C, Bad mit 20 °C → 20 °C, Keller mit 0 → keine Grenze. Getrennt davon: die Komfort-Zieltemperatur des Raums (Wohlfühlwert für Temperaturziel und Kühlen), „Kühlen frühestens ab Raumtemperatur“ (Start einer Kühllüftung) und der maximale Temperaturverlust in 5 Minuten (wie schnell der Raum abkühlen darf, keine feste Untergrenze).",
               "min_efficiency_ml_per_01c": "Bewertet, wie viel Feuchte pro 0,1 °C Temperaturverlust entfernt wird."
             }
           },
           "health_limits": {
             "name": "Schimmel & CO₂",
-            "description": "Grenzen für geschätzte Oberflächenfeuchte und CO₂-Luftqualität.",
+            "description": "Schätzung der Oberflächenfeuchte (Schimmel) sowie CO₂-Warnschwelle, kritische Schwelle und Freigabewert einer CO₂-Lüftung.",
             "data": {
               "surface_factor": "Oberflächenfaktor",
               "mould_slight_surface_rh": "Schimmelrisiko „leicht erhöht“ ab Oberflächen-RH (%)",
@@ -1213,14 +1213,14 @@
               "co2_release": "CO₂-Freigabewert (ppm, 0 = automatisch)"
             },
             "data_description": {
-              "surface_factor": "Näherungsfaktor für kältere Innenoberflächen. Niedrigere Werte bedeuten stärkere angenommene Abkühlung Richtung Außentemperatur.",
+              "surface_factor": "Schätzt, wie viel kälter die Innenoberflächen (Außenwand, Fensterlaibung) als die Raumluft sind: Oberflächentemperatur = Raumtemperatur − (Raumtemperatur − Außentemperatur) × Faktor. Bei kälterer Außenluft bedeutet ein höherer Faktor eine kälter geschätzte Oberfläche und damit eine höhere geschätzte Oberflächenfeuchte (frühere Schimmelwarnung); ein niedrigerer Faktor schätzt die Oberfläche wärmer. Erlaubt 0,05–0,80. Wird nicht verwendet, wenn für den Raum ein Schimmelindikator (HA-Helfer) gewählt ist.",
               "mould_slight_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte (nicht Raumluftfeuchte) gilt das Schimmelrisiko als leicht erhöht. Standard 60 %.",
               "mould_elevated_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte gilt das Schimmelrisiko als erhöht. Standard 70 %. Die vier Grenzen müssen von „leicht erhöht“ bis „sehr hoch“ aufsteigen.",
               "mould_warn_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte meldet FreshAirIQ erhöhtes Schimmelrisiko.",
               "mould_critical_surface_rh": "Ab dieser geschätzten Oberflächenfeuchte gilt das Schimmelrisiko als kritisch.",
-              "co2_warn": "Ab diesem CO₂-Wert steigt die Lüftungspriorität, sofern ein CO₂-Sensor vorhanden ist.",
-              "co2_critical": "Ab diesem CO₂-Wert wird die Luftqualität als kritisch behandelt.",
-              "co2_release": "Bis zu diesem CO₂-Wert läuft eine wegen CO₂ begonnene Lüftung weiter, bevor die Empfehlung endet (z. B. 750 ppm). 0 = automatisch: 50 ppm unter der Warnschwelle (bisheriges Verhalten). Muss zwischen 400 ppm und der Warnschwelle liegen."
+              "co2_warn": "Ab diesem CO₂-Wert (ppm) gilt die Raumluft als verbraucht: FreshAirIQ empfiehlt eine CO₂-Lüftung, soweit Außenluft, Pollen-/Feinstaubsperre und Mindesttemperatur beim Lüften es zulassen. Muss unter der kritischen Schwelle liegen. Wirkt nur in Räumen mit CO₂-Sensor.",
+              "co2_critical": "Ab diesem CO₂-Wert (ppm) gilt die Luftqualität als kritisch: Lüften wird dann auch trotz Pollen-/Feinstaubsperre, Wiederholungssperre und Mindesttemperatur beim Lüften empfohlen. Muss über der Warnschwelle liegen.",
+              "co2_release": "Zielwert einer wegen CO₂ begonnenen Lüftung: Die CO₂-Empfehlung bleibt bestehen, bis der Wert unter diesen Freigabewert gesunken ist (z. B. 750 ppm). Die Warnschwelle startet eine CO₂-Lüftung, die kritische Schwelle macht sie dringend; der Freigabewert legt nur fest, wie weit gelüftet werden soll. 0 = automatisch 50 ppm unter der Warnschwelle. Sonst ab 400 ppm und unter der Warnschwelle. Vorzeitiges Ende bei geringem Nutzen: Liegt der Messwert in einer laufenden CO₂-Lüftung unter der Warnschwelle, aber noch auf oder über dem Freigabewert, und sinkt das CO₂ nach der Mindestlüftungsdauer in zwei aufeinanderfolgenden Messintervallen kaum noch, kann die CO₂-Lüftung früher enden – sofern kein anderes Lüftungsziel oder Schutzgrund Vorrang hat."
             }
           },
           "learning": {
@@ -1271,7 +1271,7 @@
           "property_type": "Unterscheidet u. a. freistehendes Haus, Doppelhaushälfte, Reihenmittel-/Reihenendhaus, Wohnung, Dachgeschosswohnung, Maisonette und Mehrfamilienhaus.",
           "adult_occupants": "Wird zusammen mit den Lernwerten für Tages- und Nachtprognosen verwendet.",
           "child_occupants": "Kinder erhalten im Startmodell einen eigenen, niedrigeren Feuchtebeitrag.",
-          "night_start_hour": "Komfortable Uhrzeitauswahl statt Stunden-Zahl.",
+          "night_start_hour": "Beginn des Zeitfensters, für das die Nachtprognose berechnet und gelernt wird.",
           "night_end_hour": "Ende des Zeitfensters, für das die Nachtprognose berechnet und gelernt wird.",
           "night_forecast_enabled": "Aktiviert Nachtprognose und adaptives Nachtmodell.",
           "adult_presence_entities": "Ordne den erwachsenen Bewohnern ihre primären person/device_tracker-Entitäten zu. Mehrere Bewohner können ausgewählt werden.",
@@ -1328,7 +1328,7 @@
           "notify_status_messages": "Aus: nur Meldungen, bei denen du etwas tun sollst (lüften, schließen, Lüfter an/aus), und Warnungen (Schimmel, Sensor). Statusmeldungen wie „weiterlüften“, „noch warten“ oder „Lüftung beendet“ entfallen. Jede Meldung und jedes Event trägt das Feld category (action/status/warning).",
           "action_reminder_min": "Steht dieselbe Aktion für einen Raum noch an (z. B. Fenster weiter offen, obwohl schließen empfohlen ist), wird sie nach dieser Zeit erneut gemeldet (5–60 min). 0 = keine Erinnerung.",
           "notify_ventilate": "Sendet eine Meldung, wenn FreshAirIQ einen sinnvollen Lüftungsstart erkennt.",
-          "notify_close": "Sendet eine Meldung, wenn weiterer Luftaustausch keinen ausreichenden Nutzen mehr bringt oder Komfortgrenzen erreicht werden.",
+          "notify_close": "Sendet eine Meldung, wenn eine laufende Lüftung geschlossen werden sollte: weiteres Lüften bringt keinen ausreichenden Nutzen mehr, die Ziele sind erreicht, Feuchte käme herein oder die Mindesttemperatur beim Lüften ist erreicht.",
           "notify_complete": "Sendet nach einer abgeschlossenen Lüftung das ermittelte Ergebnis.",
           "notify_cooling": "Meldet günstige Fenster für passive Sommerkühlung.",
           "notify_mould": "Warnt bei relevantem geschätztem Oberflächen-/Schimmelrisiko.",
@@ -1343,7 +1343,7 @@
       },
       "statistics": {
         "title": "Statistik & Verlauf",
-        "description": "FreshAirIQ speichert lokal bis zu 30 Tage. Standard: 14 Tage Anzeigezeitraum.",
+        "description": "FreshAirIQ kann 1–365 Tage kompakter Tageswerte zu Lüftungen und Raumklima anzeigen. Hochaufgelöste Temperaturpunkte bleiben aus Leistungsgründen auf 30 Tage begrenzt. Standard: 14 Tage Anzeigezeitraum.",
         "data": {
           "statistics_days": "Angezeigter Zeitraum"
         },
@@ -1514,11 +1514,11 @@
           "heat_pump_cop": "Je höher der COP/JAZ, desto weniger Strom muss zum Wiederaufheizen gekauft werden.",
           "gas_efficiency": "Nutzbarer Anteil der gekauften Gasenergie.",
           "oil_kwh_per_liter": "Typischer Heizwert; kann an den verwendeten Brennstoff angepasst werden.",
-          "electricity_price_per_kwh": "Arbeitspreis deines Stromtarifs.",
-          "gas_price_per_kwh": "Arbeitspreis deines Gastarifs. Beispiel/",
-          "district_price_per_kwh": "Arbeitspreis deiner Fernwärme. Beispiel/",
-          "district_efficiency": "Berücksichtigt hausinterne Verteilverluste der Fernwärme. 1,00 = verlustfrei;",
-          "oil_price_per_liter": "Preis je Liter Heizöl. Beispiel/",
+          "electricity_price_per_kwh": "Arbeitspreis deines Stromtarifs in €/kWh, z. B. 0,30 €/kWh (Vorgabewert). Wird für Wärmepumpe (geteilt durch COP/JAZ) und Elektroheizung verwendet – nur für die geschätzten Wiederaufheizkosten.",
+          "gas_price_per_kwh": "Arbeitspreis deines Gastarifs in €/kWh (ohne Grundpreis), z. B. 0,11 €/kWh (Vorgabewert). Nur für die geschätzten Wiederaufheizkosten.",
+          "district_price_per_kwh": "Arbeitspreis deiner Fernwärme in €/kWh (ohne Grundpreis), z. B. 0,15 €/kWh (Vorgabewert). Nur für die geschätzten Wiederaufheizkosten.",
+          "district_efficiency": "Anteil der eingekauften Fernwärme, der nach den hausinternen Verteilverlusten im Raum ankommt (0,50–1,00). 1,00 = verlustfrei; Vorgabewert 0,98. Ein kleinerer Wert erhöht die geschätzten Wiederaufheizkosten.",
+          "oil_price_per_liter": "Preis je Liter Heizöl in €/l, z. B. 1,00 €/l (Vorgabewert). Zusammen mit Energieinhalt und Wirkungsgrad schätzt FreshAirIQ daraus die Wiederaufheizkosten.",
           "oil_efficiency": "Nutzbarer Anteil der im Heizöl enthaltenen Wärmeenergie."
         }
       },
@@ -1528,7 +1528,7 @@
         "data": {
           "min_return_next_5_min_ml": "Mindestertrag nächste 5 Min",
           "max_temp_loss_next_5_min_c": "Maximaler Temperaturverlust nächste 5 Min",
-          "airing_min_room_temp_c": "Temperaturgrenze beim Lüften (°C, 0 = keine)",
+          "airing_min_room_temp_c": "Mindesttemperatur beim Lüften – Hausstandard (°C)",
           "min_efficiency_ml_per_01c": "Minimale Feuchte-/Temperatur-Effizienz",
           "cooling_start_temp_c": "Kühlen frühestens ab Raumtemperatur",
           "cooling_min_outdoor_delta_c": "Außenluft mindestens so viel kühler",
@@ -1537,8 +1537,8 @@
         },
         "data_description": {
           "min_return_next_5_min_ml": "Zusätzlicher Feuchteabbau, den FreshAirIQ für die nächsten fünf Minuten mindestens erwartet.",
-          "max_temp_loss_next_5_min_c": "Maximal tolerierter zusätzlicher Raumtemperaturverlust in den nächsten fünf Minuten.",
-          "airing_min_room_temp_c": "Fällt die Raumtemperatur beim Lüften auf diesen Wert, empfiehlt FreshAirIQ das Schließen – auch wenn die Außenluft noch Feuchtigkeit abführen könnte. Die Meldung nennt dann ausdrücklich die Temperaturgrenze. 0 = keine Grenze: ohne diesen Wert gibt es keine versteckte Temperaturgrenze.",
+          "max_temp_loss_next_5_min_c": "Gemeinsam mit der Mindest-Effizienz: Sinkt die Raumtemperatur in den nächsten fünf Minuten voraussichtlich um mindestens diesen Wert und entfernt das Lüften dabei weniger Feuchte je 0,1 °C als die Mindest-Effizienz, gilt weiteres Lüften als zu teuer. Begrenzt die Abkühlgeschwindigkeit, keine feste Raumtemperatur – dafür gibt es die Mindesttemperatur beim Lüften. Gilt nicht beim Kühlen und nicht bei kritischen Werten.",
+          "airing_min_room_temp_c": "Gilt für jeden Raum ohne eigene Mindesttemperatur und wird je Raum mit dessen gemessener Raumtemperatur verglichen. Liegt die Raumtemperatur auf oder unter diesem Wert und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund – auch wenn die Außenluft noch Feuchte abführen könnte. Ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält dann „Warten“ statt einer Öffnungsempfehlung. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Im Zahlenfeld 0 eingeben, um den Hausstandard zu deaktivieren; ist kein Hauswert gespeichert, gilt 0. Erlaubt: 0 oder 5–30 °C. Beispiel bei Hausstandard 18 °C: Schlafzimmer mit leerem Raumfeld → 18 °C, Bad mit 20 °C → 20 °C, Keller mit 0 → keine Grenze. Getrennt davon: die Komfort-Zieltemperatur des Raums (Wohlfühlwert für Temperaturziel und Kühlen), „Kühlen frühestens ab Raumtemperatur“ (Start einer Kühllüftung) und der maximale Temperaturverlust in 5 Minuten (wie schnell der Raum abkühlen darf, keine feste Untergrenze).",
           "min_efficiency_ml_per_01c": "Mindestverhältnis von Feuchteabbau zu Temperaturverlust.",
           "cooling_start_temp_c": "Unterhalb dieser Raumtemperatur empfiehlt FreshAirIQ kein Lüften zum Kühlen. Im Profil Komfort gilt zusätzlich das Komfortziel des Raums: zum Kühlen gelüftet wird dort erst 0,5 °C darüber.",
           "cooling_min_outdoor_delta_c": "Die Außenluft muss mindestens um diesen Betrag kühler sein.",
@@ -1579,7 +1579,7 @@
           "action": "Aktion"
         },
         "data_description": {
-          "action": "Stockwerke und Zonen sind frei definierbar. Auch Zwischengeschosse, Anbauten, Wintergärten oder Außenbereiche sind möglich."
+          "action": "Bereich hinzufügen, Reihenfolge ändern oder einen Bereich ohne zugeordnete Räume entfernen. Stockwerke und Zonen sind frei definierbar, auch Zwischengeschosse, Anbauten, Wintergärten oder Außenbereiche."
         }
       },
       "level_add": {
@@ -1734,7 +1734,7 @@
         "menu_option_descriptions": {
           "notifications": "Empfänger, Meldungstypen und Mindestabstände",
           "energy": "Heizsystem und Kostenparameter für Wärmeverluste",
-          "automation_lock": "Optional: eine Entität, die alle automatischen Geräteaktionen pausiert",
+          "automation_lock": "Optional: Entitäten, die alle automatischen Geräteaktionen pausieren",
           "back_to_main": "Zur Hauptübersicht der Einstellungen"
         },
         "data_description": {}
@@ -1763,7 +1763,7 @@
         },
         "data_description": {
           "cross_ventilation_pairs": "Format: raum_a+raum_b. Mehrere Paare mit Komma trennen. Beispiel: wohnzimmer+schlafzimmer,arbeitszimmer+kinderzimmer. Ein Bonus gilt nur, wenn beide zugehörigen Lüftungskontakte aktiv sind.",
-          "cross_zone_connections": "Nur nötig, wenn ein Querlüftungspaar über verschiedene Stockwerke/Bereiche hinweg physisch verbunden ist. Gleiches Format. Beispiel: wohnzimmer+fitnessraum. Paare im gleichen Bereich brauchen hier keinen Eintrag. Beispiel: leer."
+          "cross_zone_connections": "Nur nötig, wenn ein Querlüftungspaar über verschiedene Stockwerke/Bereiche hinweg physisch verbunden ist. Gleiches Format. Beispiel: wohnzimmer+fitnessraum. Paare im gleichen Bereich brauchen hier keinen Eintrag; ohne solche Verbindungen leer lassen."
         }
       },
       "personalisation": {
@@ -2030,7 +2030,7 @@
       },
       "diagnostics_sharing": {
         "title": "Diagnose-Freigabe",
-        "description": "Mit deiner Zustimmung hilft deine Installation, FreshAirIQ für alle besser zu machen:\n\n- **Neue Räume lernen schneller:** Aus den gemessenen Lüftungen vieler Häuser entstehen bessere Startwerte. Prognosen passen dann schon nach wenigen Lüftungen statt erst nach vielen.\n- **Genauere Prognosen:** Wie weit Prognose und Messung auseinanderliegen, wird über alle Installationen ausgewertet und gezielt verbessert.\n- **Fehler werden schneller behoben:** Probleme werden erkannt, auch wenn sie niemand meldet.\n\nGeteilt werden pseudonymisierte technische Diagnosen (Messwerte, Prognosen, Lernstand) ohne Namen, Standort oder Geräte-IDs, verschlüsselt per HTTPS. **Ohne Zustimmung wird nichts gesendet.** Nach der Zustimmung wird standardmäßig täglich nachts übertragen; große Historien in Teilen, danach nur neue Datensätze. Jederzeit änderbar.",
+        "description": "Mit deiner Zustimmung hilft deine Installation, FreshAirIQ für alle besser zu machen:\n\n- **Neue Räume lernen schneller:** Aus den gemessenen Lüftungen vieler Häuser entstehen bessere Startwerte. Prognosen passen dann schon nach wenigen Lüftungen statt erst nach vielen.\n- **Genauere Prognosen:** Wie weit Prognose und Messung auseinanderliegen, wird über alle Installationen ausgewertet und gezielt verbessert.\n- **Fehler werden schneller behoben:** Probleme werden erkannt, auch wenn sie niemand meldet.\n\nGeteilt werden pseudonymisierte technische Diagnosen (Messwerte, Prognosen, Lernstand) ohne Namen, Standort oder Geräte-IDs, verschlüsselt per HTTPS. **Ohne Zustimmung wird nichts gesendet.** Nach der Zustimmung wird standardmäßig täglich zu einer festen Uhrzeit dieser Installation übertragen, über den ganzen Tag verteilt und mit Termin vom Diagnostics Hub; große Historien in Teilen, danach nur neue Datensätze. Jederzeit änderbar.",
         "data": {
           "diagnostics_consent": "Diagnosen teilen?",
           "diagnostics_reporting_mode": "Automatische Diagnoseübertragung",
@@ -2038,7 +2038,7 @@
         },
         "data_description": {
           "diagnostics_consent": "Ohne Zustimmung wird nichts gesendet. Mit Zustimmung hilfst du, Prognosen zu verbessern und neue Räume schneller lernen zu lassen. Jederzeit änderbar.",
-          "diagnostics_reporting_mode": "Aus, nur bei erkannten Problemen, täglich nachts oder wöchentlich. Ein künftiger Nachtversand wird pro Installation deterministisch zwischen 02:00 und 03:59 Uhr verteilt.",
+          "diagnostics_reporting_mode": "Aus, nur bei erkannten Problemen, täglich oder wöchentlich. Jede Installation hat eine feste Uhrzeit, über den ganzen Tag verteilt; vor dem Versand vergibt der Diagnostics Hub einen freien Termin. Ist der Hub nicht erreichbar, versucht FreshAirIQ es höchstens zweimal im Abstand von 60 Minuten erneut; danach entfällt dieses Paket und der nächste reguläre Versand folgt.",
           "diagnostics_include_client_context": "Optional für Kompatibilitätsanalysen. Exakte Gerätenamen, Seriennummern und exakte Gerätemodelle werden nicht an den Hub übertragen."
         }
       },
@@ -2054,7 +2054,7 @@
       },
       "import_ha_room_details": {
         "title": "Importierten Raum vervollständigen",
-        "description": "Vorschläge aus dem Home-Assistant-Bereich „{room_name}“. Prüfe Name, Stockwerk, Größe und Sensoren; danach folgen Lüftungsziele und die Einstellungen je Fenster/Tür.",
+        "description": "Vorschläge aus dem Home-Assistant-Bereich „{room_name}“. Prüfe Name, Stockwerk, Größe und Sensoren; danach folgen Lüftungsziele und die Einstellungen je Fenster/Tür. Hinweis: „In Berechnungen einbeziehen“ ist beim Import ausgeschaltet. Der Raum bleibt dann sichtbar, aber die von FreshAirIQ erzeugten Raumsensoren werden auch bei gültigen Temperatur- und Feuchtewerten als „Nicht verfügbar“ angezeigt; die ursprünglichen Home-Assistant-Sensoren bleiben nutzbar. Schalte „In Berechnungen einbeziehen“ jetzt ein oder später unter „Raum bearbeiten“.",
         "data": {
           "name": "Raumname",
           "temperature": "Temperatursensor",
@@ -2092,7 +2092,7 @@
           "ventilation_threshold_percent": "Raumgrenze in Prozent",
           "ventilation_threshold_ml": "Feste Raumgrenze",
           "close_strategy": "Abschluss beim Lüften",
-          "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)",
+          "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)",
           "temperature_aggregation": "Temperatur-Auswertung",
           "humidity_aggregation": "Feuchte-Auswertung",
           "goal_priorities": "Lüftungsziele priorisieren",
@@ -2118,7 +2118,7 @@
           "co2": "Optional. Mit einem CO₂-Sensor wird Luftqualität zu einem regulären Lüftungsziel. Ohne CO₂-Sensor entstehen weder CO₂-Priorität noch CO₂-Empfehlung, ETA oder Zielanzeige.",
           "mold_indicator": "Optional: der Home-Assistant-Helfer „Schimmelindikator“ dieses Raums (z. B. für ein kaltes Dachfenster oder eine Wärmebrücke). Sein Wert ersetzt die interne Schätzung der Oberflächenfeuchte – weiterhin eine Schätzung, keine Messung. Ungültig oder nicht verfügbar: interne Schätzung. Leer lassen: interne Schätzung.",
           "floor": "Hilft bei Raumgruppierung und Querlüftung. Eigene Bereiche kannst du unter „Stockwerke & Bereiche“ anlegen.",
-          "include_in_calculations": "Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht.",
+          "include_in_calculations": "Beim Import standardmäßig aus. Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht; seine FreshAirIQ-Raumsensoren zeigen „Nicht verfügbar“ (die Home-Assistant-Sensoren bleiben nutzbar). Jetzt oder später unter „Raum bearbeiten“ einschalten.",
           "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
           "dishwasher_signal": "Optional: ein Signal des Geschirrspülers – ein Binärsensor „trocknet / Tür offen“ (z. B. Eco-Trocknen, AutoOpen) oder ein Programm-/Phasensensor. Beim Trocknen rechnet FreshAirIQ sofort mit zusätzlicher Feuchte; nach Programmende wird ein Feuchteanstieg dem Geschirrspüler zugeordnet. Leer lassen: Erkennung nur aus dem Raumklima (Quelle „Geschirrspüler“ auswählen).",
           "voc": "Optional. VOC/TVOC-Sensoren messen flüchtige organische Verbindungen, zum Beispiel aus Reinigungsmitteln, Möbeln oder Kochdämpfen. VOC/TVOC ist kein CO₂-Ersatz und kein Lüftungsziel der Mehrziel-Entscheidung. Die Feuchtephysik und ml-Prognose bleiben unverändert; Werte können Luftqualitäts-/Luftreiniger-Hinweise und die 30-Tage-Diagnostik unterstützen. Auch VOC-Index-Sensoren ohne Einheit (Skala 1–500, 100 = Durchschnitt, z. B. IKEA VINDSTYRKA) sind möglich; sie werden mit einer eigenen Index-Schwelle von 250 bewertet.",
@@ -2138,7 +2138,7 @@
           "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
           "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
           "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-          "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund.",
+          "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums.",
           "temperature_aggregation": "Legt fest, wie mehrere gültige Temperatursensoren zusammengeführt werden: Mittelwert (empfohlen) = Durchschnitt aller gültigen Werte; Median = mittlerer Wert und robuster gegen einzelne Ausreißer, besonders ab drei Sensoren; Minimalwert = niedrigste gemessene Temperatur; Maximalwert = höchste gemessene Temperatur.",
           "humidity_aggregation": "Legt fest, wie mehrere gültige Feuchtigkeitssensoren zusammengeführt werden: Mittelwert (empfohlen) = Durchschnitt aller gültigen Werte; Median = mittlerer Wert und robuster gegen einzelne Ausreißer, besonders ab drei Sensoren; Minimalwert = trockenste Messstelle; Maximalwert = feuchteste Messstelle.",
           "goal_priorities": "Ordne Entfeuchtung, CO₂/Luftqualität und Temperaturkomfort nach deiner Raum-Priorität. Alle Ziele werden parallel bewertet; Schutzgrenzen haben immer Vorrang.",
@@ -2160,13 +2160,13 @@
             "data_description": {
               "name": "Frei wählbarer Anzeigename. Daraus erzeugt FreshAirIQ intern einen stabilen Raumschlüssel.",
               "floor": "Hilft bei Raumgruppierung und Querlüftung. Eigene Bereiche kannst du unter „Stockwerke & Bereiche“ anlegen.",
-              "include_in_calculations": "Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht.",
+              "include_in_calculations": "Beim Import standardmäßig aus. Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht; seine FreshAirIQ-Raumsensoren zeigen „Nicht verfügbar“ (die Home-Assistant-Sensoren bleiben nutzbar). Jetzt oder später unter „Raum bearbeiten“ einschalten.",
               "icon": "Optional. Wähle für diesen Raum ein beliebiges Material-Design-Icon. Ohne Auswahl verwendet FreshAirIQ weiterhin automatisch ein zum Raumnamen passendes Icon."
             }
           },
           "properties": {
             "name": "Raumeigenschaften",
-            "description": "Besondere Eigenschaften wie Dusche, Badewanne oder Sauna. Standard: keine Feuchtequelle hinterlegt.",
+            "description": "Feuchtequellen wie Dusche, Badewanne oder Sauna, die eigene Lüftungsgrenze, der Abschluss beim Lüften und die Mindesttemperatur beim Lüften für diesen Raum. Standard: keine Feuchtequelle, automatische Grenze, Schließen bei erreichten Zielen, Hausstandard der Mindesttemperatur.",
             "data": {
               "moisture_sources": "Feuchtequellen im Raum",
               "dishwasher_signal": "Geschirrspüler-Signal (optional)",
@@ -2174,7 +2174,7 @@
               "ventilation_threshold_percent": "Raumgrenze in Prozent",
               "ventilation_threshold_ml": "Feste Raumgrenze",
               "close_strategy": "Abschluss beim Lüften",
-              "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)"
+              "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)"
             },
             "data_description": {
               "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
@@ -2183,7 +2183,7 @@
               "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
               "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
               "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-              "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund."
+              "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums."
             }
           },
           "sensors": {
@@ -2451,12 +2451,14 @@
       },
       "automation_lock": {
         "title": "Automationssperre",
-        "description": "Solange die gewählte Entität eingeschaltet ist (z. B. input_boolean.urlaub), löst FreshAirIQ keine neuen automatischen Geräteaktionen aus: keine Rollos, kein Einschalten von Ablüftern. Einen Ablüfter, den FreshAirIQ selbst eingeschaltet hat, schaltet FreshAirIQ einmal aus; fremd oder von Hand geschaltete Geräte bleiben unberührt. Empfehlungen, Warnungen und Diagnose bleiben aktiv. Nach dem Aufheben bewertet FreshAirIQ die Lage neu – aufgestaute Befehle gibt es nicht. Andere Automationen (Node-RED, HA) pausiert FreshAirIQ nicht; sie können die Statusentität „Automationssperre“ abfragen. Leer lassen = keine Sperre.",
+        "description": "Solange mindestens eine der gewählten Entitäten aktiv ist (z. B. input_boolean.urlaub, Kurzabwesenheit oder Party), löst FreshAirIQ keine neuen automatischen Geräteaktionen aus: keine Rollos, kein Einschalten von Ablüftern. Einen Ablüfter, den FreshAirIQ selbst eingeschaltet hat, schaltet FreshAirIQ einmal aus; fremd oder von Hand geschaltete Geräte bleiben unberührt. Empfehlungen, Warnungen und Diagnose bleiben aktiv. Die Sperre endet erst, wenn keine Entität mehr aktiv ist; danach bewertet FreshAirIQ die Lage neu – aufgestaute Befehle gibt es nicht. Andere Automationen (Node-RED, HA) pausiert FreshAirIQ nicht; sie können die Statusentität „Automationssperre“ abfragen. Leere Auswahl = keine Sperre.",
         "data": {
-          "automation_lock_entity": "Sperr-Entität"
+          "automation_lock_entity": "Sperr-Entitäten",
+          "automation_lock_pauses_notifications": "Lüftungsmeldungen ebenfalls pausieren"
         },
         "data_description": {
-          "automation_lock_entity": "input_boolean, Schalter, Binärsensor, Timer oder Zeitplan. Ein: gesperrt. Nicht verfügbar oder gelöscht: nicht gesperrt (die Statusentität zeigt den Zustand)."
+          "automation_lock_entity": "input_boolean, Schalter, Binärsensor, Timer oder Zeitplan, auch mehrere. Ein, true, aktiv oder pausiert: gesperrt. Unbekannt, nicht verfügbar oder gelöscht: nicht gesperrt (die Statusentität zeigt die Zustände).",
+          "automation_lock_pauses_notifications": "Während der Sperre keine normalen Lüftungsmeldungen (Raum, Haus, Erinnerungen, Nachtstrategie) und keine zugehörigen freshairiq_notification-Ereignisse. Sensor- und Schimmelwarnungen, Dashboard-Empfehlungen und Diagnose laufen weiter. Nach dem Ende der Sperre meldet FreshAirIQ nur die aktuelle Lage."
         }
       }
     },
@@ -2488,7 +2490,7 @@
       "humidity_goal_required": "Entfeuchtung kann nicht abgeschaltet werden – der Feuchte- und Schimmelschutz bleibt immer aktiv. Wähle „Aus“ nur für CO₂ oder Temperatur.",
       "exhaust_reference_pair_required": "Für die Zuluft beim Ablüfter bitte Temperatur und Luftfeuchte des Nebenraums zusammen auswählen (oder beide leer lassen).",
       "cross_pairs_invalid": "Querlüftung nicht gespeichert: {error_detail}. Erlaubt sind Raumschlüssel oder eindeutige Raumnamen, z. B. Schlafzimmer+Wohnzimmer.",
-      "invalid_airing_temperature_limit": "Die Temperaturgrenze beim Lüften muss 0 (keine Grenze) sein oder zwischen 5 und 30 °C liegen."
+      "invalid_airing_temperature_limit": "Die Mindesttemperatur beim Lüften – Hausstandard muss 0 (keine Grenze) sein oder zwischen 5 und 30 °C liegen."
     }
   },
   "device": {
@@ -2836,7 +2838,7 @@
             "ventilation_threshold_percent": "Raumgrenze in Prozent",
             "ventilation_threshold_ml": "Feste Raumgrenze",
             "close_strategy": "Abschluss beim Lüften",
-            "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)",
+            "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)",
             "voc": "VOC-/TVOC-Sensor (optional)",
             "pm25": "PM2.5-Sensor (optional)",
             "illuminance": "Helligkeitssensor (optional)",
@@ -2875,7 +2877,7 @@
             },
             "properties": {
               "name": "Raumeigenschaften",
-              "description": "Besondere Eigenschaften wie Dusche, Badewanne oder Sauna. Standard: keine Feuchtequelle hinterlegt.",
+              "description": "Feuchtequellen wie Dusche, Badewanne oder Sauna, die eigene Lüftungsgrenze, der Abschluss beim Lüften und die Mindesttemperatur beim Lüften für diesen Raum. Standard: keine Feuchtequelle, automatische Grenze, Schließen bei erreichten Zielen, Hausstandard der Mindesttemperatur.",
               "data": {
                 "moisture_sources": "Feuchtequellen im Raum",
                 "dishwasher_signal": "Geschirrspüler-Signal (optional)",
@@ -2883,7 +2885,7 @@
                 "ventilation_threshold_percent": "Raumgrenze in Prozent",
                 "ventilation_threshold_ml": "Feste Raumgrenze",
                 "close_strategy": "Abschluss beim Lüften",
-                "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)"
+                "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)"
               },
               "data_description": {
                 "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
@@ -2892,7 +2894,7 @@
                 "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
                 "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
                 "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-                "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund."
+                "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums."
               }
             },
             "sensors": {
@@ -3058,7 +3060,7 @@
             "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
             "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
             "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-            "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund.",
+            "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums.",
             "voc": "Optional. VOC/TVOC-Sensoren messen flüchtige organische Verbindungen, zum Beispiel aus Reinigungsmitteln, Möbeln oder Kochdämpfen. VOC/TVOC ist kein CO₂-Ersatz und kein Lüftungsziel der Mehrziel-Entscheidung. Die Feuchtephysik und ml-Prognose bleiben unverändert; Werte können Luftqualitäts-/Luftreiniger-Hinweise und die 30-Tage-Diagnostik unterstützen. Auch VOC-Index-Sensoren ohne Einheit (Skala 1–500, 100 = Durchschnitt, z. B. IKEA VINDSTYRKA) sind möglich; sie werden mit einer eigenen Index-Schwelle von 250 bewertet.",
             "pm25": "Optional. PM2.5 misst Feinstaub bis 2,5 µm, typischerweise in µg/m³. PM2.5 ist kein Feuchte- oder CO₂-Lüftungsziel und verändert die ml-Prognose nicht; der Wert kann Feinstaub-/Luftreiniger-Hinweise und die 30-Tage-Diagnostik unterstützen.",
             "illuminance": "Optional. Helligkeit wird in Lux (lx) gemessen. Sie verändert Feuchte-, CO₂- oder Temperatur-Lüftungsziele und die ml-Prognose nicht; sie kann Verschattungs-/Komfortfunktionen und die 30-Tage-Diagnostik unterstützen.",
@@ -3202,7 +3204,7 @@
             "ventilation_threshold_percent": "Raumgrenze in Prozent",
             "ventilation_threshold_ml": "Feste Raumgrenze",
             "close_strategy": "Abschluss beim Lüften",
-            "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)",
+            "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)",
             "voc": "VOC-/TVOC-Sensor (optional)",
             "pm25": "PM2.5-Sensor (optional)",
             "illuminance": "Helligkeitssensor (optional)",
@@ -3241,7 +3243,7 @@
             },
             "properties": {
               "name": "Raumeigenschaften",
-              "description": "Besondere Eigenschaften wie Dusche, Badewanne oder Sauna. Standard: keine Feuchtequelle hinterlegt.",
+              "description": "Feuchtequellen wie Dusche, Badewanne oder Sauna, die eigene Lüftungsgrenze, der Abschluss beim Lüften und die Mindesttemperatur beim Lüften für diesen Raum. Standard: keine Feuchtequelle, automatische Grenze, Schließen bei erreichten Zielen, Hausstandard der Mindesttemperatur.",
               "data": {
                 "moisture_sources": "Feuchtequellen im Raum",
                 "dishwasher_signal": "Geschirrspüler-Signal (optional)",
@@ -3249,7 +3251,7 @@
                 "ventilation_threshold_percent": "Raumgrenze in Prozent",
                 "ventilation_threshold_ml": "Feste Raumgrenze",
                 "close_strategy": "Abschluss beim Lüften",
-                "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)"
+                "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)"
               },
               "data_description": {
                 "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
@@ -3258,7 +3260,7 @@
                 "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
                 "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
                 "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-                "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund."
+                "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums."
               }
             },
             "sensors": {
@@ -3424,7 +3426,7 @@
             "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
             "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
             "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-            "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund.",
+            "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums.",
             "voc": "Optional. VOC/TVOC-Sensoren messen flüchtige organische Verbindungen, zum Beispiel aus Reinigungsmitteln, Möbeln oder Kochdämpfen. VOC/TVOC ist kein CO₂-Ersatz und kein Lüftungsziel der Mehrziel-Entscheidung. Die Feuchtephysik und ml-Prognose bleiben unverändert; Werte können Luftqualitäts-/Luftreiniger-Hinweise und die 30-Tage-Diagnostik unterstützen. Auch VOC-Index-Sensoren ohne Einheit (Skala 1–500, 100 = Durchschnitt, z. B. IKEA VINDSTYRKA) sind möglich; sie werden mit einer eigenen Index-Schwelle von 250 bewertet.",
             "pm25": "Optional. PM2.5 misst Feinstaub bis 2,5 µm, typischerweise in µg/m³. PM2.5 ist kein Feuchte- oder CO₂-Lüftungsziel und verändert die ml-Prognose nicht; der Wert kann Feinstaub-/Luftreiniger-Hinweise und die 30-Tage-Diagnostik unterstützen.",
             "illuminance": "Optional. Helligkeit wird in Lux (lx) gemessen. Sie verändert Feuchte-, CO₂- oder Temperatur-Lüftungsziele und die ml-Prognose nicht; sie kann Verschattungs-/Komfortfunktionen und die 30-Tage-Diagnostik unterstützen.",
@@ -3457,7 +3459,7 @@
         },
         "import_ha_room_details": {
           "title": "Importierten Raum vervollständigen",
-          "description": "Prüfe die erkannten Werte für „{room_name}“. Sensoren sind Vorschläge und können vor dem Speichern ergänzt oder entfernt werden.",
+          "description": "Prüfe die erkannten Werte für „{room_name}“. Sensoren sind Vorschläge und können vor dem Speichern ergänzt oder entfernt werden. Hinweis: „In Berechnungen einbeziehen“ ist beim Import ausgeschaltet. Der Raum bleibt dann sichtbar, aber die von FreshAirIQ erzeugten Raumsensoren werden auch bei gültigen Temperatur- und Feuchtewerten als „Nicht verfügbar“ angezeigt; die ursprünglichen Home-Assistant-Sensoren bleiben nutzbar. Schalte „In Berechnungen einbeziehen“ jetzt ein oder später unter „Raum bearbeiten“.",
           "data": {
             "name": "Raumname",
             "temperature": "Temperatursensor",
@@ -3480,7 +3482,7 @@
             "ventilation_threshold_percent": "Raumgrenze in Prozent",
             "ventilation_threshold_ml": "Feste Raumgrenze",
             "close_strategy": "Abschluss beim Lüften",
-            "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)",
+            "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)",
             "voc": "VOC-/TVOC-Sensor (optional)",
             "pm25": "PM2.5-Sensor (optional)",
             "illuminance": "Helligkeitssensor (optional)",
@@ -3513,13 +3515,13 @@
               "data_description": {
                 "name": "Frei wählbarer Anzeigename. Daraus erzeugt FreshAirIQ intern einen stabilen Raumschlüssel.",
                 "floor": "Hilft bei Raumgruppierung und Querlüftung. Eigene Bereiche kannst du unter „Stockwerke & Bereiche“ anlegen.",
-                "include_in_calculations": "Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht.",
+                "include_in_calculations": "Beim Import standardmäßig aus. Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht; seine FreshAirIQ-Raumsensoren zeigen „Nicht verfügbar“ (die Home-Assistant-Sensoren bleiben nutzbar). Jetzt oder später unter „Raum bearbeiten“ einschalten.",
                 "icon": "Optional. Wähle für diesen Raum ein beliebiges Material-Design-Icon. Ohne Auswahl verwendet FreshAirIQ weiterhin automatisch ein zum Raumnamen passendes Icon."
               }
             },
             "properties": {
               "name": "Raumeigenschaften",
-              "description": "Besondere Eigenschaften wie Dusche, Badewanne oder Sauna. Standard: keine Feuchtequelle hinterlegt.",
+              "description": "Feuchtequellen wie Dusche, Badewanne oder Sauna, die eigene Lüftungsgrenze, der Abschluss beim Lüften und die Mindesttemperatur beim Lüften für diesen Raum. Standard: keine Feuchtequelle, automatische Grenze, Schließen bei erreichten Zielen, Hausstandard der Mindesttemperatur.",
               "data": {
                 "moisture_sources": "Feuchtequellen im Raum",
                 "dishwasher_signal": "Geschirrspüler-Signal (optional)",
@@ -3527,7 +3529,7 @@
                 "ventilation_threshold_percent": "Raumgrenze in Prozent",
                 "ventilation_threshold_ml": "Feste Raumgrenze",
                 "close_strategy": "Abschluss beim Lüften",
-                "room_airing_min_temp_c": "Eigene Temperaturgrenze beim Lüften (°C)"
+                "room_airing_min_temp_c": "Mindesttemperatur beim Lüften – dieser Raum (°C)"
               },
               "data_description": {
                 "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
@@ -3536,7 +3538,7 @@
                 "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
                 "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
                 "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-                "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund."
+                "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums."
               }
             },
             "sensors": {
@@ -3695,14 +3697,14 @@
             "co2": "Optional. Mit einem CO₂-Sensor wird Luftqualität zu einem regulären Lüftungsziel. Ohne CO₂-Sensor entstehen weder CO₂-Priorität noch CO₂-Empfehlung, ETA oder Zielanzeige.",
             "mold_indicator": "Optional: der Home-Assistant-Helfer „Schimmelindikator“ dieses Raums (z. B. für ein kaltes Dachfenster oder eine Wärmebrücke). Sein Wert ersetzt die interne Schätzung der Oberflächenfeuchte – weiterhin eine Schätzung, keine Messung. Ungültig oder nicht verfügbar: interne Schätzung. Leer lassen: interne Schätzung.",
             "floor": "Hilft bei Raumgruppierung und Querlüftung. Eigene Bereiche kannst du unter „Stockwerke & Bereiche“ anlegen.",
-            "include_in_calculations": "Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht.",
+            "include_in_calculations": "Beim Import standardmäßig aus. Aus = Raum bleibt sichtbar, beeinflusst aber Empfehlungen, Hausbilanz, Statistik und Lernen nicht; seine FreshAirIQ-Raumsensoren zeigen „Nicht verfügbar“ (die Home-Assistant-Sensoren bleiben nutzbar). Jetzt oder später unter „Raum bearbeiten“ einschalten.",
             "moisture_sources": "Mehrfachauswahl möglich: Dusche, Badewanne, Sauna, Kochen, Waschmaschine, Trockner, Bügelstation und/oder Wäsche aufhängen. Diese Angabe ist nur Kontext für die Erkennung; FreshAirIQ aktiviert eine Feuchtequelle erst, wenn die Messdaten dazu passen.",
             "dishwasher_signal": "Optional: ein Signal des Geschirrspülers – ein Binärsensor „trocknet / Tür offen“ (z. B. Eco-Trocknen, AutoOpen) oder ein Programm-/Phasensensor. Beim Trocknen rechnet FreshAirIQ sofort mit zusätzlicher Feuchte; nach Programmende wird ein Feuchteanstieg dem Geschirrspüler zugeordnet. Leer lassen: Erkennung nur aus dem Raumklima (Quelle „Geschirrspüler“ auswählen).",
             "ventilation_threshold_mode": "Automatisch verwendet die bewährte Standard-Raumgrenze. Prozent und Festwert überschreiben sie nur für diesen Raum; Gesundheits- und Sicherheitsregeln haben Vorrang.",
             "ventilation_threshold_percent": "Nur im Prozentmodus: Anteil der aktuellen Wassermenge in der Luft dieses Raums.",
             "ventilation_threshold_ml": "Nur im Festwertmodus: entfernbares Feuchtepotenzial, ab dem dieser Raum eigenständig priorisiert werden darf.",
             "close_strategy": "„Schließen, wenn die Ziele erreicht sind“ (Standard) empfiehlt das Schließen, sobald die aktiven Ziele dieses Raums belastbar erreicht sind (Luftfeuchte höchstens Zielwert, kein CO₂-Bedarf, kein sinnvolles Kühlen) – nur mit frischen Messungen, nach der Mindestdauer und nie während einer aktiven Feuchtequelle. „Weiterentfeuchten, solange die Außenluft Feuchte abführt“ lüftet bewusst über das Ziel hinaus weiter, solange trockenere Außenluft noch Feuchte abführt.",
-            "room_airing_min_temp_c": "Leer = die globale Temperaturgrenze gilt. 0 = keine Grenze für diesen Raum. Kühlt der Raum beim Lüften bis auf diesen Wert ab, empfiehlt FreshAirIQ das Schließen und nennt die Temperatur als Grund.",
+            "room_airing_min_temp_c": "Leer = der Hausstandard „Mindesttemperatur beim Lüften – Hausstandard“ gilt. 0 = keine Grenze für diesen Raum, auch wenn ein Hausstandard gesetzt ist. Ein positiver Wert (bis 30 °C) ersetzt den Hausstandard nur für diesen Raum. Wirkung: Liegt die gemessene Raumtemperatur auf oder unter der wirksamen Grenze und ist die Referenzluft kälter als der Raum, empfiehlt FreshAirIQ, eine laufende Lüftung zu schließen, und nennt die Temperatur als Grund; ein geschlossener Raum, der nur wegen erhöhtem CO₂ gelüftet würde, erhält „Warten“. Kritisches CO₂ und kritische Oberflächenfeuchte haben Vorrang. Beispiel bei Hausstandard 18 °C: Schlafzimmer leer → 18 °C, Bad 20 °C → 20 °C, Keller 0 → keine Grenze. Nicht zu verwechseln mit der Komfort-Zieltemperatur des Raums.",
             "voc": "Optional. VOC/TVOC-Sensoren messen flüchtige organische Verbindungen, zum Beispiel aus Reinigungsmitteln, Möbeln oder Kochdämpfen. VOC/TVOC ist kein CO₂-Ersatz und kein Lüftungsziel der Mehrziel-Entscheidung. Die Feuchtephysik und ml-Prognose bleiben unverändert; Werte können Luftqualitäts-/Luftreiniger-Hinweise und die 30-Tage-Diagnostik unterstützen. Auch VOC-Index-Sensoren ohne Einheit (Skala 1–500, 100 = Durchschnitt, z. B. IKEA VINDSTYRKA) sind möglich; sie werden mit einer eigenen Index-Schwelle von 250 bewertet.",
             "pm25": "Optional. PM2.5 misst Feinstaub bis 2,5 µm, typischerweise in µg/m³. PM2.5 ist kein Feuchte- oder CO₂-Lüftungsziel und verändert die ml-Prognose nicht; der Wert kann Feinstaub-/Luftreiniger-Hinweise und die 30-Tage-Diagnostik unterstützen.",
             "illuminance": "Optional. Helligkeit wird in Lux (lx) gemessen. Sie verändert Feuchte-, CO₂- oder Temperatur-Lüftungsziele und die ml-Prognose nicht; sie kann Verschattungs-/Komfortfunktionen und die 30-Tage-Diagnostik unterstützen.",

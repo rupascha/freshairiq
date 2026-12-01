@@ -935,7 +935,7 @@ def test_f13_the_opening_advisor_drops_a_reference_in_another_unit_and_keeps_the
     # before: 9.79 g/m³ read as 9.79 % → 476 ml and "open the door, keep the window closed"
     assert rows["binary_sensor.tuer"]["available"] is False and rows["binary_sensor.fenster"]["potential_ml"] == 323
     assert advice["opening_guidance"][0]["preferred"] == ["binary_sensor.fenster"] and advice["opening_guidance"][0]["avoid"] == []
-    assert "fenster öffnen" in advice["instruction"] and "tuer" not in advice["instruction"]
+    assert "Fenster öffnen" in advice["instruction"] and "Tür" not in advice["instruction"] and "tuer" not in advice["instruction"]
 
 
 def test_f13_a_valid_percent_reference_is_still_assessed():

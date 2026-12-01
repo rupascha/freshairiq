@@ -37,7 +37,7 @@ from .iq2_runtime import iq2_base_rate, iq2_forecast_arguments, iq2_start_contex
 from .forecast_shadow import freeze_shadow_start
 from .forecast_validation import START_FORECAST_CONTEXT_VERSION, evaluate_start_forecast_at_duration, freeze_start_forecast_context
 from .learning_effectiveness import freeze_learning_effectiveness_context
-from .model import RoomInput, absolute_humidity, evaluate_room, scaled_min_return
+from .model import RoomInput, absolute_humidity, evaluate_room, scaled_min_return, temperature_limit_reached
 from .moisture_source import update_moisture_source
 from .post_stabilization import prune_history as prune_stabilization_history, update_post_close_observation
 from .room_recommendation import _recommendation, co2_lead
@@ -67,6 +67,28 @@ def _remember_airing_kind(mem: dict[str, Any], result: Any, has_ventilation_cont
         mem["co2_airing_last"] = bool(result.co2_airing)
         changed = True
     return changed
+
+
+def _co2_wait_at_temperature_limit(action: str, reason: str, reason_list: list[str], result: Any, room_input: Any, options: dict[str, Any], *,
+                                   contacts_closed: bool, is_open: Any, session: Any) -> tuple[str, str, bool, str | None]:
+    """A closed room at or below its own airing temperature limit is not opened for warning-level CO2 alone.
+
+    Only when every opening contact is known and confirmed closed (``contacts_closed``; open, tilted, unknown or
+    unavailable never hold), no airing runs, the reference air would cool the room further (``temperature_limit_reached``,
+    room options) and nothing else asks for air (no cooling, no critical surface humidity; critical CO2 is never a CO2
+    airing). Returns the action, the reason, whether the hold applies (the CO2 goal is then not achievable now) and its
+    temperature reason for the house recommendation. The
+    CO2 classification and ``co2_airing_last`` stay as they are: opening by hand runs the same session and close as before.
+    """
+    if not (contacts_closed and not is_open and not session and not result.active and action == "Ventilate" and result.co2_airing
+            and not result.cooling_candidate and result.mould_level != "Very high" and temperature_limit_reached(room_input, options)):
+        return action, reason, False, None
+    cut = next((i for i, text in enumerate(reason_list) if text in {"Lüften senkt das CO₂; kurz und kräftig lüften genügt",
+                "Lüften senkt das CO₂; die etwas feuchtere Außenluft bringt bei kurzem Lüften kaum Feuchte herein"}), len(reason_list))
+    reason_list[cut:] = [f"Deine Temperaturgrenze beim Lüften ({float(options.get('airing_min_room_temp_c') or 0.0):.1f} °C) ist erreicht "
+                         "und die Referenzluft würde den Raum weiter abkühlen – mit dem Lüften wegen CO₂ warten"]
+    result.ventilation_candidate = False
+    return "Wait", "; ".join(reason_list), True, reason_list[-1]
 
 
 # F05 (0.26.5.5, FAIQ-LEARN-001): exchange rate of the physical base model. When objective evidence shows the
@@ -152,7 +174,7 @@ class RoomModelMixin:
                 learning_rate_per_min=float(mem.get("learning_rate", .03)),
                 airflow_factor=airflow, cross_ventilation=cross,
                 configured_sources=list(cfg.get(CONF_ROOM_MOISTURE_SOURCES, []) or []), device_phase=self._dishwasher_phase(cfg),  # #18
-            )
+                humidity_reported_at=measurement_frame.get("humidity_reported_at"))
             changed = changed or bool(moisture_source.get("changed"))
             if moisture_source.get("active") and mem.get("session_active"):
                 if not mem.get("session_moisture_source_detected"):
@@ -221,7 +243,7 @@ class RoomModelMixin:
             learning_rate=effective_learning_rate, learning_samples=effective_learning_samples, co2=co2,
             cooling_allowed="temperature" not in disabled_goals, comfort_target_c=room_comfort_target(cfg, mem)[0] if "temperature" not in disabled_goals else None,
             surface_reference_temperature=self.__dict__.get("_wall_reference_t", {}).get(str(key)), surface_rh_helper=self._surface_rh_helper(key, cfg), co2_lead_latched=bool(mem.get("co2_lead_latched")), session_co2_only=bool(mem["session_active"] and mem.get("session_co2_only")),
-            co2_sensor_missing=bool(cfg.get(CONF_ROOM_CO2)) and co2 is None and "co2" not in disabled_goals,
+            co2_sensor_missing=bool(cfg.get(CONF_ROOM_CO2)) and co2 is None and "co2" not in disabled_goals, co2_plateau=bool((mem.get("co2_reports") or {}).get("released")),  # GitHub #31
             humidity_plateau=track_session(mem, session_active=bool(mem["session_active"]), elapsed_min=elapsed, temp_c=t, rh=rh, reports=int(mem.get("session_humidity_reports", 0))),
             session_active=bool(mem["session_active"]), session_elapsed_min=elapsed, session_start_ah=mem.get("session_start_ah"),
             session_start_temp=mem.get("session_start_temp"), session_result_base_ml=float(mem.get("session_result_base_ml", 0.0)),
@@ -269,7 +291,7 @@ class RoomModelMixin:
     def _room_recommendation_state(
         self,
         *,
-        airflow: Any, cfg: Any, changed: Any, co2: Any, cross: Any, explicit_tilted: Any,
+        airflow: Any, cfg: Any, changed: Any, co2: Any, contacts_closed: Any, cross: Any, explicit_tilted: Any,
         has_ventilation_contact: Any, is_open: Any, mem: Any, now: Any, options: Any, outdoor_pm25: Any,
         pollen: Any, ref_t: Any, result: Any, room_input: Any, t: Any, wind_bearing: Any, wind_speed: Any,
     ) -> Any:
@@ -365,7 +387,8 @@ class RoomModelMixin:
         mem["last_measurement_at"] = now.isoformat()
         mem["last_measurement_valid"] = result.data_quality == "ok"
         # audit S04: a sensor without a value keeps the hold band – only a valid reading below it ends it
-        co2_latched = bool(mem.get("co2_lead_latched")) if room_input.co2_sensor_missing else co2_lead(co2, options, bool(mem.get("co2_lead_latched")))
+        # GitHub #31: a confirmed plateau ends the hold band – CO2 asks for air again only from the warning threshold
+        co2_latched = bool(mem.get("co2_lead_latched")) if room_input.co2_sensor_missing else co2_lead(co2, options, bool(mem.get("co2_lead_latched")) and not room_input.co2_plateau)
         if bool(mem.get("co2_lead_latched")) != co2_latched:
             mem["co2_lead_latched"] = co2_latched; changed = True
         action, reason, reason_list = _recommendation(result, options, pollen=pollen, co2=co2, airflow=airflow, wind_bearing=wind_bearing, wind_speed=wind_speed, outdoor_pm25=outdoor_pm25, ventilation_latched=bool(room_input.ventilation_latched), co2_latched=co2_latched)
@@ -386,6 +409,7 @@ class RoomModelMixin:
             reason_list.append("No opening is assigned; FreshAirIQ continues monitoring this room and can learn measurable passive ventilation")
             result.ventilation_candidate = False
             result.cooling_candidate = False
+        action, reason, co2_temperature_hold, co2_temperature_hold_reason = _co2_wait_at_temperature_limit(action, reason, reason_list, result, room_input, options, contacts_closed=bool(has_ventilation_contact and contacts_closed), is_open=is_open, session=mem["session_active"])
         result.action = action; result.reason = reason
         if action == "Continue ventilating" and result.moisture_source_active:
             # 0.26.5.2: a room kept open for its running moisture source sends
@@ -409,7 +433,7 @@ class RoomModelMixin:
             changed = update_goal_history(mem, result) or changed
         return (
             changed, high_duration, humidity_trend, indirect_candidate, indirect_cooling_candidate,
-            reason_list,
+            reason_list, co2_temperature_hold, co2_temperature_hold_reason,
         )
 
     def _iq2_select(self, mem: Any, key: Any, mode: Any, legacy_rate: float, has_contact: bool, force_physics: Any, changed: bool) -> tuple[float, dict[str, Any], bool]:

@@ -549,7 +549,7 @@ def test_recommendation_problem_airflow_openings_and_wait_explanations():
         {"a": selected}, opts, threshold_ml=100, total_potential_ml=200,
         recommended_duration_min=5,
     )
-    assert "fenster links" in rec["instruction"]
+    assert "Arbeitszimmer: Fenster öffnen" in rec["instruction"] and "binary_sensor" not in rec["instruction"]  # 15 (0.26.7.3)
     assert any("Windrichtung" in x for x in rec["reasons"])
 
     # Urgent non-candidate problem is skipped by the deferred non-urgent loop and

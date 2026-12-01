@@ -871,6 +871,53 @@ export function windStreams({ rooms, openings, fromDeg, northDeg, G, count = 7, 
 // The facade pressure from which an open outside opening counts as an inlet (house_airflow.INLET_PRESSURE).
 export const INLET_PRESSURE = 0.3;
 
+// The weather and wind layers cover exactly the drawn plan – its real box after every layout change, so a wider or narrower
+// card never leaves the sky, the weather or the wind at their old size until the next weather update.
+export function fitUnder(root) {
+  const map = root && root.querySelector(".map"), plan = map && map.querySelector(":scope > svg.plan"), under = map && map.querySelector(":scope > .wxu");
+  if (!plan || !under) return;
+  const m = map.getBoundingClientRect(), p = plan.getBoundingClientRect(), style = under.style;
+  const box = { left: p.left - m.left - map.clientLeft, top: p.top - m.top - map.clientTop, width: p.width, height: p.height };
+  for (const [key, value] of Object.entries(box)) { const px = `${Math.round(value * 100) / 100}px`; if (style[key] !== px) style[key] = px; }
+}
+// A real change of the card's width (any size). A width flipping straight back (a page scrollbar that comes and goes with the
+// new height of the drawing) is not drawn again – no render loop; fitUnder keeps the layers together meanwhile.
+export function widthChange(card, raw, key = "_widthSeen") {
+  const width = Math.round(raw), now = Date.now(), last = card[key] || [0, 0, 0];   // [width, previous width, time]
+  if (!width || width === last[0]) return false;
+  card[key] = [width, last[0], now];
+  return !(width === last[1] && now - last[2] < 300);
+}
+// The plan follows the real width of its .map, not only the card's: a side column shown or hidden, or a late layout
+// (WebKit measured the card before the column took its place) draws it again at once – refit runs until the measure is
+// stable (no waiting for weather or room data); ``stop`` ends the watch when the card goes.
+export function watchMap(card, stop) {
+  let watch = card._mapWatch;
+  if (stop) { if (watch) watch.disconnect(); card._mapWatch = null; return; }
+  const map = card.shadowRoot && card.shadowRoot.querySelector(".map");
+  if (!map || typeof ResizeObserver !== "function") return;
+  if (!watch) {
+    watch = card._mapWatch = new ResizeObserver(entries => {
+      const target = entries[entries.length - 1].target, first = watch.fresh === target;
+      watch.fresh = null;
+      if (!target.isConnected) return;
+      fitUnder(card.shadowRoot);
+      const width = target.getBoundingClientRect().width;
+      // the first report of a newly drawn .map only notes its width: that drawing has measured it itself (refitDue)
+      if (widthChange(card, width, "_mapSeen") && !first && Math.abs(width - (card._lastWidth || 0)) > 0.5) card._queue();
+    });
+  }
+  if (watch.target !== map) { if (watch.target) watch.unobserve(watch.target); watch.observe(map); watch.target = watch.fresh = map; }
+}
+// After a drawing: is its .map wider or narrower than measured for it? Then it is drawn again – until the measure is
+// stable. A new width during that run is never swallowed; a width that only swings back to a value already measured in
+// this run (WebKit's text metrics) ends it, as do four drawings in a row.
+export function refitDue(card, mapW) {
+  const seen = card._refitSeen || [];
+  const due = !!mapW && !!card._lastWidth && Math.abs(mapW - card._lastWidth) > 0.5 && seen.length < 8 && !seen.some(w => Math.abs(w - mapW) <= 0.5);
+  card._refitSeen = due ? [...seen, card._lastWidth, mapW] : [];
+  return due;
+}
 export const STYLE = `
 :host{display:block}
 ha-card{display:block;position:relative;overflow:hidden;padding:14px;border-radius:26px;color:${BRAND.white};
@@ -985,10 +1032,13 @@ ha-card.plan-first{padding:0}
 .moist{display:inline-flex;max-width:100%;gap:10px;align-items:center;min-height:30px;padding:3px 12px;border-radius:999px;background:rgba(2,16,36,.55);border:2px solid rgba(201,243,255,.35);box-shadow:none;color:${BRAND.white};font-weight:800;font-size:13px;white-space:nowrap}
 .moist b{font-variant-numeric:tabular-nums}
 .moist .added{color:#ffb4ad}
+.moist.two{flex-direction:column;align-items:flex-start;gap:0;border-radius:16px;padding:4px 12px;line-height:1.3;overflow:hidden}
+.moist.two>span{max-width:100%;white-space:normal} .moist.two .t2{min-height:1.3em}
+.topbar .warns.live{flex:1 1 auto}
 .weather{margin-left:auto;flex:none;display:flex;gap:10px;align-items:center;padding:4px 12px;border-radius:999px;background:rgba(2,16,36,.55);border:2px solid rgba(201,243,255,.35);font-weight:800;font-size:13px;white-space:nowrap}
 /* UI hotfix: floors (left) and menu (right) in a bar at the card's bottom edge, below the plan – never over it */
-.mapbar{display:flex;align-items:flex-end;gap:8px;padding:6px 10px 10px;background:#062a52}
-.floors{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
+.mapbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;padding:6px 10px 10px;background:#062a52}
+.floors{flex:1 1 auto;min-width:min-content;display:flex;flex-wrap:wrap;gap:6px}
 .floorbtn{min-height:34px;padding:3px 11px;font-size:12.5px;background:${BRAND.white};color:${BRAND.ink}}
 .floorbtn.pulse{position:relative}
 .floorbtn.p-act{--pulse:${TONE_COLOR.act}} .floorbtn.p-close{--pulse:${TONE_COLOR.close}} .floorbtn.p-critical{--pulse:${TONE_COLOR.critical}}

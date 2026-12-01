@@ -87,6 +87,33 @@ def continuation(room: dict[str, Any]) -> str:
     return f"Weitere {horizon} Min: {moisture} · Temperatur {temp} · Energiekosten ca. {cost:.2f} €"
 
 
+# 13a (0.26.7.3): the cooling reason of the room, told with the direction of the moisture
+_COOL_REASON = "Außenluft ist ausreichend kühler und der Feuchteeintrag bleibt vertretbar"
+
+
+def cool_continuation(room: dict[str, Any]) -> str:
+    """Cooling message: temperature and where the moisture goes, with the sign the room's moisture changes by."""
+    horizon = max(int(round(_number(room.get("forecast_horizon_min", 5), 5.0))), 1)
+    effect = _number(room.get("forecast_moisture_effect_ml", room.get("forecast_5_min_moisture_effect_ml", 0)))
+    dt = _number(room.get("forecast_temperature_change_c", room.get("forecast_5_min_temperature_change_c", 0)))
+    temp = f"{'+' if dt > 0 else '−' if dt < 0 else '±'}{abs(dt):.1f} °C"
+    amount = round(abs(effect))
+    if amount and effect < 0:
+        moisture = f"dabei kommen etwa {amount} ml Feuchtigkeit herein (Raumfeuchte +{amount} ml)"
+    elif amount:
+        moisture = f"dabei gehen etwa {amount} ml Feuchtigkeit hinaus (Raumfeuchte −{amount} ml)"
+    else:
+        moisture = "die Raumfeuchte bleibt etwa gleich (±0 ml)"
+    return f"Weitere {horizon} Min Kühlen: Temperatur {temp}, {moisture}"
+
+
+def cool_reasons(room: dict[str, Any]) -> list[Any]:
+    effect = _number(room.get("forecast_moisture_effect_ml", room.get("forecast_5_min_moisture_effect_ml", 0)))
+    told = ("Die Außenluft ist ausreichend kühler; die Feuchtigkeit, die sie hereinbringt, bleibt in einem vertretbaren Rahmen"
+            if round(effect) < 0 else "Die Außenluft ist ausreichend kühler und bringt keine zusätzliche Feuchtigkeit herein")
+    return [told if reason == _COOL_REASON else reason for reason in room_reasons("cool", room)]
+
+
 def fan_hint(room: dict[str, Any]) -> str:
     """0.26.4.9: rooms with an exhaust fan can also be aired by the fan."""
     actuators = room.get("configured_actuators") if isinstance(room.get("configured_actuators"), dict) else {}
@@ -113,8 +140,9 @@ def action_message(action: Any, room: dict[str, Any], store_data: dict[str, Any]
     text = room_notification_message(event, room, store_data)
     if event == "ventilate":
         return auto_room_event(event, room, message_body(f"{text}{fan_hint(room)}", room_reasons(event, room)))
-    body = message_body(text, room_reasons(event, room), [continuation(room)])
-    return (event, room_title(event, room), body) if event == "cool" else auto_room_event(event, room, body)
+    if event == "cool":
+        return event, room_title(event, room), message_body(text, cool_reasons(room), [cool_continuation(room)])
+    return auto_room_event(event, room, message_body(text, room_reasons(event, room), [continuation(room)]))
 
 
 def _reminder_groups(rooms: list[dict[str, Any]], store: Any) -> list[tuple[str, list[dict[str, Any]]]]:
@@ -187,3 +215,23 @@ def house_message(iq: dict[str, Any], rooms: dict[str, Any], automatic: bool) ->
     summary = str(iq.get("summary") or "").strip()
     head = "\n".join(x for x in (first, summary) if x)
     return f"FreshAirIQ · {iq.get('title', 'Empfehlung')}", message_body(head, iq.get("reasons"), [iq.get("secondary") or ""])
+
+
+def night_message(data: dict[str, Any], ns: dict[str, Any]) -> str:
+    """Text of the evening night-strategy message (push and event)."""
+    detail = str(ns.get("summary") or "").strip()
+    instruction = str(ns.get("instruction") or data.get("night_recommendation", "")).strip()
+    without_action = ns.get("forecast_without_action_ml")
+    with_strategy = ns.get("forecast_with_strategy_ml")
+    if without_action is not None and with_strategy is not None and ns.get("action") == "open_selected":
+        message = (
+            f"Ohne Nachtlüftung werden bis morgen früh etwa {_number(without_action):+.0f} ml erwartet; "
+            f"mit der empfohlenen Strategie etwa {_number(with_strategy):+.0f} ml. {instruction}"
+        )
+    elif without_action is not None:
+        message = f"Bei geschlossenen Fenstern werden bis morgen früh etwa {_number(without_action):+.0f} ml erwartet. {instruction}"
+    else:
+        message = f"Bis morgen früh werden voraussichtlich etwa {round(_number(data.get('overnight_forecast_ml', 0)))} ml Feuchtigkeit hinzukommen. {instruction}"
+    if detail and detail not in message:
+        message += f" {detail}"
+    return message

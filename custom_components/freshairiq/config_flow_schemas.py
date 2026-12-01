@@ -48,13 +48,23 @@ def _outdoor_configuration_error(data: dict[str, Any]) -> str | None:
     return "outdoor_pair_required" if has_temperature != has_humidity else None
 
 
+def _outdoor_input(user_input: Any) -> dict[str, Any]:
+    """02a: the chosen outdoor temperature sensors, each once; a single one is stored as before (one entity ID)."""
+    values = dict(user_input or {})
+    if CONF_OUTDOOR_TEMPERATURE in values:
+        ids = entity_ids(values[CONF_OUTDOOR_TEMPERATURE])
+        values[CONF_OUTDOOR_TEMPERATURE] = ids[0] if len(ids) == 1 else ids or None
+    return values
+
+
 def _outdoor_schema(data: dict[str, Any] | None = None) -> vol.Schema:
     data = data or {}
     return vol.Schema({
         _optional(CONF_OUTDOOR_WEATHER, data.get(CONF_OUTDOOR_WEATHER)): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="weather")
         ),
-        _optional(CONF_OUTDOOR_TEMPERATURE, data.get(CONF_OUTDOOR_TEMPERATURE)): _climate_sensor_selector(device_class="temperature"),
+        # 02a (0.26.7.3): several outdoor temperature sensors (their mean); a single value of older versions stays valid
+        _optional(CONF_OUTDOOR_TEMPERATURE, entity_ids(data.get(CONF_OUTDOOR_TEMPERATURE)) or None): _climate_sensor_selector(device_class="temperature", multiple=True),
         _optional(CONF_OUTDOOR_HUMIDITY, data.get(CONF_OUTDOOR_HUMIDITY)): _climate_sensor_selector(device_class="humidity"),
         # 0.26.4.6 (user feedback): several pollen sensors (e.g. one per pollen
         # type); the highest current value counts. Legacy single values stay valid.

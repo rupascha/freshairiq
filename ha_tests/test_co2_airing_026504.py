@@ -44,3 +44,22 @@ async def test_a_co2_airing_that_also_cools_stays_open_for_the_temperature_goal(
     d, actions = await _airing(hass, freezer, thermostat_target=21.5)  # 22.1 °C is above target + 0.5
     assert all(action != "Close" for _co2, action, _close in actions), actions
     assert "Cooling still works" in d.room("kueche")["reason"] or "Kühlen wirkt weiter" in d.room("kueche")["reason"]
+
+
+async def test_kitchen_co2_plateau_closes_after_two_intervals_with_little_benefit(hass, freezer) -> None:
+    """GitHub #31: release 600 ppm, warning 1000 ppm, one CO2 report per minute – synthetic curve of the issue."""
+    climate = ("heat", {"temperature": 23.0, "current_temperature": 22.1, "hvac_action": "heating"})
+    options = {**OPTIONS, "co2_warn": 1000, "co2_critical": 1400, "co2_release": 600, "min_duration_min": 3, "target_rh": 65}
+    d = await _make(hass, freezer, options=options, initial={"climate.kueche": climate})
+    for _ in range(3):
+        await d.step(60)
+    await d.step(60, binary_sensor__kueche_fenster="on")
+    seen = []
+    for i, co2 in enumerate((980, 880, 790, 750, 715, 698, 690, 683, 681, 680, 680, 680)):
+        await d.step(60, sensor__kueche_co2=(co2, CO2), sensor__kueche_h=(round(60.0 - 0.05 * (i % 2), 2), HUM))
+        seen.append((co2, d.room("kueche")["action"], d.room("kueche").get("close_kind")))
+    # 715 -> 698 (17 ppm/min, about 6 min to go) is the first interval with little benefit, 698 -> 690 the second
+    assert [co2 for co2, _action, kind in seen if kind == "co2_plateau"][0] == 690, seen
+    assert seen[-1][1] == "Close" and seen[-1][2] == "co2_plateau", seen
+    goal = next(g for g in d.room("kueche")["goal_state"]["goals"] if g["id"] == "co2")
+    assert goal["reached"] is False and goal["target"] == 600.0

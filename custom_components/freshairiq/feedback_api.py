@@ -28,6 +28,13 @@ class FreshAirIQFeedbackView(HomeAssistantView):
 
     async def post(self, request: web.Request, entry_id: str) -> web.Response:
         hass: HomeAssistant = request.app["hass"]
+        # Feedback leaves Home Assistant: Home Assistant administrators only.
+        user = request.get("hass_user")
+        if user is None:
+            return self.json({"error": _msg(hass, "Anmeldung erforderlich.", "Authentication required.")}, status_code=401)
+        if not user.is_admin:
+            return self.json({"error": _msg(hass, "Nur Home-Assistant-Administratoren können Feedback senden.",
+                                            "Only Home Assistant administrators can send feedback.")}, status_code=403)
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is None or entry.domain != DOMAIN:
             return self.json({"error": _msg(hass, "FreshAirIQ-Konfiguration nicht gefunden.", "FreshAirIQ configuration not found.")}, status_code=404)
