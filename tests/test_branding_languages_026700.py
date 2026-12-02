@@ -116,12 +116,14 @@ def _images(readme: str) -> list[str]:
 
 def test_readmes_use_the_artwork_of_their_language_and_every_image_exists():
     assert (ROOT / "README.md").read_text(encoding="utf-8") == (ROOT / "README_EN.md").read_text(encoding="utf-8")
-    # 0.26.7.3: both READMEs open with the language-neutral logo and the house map picture of their language;
-    # the English one shows only English pictures, the German one only German ones
-    neutral = (RAW + "docs/freshairiq-logo.png", RAW + "docs/images/buy_me_a_coffee.png")
-    for readme, lang in (("README_EN.md", "en"), ("README_DE.md", "de")):
+    # 0.26.7.3: every README opens with the full branding artwork of its language and the house map picture of
+    # that language; the English one shows only English pictures, the German one only German ones
+    art = {"en": "docs/freshairiq-branding-official-en.png", "de": "docs/freshairiq-branding-official.png"}
+    neutral = (RAW + art["en"], RAW + art["de"], RAW + "docs/images/buy_me_a_coffee.png")
+    for readme, lang in (("README.md", "en"), ("README_EN.md", "en"), ("README_DE.md", "de")):
         images = _images(readme)
-        assert images[0] == neutral[0] and images[1] == RAW + f"docs/images/house_map_marketplace_{lang}.png", readme
+        assert images[0] == RAW + art[lang] and (ROOT / art[lang]).is_file(), readme
+        assert images[1] == RAW + f"docs/images/house_map_marketplace_{lang}.png", readme
         for image in images:
             if image.startswith("http") and not image.startswith(RAW):
                 continue                                                     # external badges
@@ -132,7 +134,7 @@ def test_readmes_use_the_artwork_of_their_language_and_every_image_exists():
             german = "/docs/screenshots/de/" in image or image.endswith("_de.png")
             assert german == (lang == "de"), (readme, image)
     de_text = (ROOT / "README_DE.md").read_text(encoding="utf-8")
-    assert "freshairiq-branding-official" not in de_text and "freshairiq-branding-official" not in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "freshairiq-logo.png" not in de_text and "freshairiq-logo.png" not in (ROOT / "README.md").read_text(encoding="utf-8")
     alts = re.findall(r'alt="([^"]+)"', de_text)
     assert alts and not any(word in alt for alt in alts for word in (" the ", " with ", "Room overview", "Living room"))
 

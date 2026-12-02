@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/freshairiq-logo.png" alt="FreshAirIQ-Logo" width="200">
+  <img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/freshairiq-branding-official.png" alt="FreshAirIQ-Logo" width="200">
 </p>
 
 # FreshAirIQ
