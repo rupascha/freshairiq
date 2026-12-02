@@ -30,14 +30,19 @@ AUTHORITATIVE_TARGETS = (
 )
 
 
+def replace_version(text: str, old: str, new: str) -> str:
+    """Replace the version only where it stands alone (``>=11.0.0`` or ``0.26.7.3.1`` are not ``1.0.0``/``0.26.7.3``)."""
+    return re.sub(rf'(?<![\d.]){re.escape(old)}(?![\d.]*\d)', new, text)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('version')
     ap.add_argument('--allow-same', action='store_true')
     args = ap.parse_args()
     new = args.version.strip()
-    if not re.fullmatch(r'\d+\.\d+\.\d+\.\d+', new):
-        raise SystemExit('Expected version format N.N.N.N')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:\.\d+)?', new):
+        raise SystemExit('Expected version format N.N.N or N.N.N.N')
 
     manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
     old = str(manifest['version'])
@@ -54,9 +59,10 @@ def main() -> int:
         if not p.exists():
             continue
         s = p.read_text(encoding='utf-8')
-        if old not in s:
+        updated = replace_version(s, old, new)
+        if updated == s:
             continue
-        p.write_text(s.replace(old, new), encoding='utf-8')
+        p.write_text(updated, encoding='utf-8')
         changed.append(str(p.relative_to(ROOT)))
 
     notes = ROOT / 'docs' / 'releases' / f'RELEASE_NOTES_{new}.md'

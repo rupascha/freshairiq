@@ -1,4 +1,4 @@
-const FAIQ_VERSION = "0.26.7.3";
+const FAIQ_VERSION = "1.0.0";
 // FreshAirIQ house map card (optional, custom:freshairiq-house-card).
 // Shows the canonical room decisions of FreshAirIQ on a free floor plan, the
 // wind and a clearly marked air-path *hypothesis*. It never decides anything

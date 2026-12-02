@@ -1,12 +1,14 @@
-## 0.26.7.3
+## 1.0.0
 
-Hotfix after 0.26.7.2: the CO₂ plateau close (GitHub #31), repeated room pushes while the reason text changes
-(GitHub #33), further rooms under "Räume & Ziele" on the classic start card (simon42 #339), the two-contact window
+First stable release after 0.26.7.2 (0.26.7.3 was not published; its changes are part of this release): the CO₂
+plateau close (GitHub #31), repeated room pushes while the reason text changes (GitHub #33), further rooms under "Räume & Ziele" on the classic start card (simon42 #339), the two-contact window
 example, automatic diagnostics at a permanent daily time assigned by the diagnostics hub (GitHub #34 also: a running
 dehumidifier) and several sources for the automation lock (simon42 #343). No change to entity IDs, services, events or card options; one new
 option (`automation_lock_pauses_notifications`, default off);
 forecast and learning model are unchanged. Additive room memory: `co2_reports` (the open CO₂ series of the running airing)
-and `co2_goal_missed`.
+and `co2_goal_missed`. Also in this release: CO₂ waits at the minimum airing temperature, drying laundry is detected from a
+longer humidity trend, clearer setting texts in German and English, the live moisture tile and the floor order of the room
+overview; additive payload key `level_sort_order`.
 
 ### CO₂ plateau close (#31)
 - `coordinator_room._track_co2_plateau`: the first CO₂ report after opening (`measurement_frame.state_reported_at`) is the
@@ -199,12 +201,62 @@ and `co2_goal_missed`.
   the dashboard card and the house map, restored after a reload, kept on a failed send; a confirmed send clears exactly
   the version sent.
 
+- House map: a width change of any size refits map, weather background, wind and plan in the next render (changes up to
+  24 px were ignored, so the weather layers kept the old size when the card grew from 348 to 371 px); a height-only change
+  of the window (rotating, browser bars) refits the weather sky as well, without side stripes. The wide card measures the
+  real `.map` width when the side column is shown or hidden and refits until the size is stable – no jump of the plan with
+  the next data packet (WebKit: 417 → 612 px).
+- House map, live moisture tile during an airing: the amount in line 1, the time below it in line 2 of the same tile
+  (`⏱ 88 Min. über Ziel` / `⏱ 88 min over target`, `⏱ noch 5 Min.` / `⏱ 5 min left`); the line stays reserved while no
+  time is known. The tile takes the room its two lines need; on narrow cards (content width 301–380 px) both top tiles use
+  smaller inner spacing, so tile and weather stay side by side at 348 and 371 px; when they do not fit in one row the
+  weather tile moves below the live tile, right-aligned, and returns beside it when the card grows again.
+- Classic card, "Räume → Raumübersicht": the floor blocks follow the order saved with "Bereiche sortieren"
+  (`level_sort_order`, additive, the stored untranslated floor values; older payloads fall back to `levels`). A live
+  update of an open overview moves the existing floor blocks by their floor value, so every room card stays once under
+  its floor and keeps clicks, focus and scroll position.
+
 ### Room messages and instructions
 - 13a: cooling messages are season-neutral ("Kühlen durch Lüften sinnvoll") and state where the moisture goes with its
   sign ("dabei kommen etwa 40 ml Feuchtigkeit herein (Raumfeuchte +40 ml)"); the cooling logic is unchanged.
 - 15: opening instructions name windows and doors ("Bad: Fenster öffnen", "Bad: Fenster gekippt lassen" when the room is
   tilted) – never entity IDs or technical contact names such as "… Opening state"; doors, several openings (with their
   direction when the names are the same) and contacts without names included. German and English.
+
+### CO₂ at the minimum airing temperature
+- A room at or below its minimum airing temperature whose openings are confirmed closed and that is not being aired no
+  longer gets an opening recommendation for CO₂ alone: it waits with the temperature reason
+  (`_co2_wait_at_temperature_limit`). The CO₂ value, warning and goal stay visible; the goal is not achievable now, so
+  room, floor, house and pushes all stay on "Wait" and the main recommendation names the temperature limit. Critical CO₂,
+  critical surface humidity, humidity and cooling keep their own recommendations; open, tilted, unknown or unavailable
+  contacts never trigger this hold, and another room with its own need to air can still be chosen.
+
+### Drying laundry and the repeat cooldown
+- For the configured source "laundry_drying" a separate, longer trend of the real humidity reports
+  (`humidity_reported_at`, up to 40 reports in 120 minutes, only while every outside opening is closed and only reports
+  after the confirmed close) detects a slow, steady rise of absolute humidity without a heat source – with irregular
+  battery sensors and with or without an inner door contact. A single jump, noise and a flattening rebound after an
+  airing are not detected; the fast 3–8 minute detection is unchanged.
+- While a moisture source is active in a room, that room's repeat cooldown (`repeat_recommendation_cooldown_min`) does not
+  hold its recommendation back – room, house and push. After the source ends, only the rest of the regular cooldown from
+  the real end of the last airing applies; the configured duration and time stamps are kept.
+
+### Settings texts (German and English)
+- The minimum airing temperature is named "Mindesttemperatur beim Lüften – Hausstandard / dieser Raum" / "Minimum room
+  temperature while airing – home default / this room" and explains the home default, an empty room field, 0 and a room
+  value. All visible setup, options and room dialog texts were checked against their schemas and use: `surface_factor`
+  now describes its effect the right way round, truncated German help texts (room temperature and humidity sensors, gas,
+  district heating and heating oil prices, district heating efficiency) are complete, the CO₂ release level is told apart
+  from the warning and critical thresholds (0 = automatically 50 ppm below the warning threshold; the early end of a
+  CO₂ airing with little benefit is explained), planned duration, minimum duration, stabilisation and repeat cooldown
+  are kept apart, and `repeat_min_benefit_ml` no longer promises conditions the cooldown does not use. Keys, defaults and
+  form structure are unchanged.
+
+### Fans and diagnostics
+- Automation lock: FreshAirIQ's own fans that are switched on while the lock is active are switched off as well.
+- Withdrawn diagnostics consent or reporting switched off stops the automatic delivery of locally retained error reports
+  before the queue is taken and before every send; what was not sent stays queued. Retained error reports are redacted
+  like the automatic upload.
 
 ### Outdoor temperature (02a)
 - Setup, reconfiguration and options take several outdoor temperature sensors (a single stored ID stays valid and a
@@ -244,6 +296,9 @@ and `co2_goal_missed`.
   other below the title and show only pictures of their language. New pictures: `docs/images/house_map_marketplace_de.png`,
   `docs/images/house_map_marketplace_en.png`, `docs/images/buy_me_a_coffee.png`; `docs/images/house_map_sunny_*.png` now
   shows the wide card with the weather beside the plan. QUALITY_GATES_1.0.md: test triggers and the edge check corrected.
+- README, README_EN and README_DE open with the full original branding artwork of their language
+  (`docs/freshairiq-branding-official-en.png`, `docs/freshairiq-branding-official.png`) at 200 px; BRANDING.md names the
+  assignment.
 - Not reproduced: the 9.36 m³ bathroom case and the 22-minute case with a minimum temperature lowered to 14 °C – their
   inputs are not available; the close logic is unchanged.
 

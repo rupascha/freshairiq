@@ -74,7 +74,10 @@ async function mount(page, { config = { weather_info: ['compass'] }, reducedMoti
 async function push(page, season) {
   await page.evaluate(season => {
     const now = Date.now(), s = season && JSON.parse(JSON.stringify(season));
-    if (s && s.flight) { s.flight.start = now + s.flight.start; s.flight.end = s.flight.start + 30000; s.now = now + (s.skew || 0); delete s.skew; }
+    if (s && s.flight) {
+      window.__flightAt = { at: now, elapsed: (s.skew || 0) - s.flight.start };   // the flight's moment on Home Assistant's clock at this push
+      s.flight.start = now + s.flight.start; s.flight.end = s.flight.start + 30000; s.now = now + (s.skew || 0); delete s.skew;
+    }
     window.__subs['freshairiq/house_map/subscribe']({ ...window.__HOUSE, ...(s ? { season: s } : {}) });
   }, season);
   await settle(page, 120);
@@ -86,9 +89,12 @@ const anim = page => impl(page).evaluate(el => {
   const fly = el.shadowRoot.querySelector('.fqs-fly');
   if (!fly) return null;
   const a = fly.getAnimations();
+  // elapsed: the flight's real age at this reading (push offset plus the time the runner took since), whatever its speed
   return { count: el.shadowRoot.querySelectorAll('.fqs-fly').length, anims: a.length, t: a[0].currentTime, duration: a[0].effect.getTiming().duration, rtl: fly.classList.contains('rtl'),
-    frames: a[0].effect.getKeyframes().map(k => k.transform) };
+    frames: a[0].effect.getKeyframes().map(k => k.transform), elapsed: window.__flightAt.elapsed + Date.now() - window.__flightAt.at };
 });
+// joined at its moment: not from second zero, and where the flight really is now (at most one frame behind, never ahead)
+const joined = (a, from) => { expect(a.t).toBeGreaterThan(from - 500); expect(a.t).toBeGreaterThan(a.elapsed - 1000); expect(a.t).toBeLessThan(a.elapsed + 250); };
 // screen boxes of the flight lane, the gift, the house, the controls and labels (page pixels)
 const boxes = page => impl(page).evaluate(el => {
   const r = n => { const b = n.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
@@ -129,7 +135,7 @@ test('a running flight lasts exactly 30 s, joins at its elapsed time and survive
   const a = await anim(page);
   expect(a.count).toBe(1);
   expect(a.duration).toBe(30000);
-  expect(a.t).toBeGreaterThan(11500); expect(a.t).toBeLessThan(14500);   // opened mid-flight: not from second zero
+  joined(a, 12000);                                                       // opened mid-flight: not from second zero
   expect(a.rtl).toBe(false);
   const handle = await impl(page).evaluate(el => { window.__anim = el.shadowRoot.querySelector('.fqs-fly').getAnimations()[0]; return true; });
   expect(handle).toBe(true);
@@ -176,11 +182,21 @@ test('direction comes with the flight; an ended flight, reduced motion and "anim
   expect(await anim(page)).toBeNull();
 });
 
+test('a flight read seconds after the map opened (slow runner): still at its real moment, not at a fixed window', async ({ page }) => {
+  const errors = await mount(page, { season: flight(-12000) });
+  await page.waitForTimeout(3000);
+  const a = await anim(page);
+  expect(a.elapsed).toBeGreaterThan(15000);
+  joined(a, 12000);
+  expect(a.t).toBeGreaterThan(14500);
+  expect(errors).toEqual([]);
+});
+
 test('a far-off device clock: the flight runs on Home Assistant time', async ({ page }) => {
   // the page clock is 10 minutes behind Home Assistant; the flight began 8 s ago on Home Assistant's clock
   await mount(page, { season: { ...flight(600000 - 8000), skew: 600000 } });
   const a = await anim(page);
-  expect(a.t).toBeGreaterThan(7000); expect(a.t).toBeLessThan(10500);
+  joined(a, 8000);
 });
 
 test('a waiting gift is placed from the drawn plan: outside the house, clear of walls and controls, fully visible, big enough', async ({ page }) => {
