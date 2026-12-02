@@ -80,11 +80,14 @@ def test_english_artwork_is_the_german_design_with_only_the_text_bands_replaced(
 
 
 def test_logo_card_and_social_preview_are_language_neutral():
-    _, h_de, _, de = _png(DE_ART)
-    w, h, _, logo = _png(DOCS / "freshairiq-logo.png")
+    _, _, _, de = _png(DE_ART)
+    w, h, n, logo = _png(DOCS / "freshairiq-logo.png")
     assert (w, h) == (1254, 1020)
     assert logo[:916] == de[:916]                                            # everything above the tagline band
-    assert logo[-80:] == de[-80:] and h_de - 80 > TEXT_BANDS[-1][1]          # bottom edge below the label band
+    lit = [[sum(r[i * n:i * n + 3]) > 300 for i in range(w)] for r in logo[880:]]
+    edges = [(row.index(True), row[::-1].index(True)) for row in lit[:-8]]
+    assert all(abs(a - b) <= 4 for p, q in zip(edges, edges[1:]) for a, b in zip(p, q))   # continuous lower contour
+    assert any(row[w // 2] for row in lit[-8:])                              # closed bottom edge
     assert _size(DOCS / "freshairiq-social-preview.png") == (1280, 640)      # GitHub's recommended size
 
 

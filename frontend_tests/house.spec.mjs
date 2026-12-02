@@ -5350,46 +5350,55 @@ test('moisture tile while airing: amount and time one below the other, the weath
   await page.waitForFunction(() => !!customElements.get('freshairiq-card'));
   const rooms = await page.evaluate(() => window.__ROOMS), on = { ...rooms, bad: { ...rooms.bad, active: true } };
   const weather = { outdoor_temperature: 6.2, outdoor_humidity: 81 };
+  const text = {
+    de: { over: ['💧 bisher ≈ 12 ml', '⏱ 88 Min. über Ziel'], left: ['💧 bisher ≈ 15 ml', '⏱ noch 5 Min.'], none: ['💧 bisher ≈ 15 ml', ''] },
+    en: { over: ['💧 so far ≈ 12 ml', '⏱ 88 min over target'], left: ['💧 so far ≈ 15 ml', '⏱ 5 min left'], none: ['💧 so far ≈ 15 ml', ''] },
+  };
   const tile = () => impl(page).evaluate(el => {
     const r = n => { const b = n.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, h: b.height }; };
     const m = el.shadowRoot.querySelector('.moist'), w = el.shadowRoot.querySelector('.topbar .weather'), spans = [...m.children].filter(n => n.localName === 'span');
-    return { text: m.textContent.replace(/\s+/g, ' ').trim(), lines: spans.map(s => s.textContent.replace(/\s+/g, ' ').trim()), boxes: spans.map(r), tile: r(m), weather: w && r(w), two: m.classList.contains('two') };
+    return { text: m.textContent.replace(/\s+/g, ' ').trim(), lines: spans.map(s => s.textContent.replace(/\s+/g, ' ').trim()), boxes: spans.map(r), tile: r(m), weather: w && r(w),
+      values: w ? w.textContent.replace(/\s+/g, ' ').trim() : '', cut: [m, ...spans].filter(n => n.scrollWidth > n.clientWidth + 0.5).length, two: m.classList.contains('two') };
   });
-  for (const width of [348, 371]) {
-    await page.evaluate(w => { const c = document.getElementById('card'); c.style.display = 'block'; c.style.width = `${w}px`; }, width);
-    await push(page, { rooms, status: 'ventilate', potential_total_ml: 700, recommended_duration_min: 12, ...weather });
-    await settle(page, 1000);
-    const idle = await tile();
-    expect(idle.two).toBe(false);
-    expect(idle.tile.h).toBeLessThan(40);                                                     // one line outside an airing
-    await push(page, { rooms: on, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 12, recommended_duration_min: 12, remaining_duration_min: -88, ...weather });
-    await settle(page, 1000);
-    const over = await tile();
-    expect(over.lines).toEqual(['💧 bisher ≈ 12 ml', '⏱ 88 Min. über Ziel']);
-    expect(over.boxes[1].t).toBeGreaterThanOrEqual(over.boxes[0].b - 1);                     // one below the other
-    expect(Math.abs(over.weather.t - over.tile.t)).toBeLessThanOrEqual(1);                    // weather beside it, same height
-    expect(over.weather.l).toBeGreaterThanOrEqual(over.tile.r - 1);                           // not in a new row
-    if (Math.abs(idle.weather.t - idle.tile.t) <= 1) { expect(over.weather.t).toBeCloseTo(idle.weather.t, 0); expect(over.weather.r).toBeCloseTo(idle.weather.r, 0); }
-    // the time left in the same second line; a live update without a time keeps the line (same tile height)
-    await push(page, { rooms: on, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 15, recommended_duration_min: 12, remaining_duration_min: 4.2, ...weather });
-    await settle(page, 1000);
-    const left = await tile();
-    expect(left.lines).toEqual(['💧 bisher ≈ 15 ml', '⏱ noch 5 Min.']);
-    await push(page, { rooms: on, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 15, recommended_duration_min: 12, remaining_duration_min: null, remaining_duration_state: 'reassessing', ...weather });
-    await settle(page, 1000);
-    const none = await tile();
-    expect(none.lines).toEqual(['💧 bisher ≈ 15 ml', '']);
-    expect(Math.abs(none.tile.h - left.tile.h)).toBeLessThanOrEqual(1);
-    expect(none.weather.t).toBeCloseTo(over.weather.t, 0); expect(left.weather.t).toBeCloseTo(over.weather.t, 0); expect(none.weather.r).toBeCloseTo(over.weather.r, 0);
+  for (const lang of ['de', 'en']) {
+    for (const width of [348, 371]) {
+      const label = `${lang} ${width} px`, base = { output_language: lang, status: 'ventilate', potential_total_ml: 700, recommended_duration_min: 12, ...weather };
+      await page.evaluate(w => { const c = document.getElementById('card'); c.style.display = 'block'; c.style.width = `${w}px`; }, width);
+      await push(page, { rooms, ...base });
+      await settle(page, 1000);
+      const idle = await tile();
+      expect(idle.two).toBe(false);
+      expect(idle.tile.h).toBeLessThan(40);                                                   // one line outside an airing
+      await push(page, { rooms: on, ...base, live_balance_ml: 12, remaining_duration_min: -88 });
+      await settle(page, 1000);
+      const over = await tile();
+      expect(over.lines, label).toEqual(text[lang].over);
+      expect(over.values, `${label}: weather values shown`).toMatch(/6[.,]2.*81/);
+      expect(over.cut, `${label}: both lines fully readable`).toBe(0);
+      expect(over.boxes[1].t).toBeGreaterThanOrEqual(over.boxes[0].b - 1);                   // one below the other
+      expect(Math.abs(over.weather.t - over.tile.t), `${label}: weather beside it, same height`).toBeLessThanOrEqual(1);
+      expect(over.weather.l, `${label}: not in a new row`).toBeGreaterThanOrEqual(over.tile.r - 1);
+      if (Math.abs(idle.weather.t - idle.tile.t) <= 1) { expect(over.weather.t).toBeCloseTo(idle.weather.t, 0); expect(over.weather.r).toBeCloseTo(idle.weather.r, 0); }
+      // the time left in the same second line; a live update without a time keeps the line (same tile height)
+      await push(page, { rooms: on, ...base, live_balance_ml: 15, remaining_duration_min: 4.2 });
+      await settle(page, 1000);
+      const left = await tile();
+      expect(left.lines, label).toEqual(text[lang].left);
+      expect(left.cut, label).toBe(0);
+      await push(page, { rooms: on, ...base, live_balance_ml: 15, remaining_duration_min: null, remaining_duration_state: 'reassessing' });
+      await settle(page, 1000);
+      const none = await tile();
+      expect(none.lines, label).toEqual(text[lang].none);
+      expect(Math.abs(none.tile.h - left.tile.h)).toBeLessThanOrEqual(1);
+      for (const x of [left, none]) { expect(x.weather.t, label).toBeCloseTo(over.weather.t, 0); expect(x.weather.r, label).toBeCloseTo(over.weather.r, 0); }
+    }
   }
-  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, active: true } }, output_language: 'en',
-    status: 'ventilate', potential_total_ml: 700, live_balance_ml: 12, recommended_duration_min: 12, remaining_duration_min: -88 }));
-  await settle(page, 1000);
-  expect((await tile()).lines).toEqual(['💧 so far ≈ 12 ml', '⏱ 88 min over target']);
 });
 
 // Narrow phones: the live tile takes the room its two lines need; the weather tile moves below it (right-aligned)
-// when both do not fit side by side, and returns beside it when the card grows again – same airing, no new data
+// when both do not fit side by side, and returns beside it when the card grows again – same airing, no new data.
+// The room decides, not the font: in the test setup the live tile gets a fixed width that is measured to be too wide for
+// one row at 320 px and to fit at 393 px; short values that fit at 320 px stay side by side
 test('moisture tile while airing on a narrow phone: amount and time fully readable, the weather tile moves below (320 ↔ 393 px, DE/EN)', async ({ page }, testInfo) => {
   // a phone project has no meta viewport (980 px layout): the card gets the width it has on that screen
   const size = async width => { await page.setViewportSize({ width, height: 760 }); if (testInfo.project.use.isMobile) await page.evaluate(w => { const c = document.getElementById('card'); c.style.display = 'block'; c.style.width = `${w}px`; }, width - 22); };
@@ -5397,19 +5406,30 @@ test('moisture tile while airing on a narrow phone: amount and time fully readab
   await mount(page);
   await size(320);
   await page.waitForFunction(() => !!customElements.get('freshairiq-card'));
-  const weather = { outdoor_temperature: 6.2, outdoor_humidity: 81 };
-  const airing = lang => page.evaluate(([lang, weather]) => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, active: true } },
-    output_language: lang, status: 'ventilate', potential_total_ml: 700, live_balance_ml: 12, recommended_duration_min: 12, remaining_duration_min: -88, ...weather }), [lang, weather]);
+  const set = { ml: 12, minutes: -88, weather: { outdoor_temperature: 6.2, outdoor_humidity: 81 } };
+  const short = { ml: 5, minutes: 4.2, weather: { outdoor_temperature: 6 } };
+  const airing = (lang, set) => page.evaluate(([lang, set]) => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, active: true } },
+    output_language: lang, status: 'ventilate', potential_total_ml: 700, live_balance_ml: set.ml, recommended_duration_min: 12, remaining_duration_min: set.minutes, ...set.weather }), [lang, set]);
   const tile = () => impl(page).evaluate(el => {
     const r = n => { const b = n.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width }; };
     const root = el.shadowRoot, m = root.querySelector('.moist'), w = root.querySelector('.topbar .weather'), bar = root.querySelector('.topbar');
     const spans = [...m.children].filter(n => n.localName === 'span'), pad = parseFloat(getComputedStyle(bar).paddingRight);
     return { lines: spans.map(s => s.textContent.replace(/\s+/g, ' ').trim()), cut: [m, ...spans].filter(n => n.scrollWidth > n.clientWidth + 0.5).length,
-      boxes: spans.map(r), tile: r(m), weather: r(w), barR: bar.getBoundingClientRect().right - pad, card: el.getBoundingClientRect().width };
+      boxes: spans.map(r), tile: r(m), weather: r(w), barR: bar.getBoundingClientRect().right - pad, card: el.getBoundingClientRect().width,
+      gap: parseFloat(getComputedStyle(bar).columnGap) || 0 };
   });
-  const lines = { de: ['💧 bisher ≈ 12 ml', '⏱ 88 Min. über Ziel'], en: ['💧 so far ≈ 12 ml', '⏱ 88 min over target'] };
-  const check = (x, lang, below) => {
-    expect(x.lines, lang).toEqual(lines[lang]);
+  const fits = x => x.tile.w + x.gap + x.weather.w <= x.barR - x.tile.l;                    // the room of one row
+  const lines = (lang, set) => set.minutes < 0
+    ? (lang === 'de' ? [`💧 bisher ≈ ${set.ml} ml`, `⏱ ${-set.minutes} Min. über Ziel`] : [`💧 so far ≈ ${set.ml} ml`, `⏱ ${-set.minutes} min over target`])
+    : (lang === 'de' ? [`💧 bisher ≈ ${set.ml} ml`, `⏱ noch ${Math.ceil(set.minutes)} Min.`] : [`💧 so far ≈ ${set.ml} ml`, `⏱ ${Math.ceil(set.minutes)} min left`]);
+  // a fixed live tile width for the wrap case: 24 px more than one row at 320 px holds next to the weather tile
+  const fixWidth = px => impl(page).evaluate((el, px) => {
+    let st = el.shadowRoot.querySelector('style[data-test-width]');
+    if (!st) { st = document.createElement('style'); st.dataset.testWidth = ''; el.shadowRoot.appendChild(st); }
+    st.textContent = px ? `.topbar .moist.two{min-width:${px}px}` : '';
+  }, px);
+  const check = (x, lang, set, below) => {
+    expect(x.lines, lang).toEqual(lines(lang, set));
     expect(x.cut, `${lang}: no line cut off`).toBe(0);
     expect(x.boxes[1].t).toBeGreaterThanOrEqual(x.boxes[0].b - 1);                         // amount above, time below
     for (const b of x.boxes) { expect(b.l).toBeGreaterThanOrEqual(x.tile.l - 0.5); expect(b.r).toBeLessThanOrEqual(x.tile.r + 0.5); }
@@ -5419,23 +5439,34 @@ test('moisture tile while airing on a narrow phone: amount and time fully readab
   };
   for (const lang of ['de', 'en']) {
     await size(320);
-    await airing(lang);
+    await fixWidth(0);
+    await airing(lang, set);
     await settle(page, 1000);
+    const free = await tile();
+    await fixWidth(Math.ceil(free.barR - free.tile.l - free.gap - free.weather.w + 24));
+    await settle(page, 600);
     const narrow = await tile();
     expect(narrow.card).toBeLessThan(305);
-    check(narrow, lang, narrow.tile.w + narrow.weather.w + 8 > narrow.barR - narrow.tile.l);
-    expect(narrow.weather.t).toBeGreaterThanOrEqual(narrow.tile.b - 1);                     // 320 px: the weather tile gives way
+    expect(fits(narrow), `${lang}: the airing values are wider than one row at 320 px`).toBe(false);
+    check(narrow, lang, set, true);                                                          // 320 px: the weather tile gives way
     // the same airing, the card grows and shrinks again: only the layout follows
     await size(393);
     await settle(page, 600);
     const wide = await tile();
-    expect(wide.lines).toEqual(lines[lang]);
-    check(wide, lang, false);                                                                // 393 px: side by side
+    expect(fits(wide), `${lang}: the same values fit one row at 393 px`).toBe(true);
+    check(wide, lang, set, false);                                                           // 393 px: side by side
     await size(320);
     await settle(page, 600);
     const back = await tile();
-    check(back, lang, true);
+    check(back, lang, set, true);
     expect(back.weather.t).toBeCloseTo(narrow.weather.t, 0); expect(back.weather.r).toBeCloseTo(narrow.weather.r, 0);
+    // short values that fit one row at 320 px: side by side, as the room allows
+    await fixWidth(0);
+    await airing(lang, short);
+    await settle(page, 1000);
+    const fitting = await tile();
+    expect(fits(fitting), `${lang}: the short values fit one row at 320 px`).toBe(true);
+    check(fitting, lang, short, false);
   }
   // a longer value than the whole row: the text wraps inside the tile, nothing is cut off
   await impl(page).evaluate(el => { const s = el.shadowRoot.querySelector('.moist.two .t2'); s.textContent = '⏱ 88 min over target – a much longer explanation of the airing time'; });

@@ -76,8 +76,8 @@ const T = {
     moist_so_far: "Bisher entfernt", moist_so_far_sub: "seit Beginn der laufenden Lüftung",
     moist_duration: "Empfohlene Lüftungszeit", moist_remaining: "Restzeit", moist_confidence: "Lernreife", moist_quality: "Prognosegüte", moist_quality_collecting: "wird kalibriert · {n} Vergleiche", moist_quality_interval: "{a} bis {b} ml in {h} Min. erwartet", moist_title_live: "Feuchtebilanz der laufenden Lüftung",
     moist_room_reassess: "wird neu bewertet", moist_room_close: "jetzt schließen", moist_room_min: "Mindestdauer noch {m} Min.", min_short: "Min.", about: "ca.",
-    moist_in: "in", moist_left: "noch", moist_possible: "möglich", moist_so_far_chip: "bisher",
-    moist_over: "über Ziel", moist_over_tile: "Über Ziel", moist_added: "eingetragen", moist_would_add: "würde eingetragen",
+    moist_in: "in {m} Min.", moist_left: "noch {m} Min.", moist_possible: "möglich", moist_so_far_chip: "bisher",
+    moist_over: "{m} Min. über Ziel", moist_over_tile: "Über Ziel", moist_added: "eingetragen", moist_would_add: "würde eingetragen",
     moist_added_sub: "seit Beginn der Lüftung ist Feuchte hinzugekommen – wie auf der FreshAirIQ-Karte", moist_would_add_sub: "die Außenluft ist feuchter – Lüften würde Feuchte eintragen",
     moist_none: "Zurzeit nichts zu entfernen – die Außenluft ist nicht trockener als die Raumluft oder FreshAirIQ hat noch keinen Wert berechnet.",
     moist_wait: "FreshAirIQ rät gerade abzuwarten – die Menge wäre möglich, eine Lüftungszeit wird deshalb nicht angezeigt.",
@@ -154,8 +154,8 @@ const T = {
     moist_so_far: "Removed so far", moist_so_far_sub: "since the current airing started",
     moist_duration: "Recommended airing time", moist_remaining: "Time left", moist_confidence: "Learning maturity", moist_quality: "Forecast quality", moist_quality_collecting: "being calibrated · {n} comparisons", moist_quality_interval: "{a} to {b} ml expected in {h} min", moist_title_live: "Moisture balance of the running airing",
     moist_room_reassess: "being reassessed", moist_room_close: "close now", moist_room_min: "minimum time {m} min left", min_short: "min", about: "approx.",
-    moist_in: "in", moist_left: "left", moist_possible: "possible", moist_so_far_chip: "so far",
-    moist_over: "over target", moist_over_tile: "Over target", moist_added: "added", moist_would_add: "would be added",
+    moist_in: "in {m} min", moist_left: "{m} min left", moist_possible: "possible", moist_so_far_chip: "so far",
+    moist_over: "{m} min over target", moist_over_tile: "Over target", moist_added: "added", moist_would_add: "would be added",
     moist_added_sub: "moisture was added since the airing started – as on the FreshAirIQ card", moist_would_add_sub: "the outdoor air is more humid – airing would add moisture",
     moist_none: "Nothing to remove at the moment – the outdoor air is not drier than the room air, or FreshAirIQ has not computed a value yet.",
     moist_wait: "FreshAirIQ advises to wait right now – the amount would be possible, so no airing time is shown.",
@@ -824,7 +824,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     const amount = f.amount <= -1 ? `${f.live ? `${t("moist_so_far_chip")} ` : ""}<span class="added">+<b data-tw="ml">${ml}</b> ml ${t(f.live ? "moist_added" : "moist_would_add")}</span>`
       : `${f.live ? `${t("moist_so_far_chip")} ` : ""}≈ <b data-tw="ml">${ml}</b> ml${f.waits && f.amount >= 1 ? ` ${t("moist_possible")}` : ""}`;
     const showTime = f.minutes != null && (f.live || f.amount >= 1);
-    const time = showTime ? `⏱ ${f.live ? (f.over ? `<b>${f.minutes}</b> ${t("min_short")} ${t("moist_over")}` : `${t("moist_left")} <b>${f.minutes}</b> ${t("min_short")}`) : `${t("moist_in")} <b>${f.minutes}</b> ${t("min_short")}`}` : "";
+    const time = showTime ? `⏱ ${t(f.live ? (f.over ? "moist_over" : "moist_left") : "moist_in").replace("{m}", `<b>${f.minutes}</b>`)}` : "";
     // during an airing: the amount in line 1, its time below in line 2 (kept, also while empty); otherwise one line
     return `<button class="moist${f.live ? " two" : ""}" data-moisture aria-label="${t("moist_chip")}"><span>💧 ${amount}</span>${f.live ? ` <span class="t2">${time}</span>` : time ? ` <span>${time}</span>` : ""}</button>`;
   }

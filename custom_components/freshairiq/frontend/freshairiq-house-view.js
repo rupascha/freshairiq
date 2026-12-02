@@ -1017,7 +1017,7 @@ ha-card.plan-first{padding:0}
 .plan-first .map{margin:0;border:0;border-radius:0;box-shadow:none}
 .plan-first .floorhead{margin:0;padding:10px 14px 4px;background:#0b4580}
 /* 0.26.6.0(7): a slim bar above the plan – notes left, local weather right */
-.topbar{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:10px 10px 4px;background:#0b4580}
+.topbar{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:10px 10px 4px;background:#0b4580;container-type:inline-size}
 /* 0.26.7.0 UI hotfix: one continuous animated surface – no solid bars. The drawing (sky, weather, wind) reaches under the bars,
    which lie over it; only their controls take clicks and carry their own semi-transparent, high-contrast backgrounds */
 .plan-first .stage{background:linear-gradient(180deg,var(--sky-top,#0f4479),var(--sky-bottom,#072a4f))}
@@ -1034,7 +1034,7 @@ ha-card.plan-first{padding:0}
 .moist .added{color:#ffb4ad}
 .moist.two{flex-direction:column;align-items:flex-start;gap:0;border-radius:16px;padding:4px 12px;line-height:1.3;overflow:hidden}
 .moist.two>span{max-width:100%;white-space:normal} .moist.two .t2{min-height:1.3em}
-.topbar .warns.live{flex:1 1 auto}
+.topbar .warns.live{flex:1 1 auto}@container (min-width:301px) and (max-width:380px){.topbar .moist.two{padding:4px}.topbar .warns.live~.weather{padding:4px;gap:3px}}
 .weather{margin-left:auto;flex:none;display:flex;gap:10px;align-items:center;padding:4px 12px;border-radius:999px;background:rgba(2,16,36,.55);border:2px solid rgba(201,243,255,.35);font-weight:800;font-size:13px;white-space:nowrap}
 /* UI hotfix: floors (left) and menu (right) in a bar at the card's bottom edge, below the plan – never over it */
 .mapbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;padding:6px 10px 10px;background:#062a52}
