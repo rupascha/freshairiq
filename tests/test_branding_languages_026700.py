@@ -119,7 +119,7 @@ def test_readmes_use_the_artwork_of_their_language_and_every_image_exists():
     # 0.26.7.3: every README opens with the full branding artwork of its language and the house map picture of
     # that language; the English one shows only English pictures, the German one only German ones
     art = {"en": "docs/freshairiq-branding-official-en.png", "de": "docs/freshairiq-branding-official.png"}
-    neutral = (RAW + art["en"], RAW + art["de"], RAW + "docs/images/buy_me_a_coffee.png")
+    neutral = (RAW + art["en"], RAW + art["de"], RAW + "docs/images/buy_me_a_coffee.png", RAW + "docs/images/paypal.png")
     for readme, lang in (("README.md", "en"), ("README_EN.md", "en"), ("README_DE.md", "de")):
         images = _images(readme)
         assert images[0] == RAW + art[lang] and (ROOT / art[lang]).is_file(), readme

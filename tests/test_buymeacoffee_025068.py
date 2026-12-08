@@ -19,11 +19,13 @@ def test_buy_me_a_coffee_funding_and_readme():
         assert hero < page.index(text) < page.index(button) < page.index("## Quick start" if name == "README.md" else "## Schnellstart"), name
         assert page.index(button) < page.index("## Features" if name == "README.md" else "## Funktionen"), name
     # 1.0.1: PayPal right next to the coffee button, in the same paragraph (both may wrap on narrow screens)
-    paypal = '<a href="https://www.paypal.com/ncp/payment/UZ6EQYATFRB2G">PayPal</a>'
+    paypal = '<a href="https://www.paypal.com/ncp/payment/UZ6EQYATFRB2G"><img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/paypal.png"'
     for name in ("README.md", "README_EN.md", "README_DE.md"):
         page = (ROOT / name).read_text(encoding="utf-8")
         assert page.count("paypal.com") == 1 and page.count(paypal) == 1, name
         paragraph = page[page.rindex("<p", 0, page.index(paypal)):page.index("</p>", page.index(paypal))]
         assert "buymeacoffee.com/freshairiq" in paragraph and paragraph.count("<a ") == 2, name
-        assert re.search(r'<img src="https://raw\.githubusercontent\.com/rupascha/freshairiq/main/docs/images/buy_me_a_coffee\.png"[^>]*></a> ' + re.escape(paypal), paragraph), name
+        assert re.search(r'<img src="https://raw\.githubusercontent\.com/rupascha/freshairiq/main/docs/images/buy_me_a_coffee\.png"[^>]* width="220"></a> '
+                         + re.escape(paypal) + r' alt="[^"]*PayPal[^"]*" width="220"></a>', paragraph), name
     assert (ROOT / "docs" / "images" / "buy_me_a_coffee.png").is_file()
+    assert (ROOT / "docs" / "images" / "paypal.png").is_file()
