@@ -324,7 +324,7 @@ function syncFlight(card, st, season, geo) {
   if (st.flight && (!f || st.flight.id !== f.id)) endFlight(st);
   if (!f || !geo || still(card) || st.done.has(f.id)) { endFlight(st); return; }
   const arrived = seen.get(season), skew = Number.isFinite(season.now) && arrived != null ? season.now - arrived : 0;
-  const elapsed = Math.max(0, clock.now() + (Math.abs(skew) > SKEW_MS ? skew : 0) - f.start);
+  const at = performance.now(), elapsed = Math.max(0, clock.now() + (Math.abs(skew) > SKEW_MS ? skew : 0) - f.start);
   if (elapsed >= FLIGHT_MS) { st.done.add(f.id); endFlight(st); return; }
   const band = flightBand({ area: geo.area, obstacles: [...geo.obstacles, geo.house], lane: f.lane });   // the gift lies in front of it
   if (!band) { endFlight(st); return; }
@@ -336,7 +336,10 @@ function syncFlight(card, st, season, geo) {
     fly.innerHTML = sleighSvg();
     sky.appendChild(fly); st.layer.appendChild(sky);
     const anim = fly.animate(flightFrames(rel, width, f.dir, geo.area.l), { duration: FLIGHT_MS, easing: "linear", fill: "both" });
-    anim.currentTime = elapsed;
+    // started on the timeline at the moment `elapsed` was taken: a pending start (WebKit) would resolve against the
+    // time of an older frame and count a slow frame's rendering twice
+    const timeline = fly.ownerDocument.timeline;
+    if (timeline && timeline.currentTime != null) anim.startTime = at - elapsed; else anim.currentTime = elapsed;
     anim.onfinish = () => { st.done.add(f.id); if (st.flight && st.flight.anim === anim) endFlight(st); };
     st.flight = { id: f.id, sky, fly, anim, key: "" };
   } else {

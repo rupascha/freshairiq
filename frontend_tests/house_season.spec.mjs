@@ -36,7 +36,7 @@ const WIND = { available: true, reason: null, from_deg: 307, to_deg: 127, speed_
   stale: false, age_s: 120, source: 'weather.home', label_en: 'NW', label_de: 'NW' };
 const HOUSE = { house_map_api: 'house_map_v1', revision: 3, layout_usable: true, wind: WIND, rooms: {}, airflow: null };
 
-async function mount(page, { config = { weather_info: ['compass'] }, reducedMotion = 'no-preference', lang = 'de', openError = null, season = null, viewport = null } = {}) {
+async function mount(page, { config = { weather_info: ['compass'] }, reducedMotion = 'no-preference', lang = 'de', openError = null, season = null, viewport = null, stall = 0 } = {}) {
   const errors = [];
   page.on('pageerror', err => errors.push(String(err)));
   if (viewport) await page.setViewportSize(viewport);
@@ -67,6 +67,17 @@ async function mount(page, { config = { weather_info: ['compass'] }, reducedMoti
   }, { config, LAYOUT, ROOMS, HOUSE, openError, lang });
   await page.waitForFunction(() => window.__subs['freshairiq/house_map/subscribe']);
   await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: window.__LANG }));
+  if (stall) await page.evaluate(ms => {
+    // a slow frame: the first plan measurement of the season layer keeps the main thread busy for `ms`
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.classList && this.classList.contains('fqs-layer')) {
+        Element.prototype.getBoundingClientRect = rect;
+        for (const until = performance.now() + ms; performance.now() < until;) { /* busy */ }
+      }
+      return rect.call(this);
+    };
+  }, stall);
   await push(page, season);
   return errors;
 }
@@ -195,6 +206,14 @@ test('a flight read seconds after the map opened (slow runner): still at its rea
 test('a far-off device clock: the flight runs on Home Assistant time', async ({ page }) => {
   // the page clock is 10 minutes behind Home Assistant; the flight began 8 s ago on Home Assistant's clock
   await mount(page, { season: { ...flight(600000 - 8000), skew: 600000 } });
+  const a = await anim(page);
+  joined(a, 8000);
+});
+
+test('a far-off device clock and a slow frame before the flight starts: the rendering time counts once', async ({ page }) => {
+  // as above, with 400 ms of rendering between the measurement of the plan and the first frame of the flight
+  await mount(page, { season: { ...flight(600000 - 8000), skew: 600000 }, stall: 400 });
+  expect(await page.evaluate(() => Element.prototype.getBoundingClientRect.toString())).toContain('[native code]');
   const a = await anim(page);
   joined(a, 8000);
 });
