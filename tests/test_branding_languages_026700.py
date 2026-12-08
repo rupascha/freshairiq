@@ -91,18 +91,19 @@ def test_logo_card_and_social_preview_are_language_neutral():
     assert _size(DOCS / "freshairiq-social-preview.png") == (1280, 640)      # GitHub's recommended size
 
 
-def test_brand_set_is_complete_for_light_and_dark_and_ships_in_the_install_zip(tmp_path):
-    for name in ("icon", "logo"):
-        for prefix in ("", "dark_"):
-            assert _size(BRAND / f"{prefix}{name}.png") == (256, 256)
-            assert _size(BRAND / f"{prefix}{name}@2x.png") == (512, 512)
+def test_brand_icons_ship_in_the_install_zip_and_home_assistant_falls_back_to_them(tmp_path):
+    # 1.1.0 (hassfest brand_images): logo and the dark variants were identical copies of the icon – Home Assistant uses
+    # icon.png / icon@2x.png for them, so only the two originals ship
+    assert _size(BRAND / "icon.png") == (256, 256)
+    assert _size(BRAND / "icon@2x.png") == (512, 512)
+    assert sorted(p.name for p in BRAND.iterdir()) == ["icon.png", "icon@2x.png"]
     archive = tmp_path / "freshairiq.zip"
     biz.build(ROOT, archive)
     import zipfile
     with zipfile.ZipFile(archive) as zf:
         names = zf.namelist()
     assert len(names) == len(set(names))                                     # no duplicate assets
-    assert {f"brand/{p}{n}{s}.png" for p in ("", "dark_") for n in ("icon", "logo") for s in ("", "@2x")} <= set(names)
+    assert sorted(n for n in names if n.startswith("brand/")) == ["brand/icon.png", "brand/icon@2x.png"]
     assert not any(n.startswith("docs/") or n.endswith("-social-preview.png") for n in names)   # docs art is not installed
 
 

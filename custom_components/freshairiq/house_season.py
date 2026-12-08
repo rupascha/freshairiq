@@ -193,6 +193,7 @@ def async_register_house_season(hass: HomeAssistant) -> None:
     vol.Required("type"): PLACE, vol.Optional("entry_id"): str, vol.Required("gift_id"): str,
     vol.Required("floor_id"): str, vol.Required("x"): vol.Coerce(float), vol.Required("y"): vol.Coerce(float), vol.Required("rev"): int,
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_season_place(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     runtime = _runtime(hass, msg.get("entry_id"))
@@ -204,6 +205,7 @@ async def ws_season_place(hass: HomeAssistant, connection: websocket_api.ActiveC
 
 
 @websocket_api.websocket_command({vol.Required("type"): OPEN, vol.Optional("entry_id"): str, vol.Required("gift_id"): str})
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_season_open(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     runtime = _runtime(hass, msg.get("entry_id"))

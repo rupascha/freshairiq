@@ -36,13 +36,13 @@ const WIND = { available: true, reason: null, from_deg: 307, to_deg: 127, speed_
   stale: false, age_s: 120, source: 'weather.home', label_en: 'NW', label_de: 'NW' };
 const HOUSE = { house_map_api: 'house_map_v1', revision: 3, layout_usable: true, wind: WIND, rooms: {}, airflow: null };
 
-async function mount(page, { config = { weather_info: ['compass'] }, reducedMotion = 'no-preference', lang = 'de', openError = null, season = null, viewport = null, stall = 0 } = {}) {
+async function mount(page, { config = { weather_info: ['compass'] }, reducedMotion = 'no-preference', lang = 'de', openError = null, season = null, viewport = null, stall = 0, admin = true } = {}) {
   const errors = [];
   page.on('pageerror', err => errors.push(String(err)));
   if (viewport) await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion });
   await loadModule(page, '<!doctype html><html><body><main id="m"></main></body></html>', 'freshairiq-loader.js', 'freshairiq-house-card');
-  await page.evaluate(async ({ config, LAYOUT, ROOMS, HOUSE, openError, lang }) => {
+  await page.evaluate(async ({ config, LAYOUT, ROOMS, HOUSE, openError, lang, admin }) => {
     window.__subs = {}; window.__calls = []; window.__active = 0;
     window.__ROOMS = ROOMS; window.__HOUSE = HOUSE; window.__LANG = lang;
     const connection = { subscribeMessage(cb, msg) { window.__active += 1; window.__subs[msg.type] = cb; return Promise.resolve(() => { window.__active -= 1; }); } };
@@ -62,9 +62,9 @@ async function mount(page, { config = { weather_info: ['compass'] }, reducedMoti
     const card = document.createElement('freshairiq-house-card');
     card.setConfig(config);
     document.getElementById('m').appendChild(card);
-    card.hass = { connection, callWS, language: lang, locale: { language: lang }, user: { is_admin: true } };
+    card.hass = { connection, callWS, language: lang, locale: { language: lang }, user: { is_admin: admin } };
     await customElements.whenDefined('freshairiq-house-card-impl');
-  }, { config, LAYOUT, ROOMS, HOUSE, openError, lang });
+  }, { config, LAYOUT, ROOMS, HOUSE, openError, lang, admin });
   await page.waitForFunction(() => window.__subs['freshairiq/house_map/subscribe']);
   await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: window.__LANG }));
   if (stall) await page.evaluate(ms => {
@@ -350,6 +350,30 @@ test('two views of the same gift clicked at once: at most one greeting', async (
       gifts: cards.filter(c => c.shadowRoot.querySelector('.fqs-gift')).length };
   });
   expect(result).toEqual({ cards: 2, greetings: 1, gifts: 0 });
+});
+
+test('without admin rights the flight shows, the gift is neither shown, placed nor opened; with them it is', async ({ page }) => {
+  // placing and opening change the stored state: Home Assistant refuses both for non-admins, the map offers neither
+  const errors = await mount(page, { season: { ...flight(-4000), gift: GIFT }, admin: false });
+  const a = await anim(page);
+  expect(a && a.anims).toBe(1);
+  expect((await boxes(page)).gift).toBeNull();
+  const placed = { active: true, flight: null, gift: { ...GIFT, floor_id: 'f_eg', x: 12.5, y: 5, rev: 1 } };
+  await push(page, placed);
+  expect(await impl(page).evaluate(el => el.shadowRoot.querySelectorAll('.fqs-gift').length)).toBe(0);
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-floor="f_og"]').click());
+  await settle(page, 120);
+  expect((await boxes(page)).gift).toBeNull();
+  expect((await page.evaluate(() => window.__calls)).filter(c => c.type.includes('season_'))).toEqual([]);
+  // the same view signed in as an administrator: shown, tappable, opened once
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-floor="f_eg"]').click());
+  await page.evaluate(() => { const card = document.querySelector('freshairiq-house-card'); card.hass = { ...card.hass, user: { is_admin: true } }; });
+  await push(page, placed);
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('.fqs-gift').click());
+  await settle(page, 120);
+  expect(await impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.fqs-dlg[open]'))).toBe(true);
+  expect((await page.evaluate(() => window.__calls)).filter(c => c.type.includes('season_')).map(c => c.type)).toEqual(['freshairiq/house_map/season_open']);
+  expect(errors).toEqual([]);
 });
 
 test('the greeting stays readable in light and dark themes (Home Assistant design)', async ({ page }) => {

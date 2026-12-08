@@ -133,39 +133,36 @@ BENCHMARKS: dict[str, tuple[int, Callable[[int], None]]] = {
 }
 
 
-def _median_ns(fn: Callable[[int], None], iterations: int, rounds: int) -> float:
-    samples: list[int] = []
+def _paired_ns(fn: Callable[[int], None], iterations: int, control_iterations: int, rounds: int) -> tuple[float, float, float]:
+    """(ratio, workload ns, control ns): each round times the workload and right after it the control loop, so load
+    from elsewhere that comes and goes falls on both halves of a ratio alike."""
     fn(max(1, iterations // 10))
+    _control(max(1, control_iterations // 10))
+    ratios: list[float] = []
+    workload: list[int] = []
+    control: list[int] = []
     for _ in range(rounds):
         started = time.perf_counter_ns()
         fn(iterations)
-        samples.append(time.perf_counter_ns() - started)
-    return float(statistics.median(samples))
-
-
-def _control_median_ns(iterations: int, rounds: int) -> float:
-    samples: list[int] = []
-    _control(max(1, iterations // 10))
-    for _ in range(rounds):
-        started = time.perf_counter_ns()
-        _control(iterations)
-        samples.append(time.perf_counter_ns() - started)
-    return float(statistics.median(samples))
+        middle = time.perf_counter_ns()
+        _control(control_iterations)
+        ended = time.perf_counter_ns()
+        workload.append(middle - started)
+        control.append(ended - middle)
+        ratios.append((middle - started) / (ended - middle) if ended > middle else float("inf"))
+    return float(statistics.median(ratios)), float(statistics.median(workload)), float(statistics.median(control))
 
 
 def measure(rounds: int) -> dict[str, dict[str, float]]:
     # Take three complete normalized samples and use their median. This makes
     # the release gate resistant to transient scheduler/CPU-frequency jitter
-    # without relaxing any regression threshold.
+    # without relaxing any regression threshold. Workload and control are timed
+    # round by round next to each other (1.1.0): timed in separate blocks, load
+    # from a parallel run fell on one block only (+30 % to +74 % with unchanged code).
     results: dict[str, dict[str, float]] = {}
     for name, (iterations, fn) in BENCHMARKS.items():
-        samples: list[tuple[float, float, float]] = []
-        for _ in range(3):
-            workload_ns = _median_ns(fn, iterations, rounds)
-            control_iterations = iterations * 1200
-            control_ns = _control_median_ns(control_iterations, rounds)
-            ratio = workload_ns / control_ns if control_ns > 0 else float("inf")
-            samples.append((ratio, workload_ns, control_ns))
+        control_iterations = iterations * 1200
+        samples = [_paired_ns(fn, iterations, control_iterations, rounds) for _ in range(3)]
         ratio = float(statistics.median(row[0] for row in samples))
         workload_ns = float(statistics.median(row[1] for row in samples))
         control_ns = float(statistics.median(row[2] for row in samples))

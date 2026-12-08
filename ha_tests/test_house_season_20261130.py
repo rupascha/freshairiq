@@ -266,9 +266,18 @@ async def test_websocket_place_open_and_the_map_channel(hass, hass_ws_client, ha
     while not any((e.get("season") or {}).get("gift") and e["season"]["gift"]["rev"] == 1 for e in seen):
         seen.append((await asyncio.wait_for(client.receive_json(), 2))["event"])
 
-    # any user may open it (no admin needed); two clicks at once: one succeeds
+    # only an administrator places and opens it (as saving the plan); a refused call changes neither place nor redemption
     reader = await hass_ws_client(hass, hass_read_only_access_token)
-    assert (await _call(reader, 1, type=house_season.OPEN, gift_id="g1"))["result"] == {"result": "ok"}
+    before = {"stored": dict(hass_storage[key]["data"]["gift"]), "payload": house_season.season_payload(hass, entry.entry_id)}
+    for number, call in enumerate(({"type": house_season.PLACE, "gift_id": "g1", "floor_id": "f_og", "x": 2, "y": 2, "rev": 1},
+                                   {"type": house_season.OPEN, "gift_id": "g1"}), start=1):
+        assert (await _call(reader, number, **call))["error"]["code"] == "unauthorized"
+    await hass.async_block_till_done()
+    assert hass_storage[key]["data"]["gift"] == before["stored"] and hass_storage[key]["data"]["redeemed"] == {}
+    assert house_season.season_payload(hass, entry.entry_id) == before["payload"]
+    # two clicks at once: one succeeds
+    other = await hass_ws_client(hass)
+    assert (await _call(other, 1, type=house_season.OPEN, gift_id="g1"))["result"] == {"result": "ok"}
     assert (await _call(client, 5, seen, type=house_season.OPEN, gift_id="g1"))["result"] == {"result": "gone"}
     assert hass_storage[key]["data"]["gift"] is None and set(hass_storage[key]["data"]["redeemed"]) == {"2025"}
     while not any(e.get("revision") is not None and "season" not in e for e in seen):

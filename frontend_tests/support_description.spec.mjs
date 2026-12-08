@@ -176,6 +176,7 @@ test('1.0.1: a send in flight keeps the button off through live updates and redr
   expect(errors).toEqual([]);
 });
 
+// 320 × 640 and 320 × 300 stand for the area left beside an opened on-screen keyboard (the browser has none)
 for (const height of [640, 300]) {
   test(`1.0.1: the dashboard support window at 320 px (height ${height}, keyboard open) – full texts, scrolls, closes`, async ({ page }) => {
     const errors = await supportCard(page, 'de', { width: 320, height, cooldown: 0 });
@@ -184,16 +185,35 @@ for (const height of [640, 300]) {
       const sr = c.shadowRoot, box = sr.querySelector('.subdialog');
       const cut = [...sr.querySelectorAll('.support-note, [data-support] b, [data-support] span')].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent);
       const buttons = ['diagnostics-export', 'diagnostics-send'].map(id => sr.getElementById(id).getBoundingClientRect());
-      return { cut, overflowX: box.scrollWidth - box.clientWidth, inside: buttons.every(r => r.left >= 0 && r.right <= 320), scrolls: getComputedStyle(box).overflowY };
+      return { cut, overflowX: box.scrollWidth - box.clientWidth, overflowY: box.scrollHeight - box.clientHeight, inside: buttons.every(r => r.left >= 0 && r.right <= 320), scrolls: getComputedStyle(box).overflowY };
     });
     expect(look.cut).toEqual([]);
     expect(look.overflowX).toBeLessThanOrEqual(0);
+    expect(look.overflowY).toBeGreaterThan(2);
     expect(look.inside).toBe(true);
     expect(['auto', 'scroll']).toContain(look.scrolls);
-    await card.evaluate(c => c.shadowRoot.getElementById('diagnostics-message').focus());
-    await card.evaluate(c => { const b = c.shadowRoot.querySelector('.subdialog'); b.scrollTop = b.scrollHeight; });
-    const end = await card.evaluate(c => { const b = c.shadowRoot.querySelector('.subdialog'); return Math.abs(b.scrollTop + b.clientHeight - b.scrollHeight) <= 2; });
-    expect(end).toBe(true);
+    // the description gets the focus; WebKit may scroll it into view only after focus() returned – then the user scrolls on
+    await card.locator('#diagnostics-message').focus();
+    const focused = () => card.evaluate(c => c.shadowRoot.activeElement && c.shadowRoot.activeElement.id);
+    expect(await focused()).toBe('diagnostics-message');
+    const frames = () => card.evaluate(c => new Promise(done => {
+      const sr = c.shadowRoot, box = sr.querySelector('.subdialog'), field = sr.getElementById('diagnostics-message'), seen = [];
+      const take = () => {
+        const b = box.getBoundingClientRect(), f = field.getBoundingClientRect();
+        seen.push({ top: box.scrollTop, end: box.scrollTop + box.clientHeight - box.scrollHeight, shown: f.bottom > b.top && f.top < b.bottom });
+        if (seen.length < 4) requestAnimationFrame(take); else done(seen);
+      };
+      requestAnimationFrame(take);
+    }));
+    const settled = seen => seen.every(s => s.top === seen[0].top);
+    await expect.poll(async () => { const seen = await frames(); return settled(seen) && seen.every(s => s.shown); }).toBe(true);
+    await card.locator('.subdialog').hover();
+    await page.mouse.wheel(0, 4000);
+    await expect.poll(async () => { const seen = await frames(); return settled(seen) && Math.abs(seen[0].end) <= 2; }).toBe(true);
+    const after = await frames();
+    expect(after.every(s => Math.abs(s.end) <= 2)).toBe(true);
+    expect(settled(after)).toBe(true);
+    expect(await focused()).toBe('diagnostics-message');
     const close = await card.evaluate(c => { const r = c.shadowRoot.getElementById('info-close').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
     expect(close).toBe(true);
     await card.evaluate(c => c.shadowRoot.getElementById('info-close').click());

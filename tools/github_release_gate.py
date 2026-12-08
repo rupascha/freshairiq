@@ -15,7 +15,9 @@ REQUIRED_ROOT = ("README.md", "LICENSE", "hacs.json", "CHANGELOG.md", ".coverage
 # hacs.json ``filename`` of the installation ZIP every release carries (see tools/build_install_zip.py)
 INSTALL_ASSET = "freshairiq.zip"
 REQUIRED_COMPONENT = ("__init__.py", "manifest.json", "config_flow.py")
-REQUIRED_BRAND = ("icon.png", "icon@2x.png", "dark_icon.png", "dark_icon@2x.png", "logo.png", "logo@2x.png", "dark_logo.png", "dark_logo@2x.png")
+# 1.1.0 (hassfest brand_images): only the two originals; logo and the dark variants fall back to them in Home Assistant,
+# and hassfest reports a file identical to its fallback
+REQUIRED_BRAND = {"icon.png": 256, "icon@2x.png": 512}
 FORBIDDEN_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".git", "node_modules", "quality_reports",
                    # 0.26.7.0 (N9): test runner output and caches (a CLEAN zip carried test-results/.last-run.json)
                    "test-results", "playwright-report", "blob-report", ".hypothesis", "htmlcov", ".tox", ".nox", ".cache"}
@@ -28,7 +30,13 @@ def fail(errors: list[str], message: str) -> None:
     errors.append(message)
 
 
-def _check_common(paths: set[str], read_text, errors: list[str]) -> str | None:
+def _png_size(data: bytes) -> tuple[int, int] | None:
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def _check_common(paths: set[str], read_text, errors: list[str], read_bytes=None) -> str | None:
     for required in REQUIRED_ROOT:
         if required not in paths:
             fail(errors, f"missing required repository file: {required}")
@@ -42,10 +50,15 @@ def _check_common(paths: set[str], read_text, errors: list[str]) -> str | None:
     # view because that frontend currently uses the legacy public brands CDN.
     # We nevertheless fail closed if a FreshAirIQ release loses any local brand
     # asset, so the repository is ready as soon as HACS consumes the local API.
-    for name in REQUIRED_BRAND:
+    for name, side in REQUIRED_BRAND.items():
         path = f"{component}/brand/{name}"
         if path not in paths:
             fail(errors, f"missing required local brand asset: {path}")
+        elif read_bytes is not None and _png_size(read_bytes(path)) != (side, side):
+            fail(errors, f"local brand asset must be a {side} x {side} PNG: {path}")
+    for raw in sorted(paths):
+        if raw.startswith(f"{component}/brand/") and raw.rsplit("/", 1)[-1] not in REQUIRED_BRAND:
+            fail(errors, f"unexpected local brand asset (Home Assistant falls back to icon.png / icon@2x.png): {raw}")
 
     for raw in sorted(paths):
         p = PurePosixPath(raw)
@@ -172,7 +185,7 @@ def check_tree(root: Path) -> tuple[str | None, list[str]]:
     paths = {raw for raw in all_paths if not is_generated(raw)}
     def read_text(path: str) -> str:
         return (root / path).read_text(encoding="utf-8")
-    version = _check_common(paths, read_text, errors)
+    version = _check_common(paths, read_text, errors, lambda path: (root / path).read_bytes())
     return version, errors
 
 
@@ -196,7 +209,7 @@ def check_zip(archive_path: Path) -> tuple[str | None, list[str]]:
                 fail(errors, "ZIP contains an invalid empty normalized path")
             def read_text(path: str) -> str:
                 return zf.read(prefix + path).decode("utf-8")
-            version = _check_common(normalized, read_text, errors)
+            version = _check_common(normalized, read_text, errors, lambda path: zf.read(prefix + path))
             return version, errors
     except (OSError, zipfile.BadZipFile) as exc:
         return None, [f"cannot read ZIP: {exc}"]

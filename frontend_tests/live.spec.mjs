@@ -92,6 +92,61 @@ test('a failed subscription is retried later and the card stays usable', async (
 });
 
 
+// 1.1.0 (community, Firefox): Home Assistant rejects the subscription with code 3 "Connection lost" while the
+// connection drops; when it is ready again the classic card subscribes once more at once and shows live data
+async function lostConnection(page) {
+  const errors = await mount(page);
+  await page.evaluate(() => {
+    const card = document.getElementById('card'), listeners = new Set();
+    window.__listeners = listeners;
+    const connection = { connected: false,
+      addEventListener(type, fn) { if (type === 'ready') listeners.add(fn); },
+      removeEventListener(type, fn) { if (type === 'ready') listeners.delete(fn); },
+      subscribeMessage(callback, message) {
+        window.__subs.push({ callback, message });
+        if (!connection.connected) return Promise.reject({ code: 3, message: 'Connection lost' });
+        return Promise.resolve(() => { window.__unsubscribed += 1; });
+      } };
+    window.__connection = connection;
+    card._stopLive(); card._live = null; card._liveFailed = false; card._liveRetryAt = 0; window.__subs = []; window.__unsubscribed = 0;
+    card.hass = { ...card._hass, connection };
+  });
+  await until(page, () => document.getElementById('card').shadowRoot.textContent.includes('Live-Verbindung zu FreshAirIQ gestört'));
+  return errors;
+}
+
+test('1.1.0: after "Connection lost" the classic card subscribes again when the connection is ready', async ({ page }) => {
+  const errors = await lostConnection(page);
+  expect(await page.evaluate(() => [window.__subs.length, window.__listeners.size])).toEqual([1, 1]);
+  await page.locator('#card').evaluate(card => card._render());
+  expect(await page.evaluate(() => window.__subs.length)).toBe(1);  // no retry storm while the connection is down
+  const pause = await page.locator('#card').evaluate(card => card._liveRetryAt - Date.now());
+  expect(pause).toBeGreaterThan(20000);
+  await page.evaluate(() => { window.__connection.connected = true; for (const fn of [...window.__listeners]) fn(); });
+  await until(page, () => window.__subs.length === 2);
+  await page.evaluate(() => window.__subs[1].callback(window.__payload('Duschbad')));
+  await until(page, () => !document.getElementById('card').shadowRoot.querySelector('ha-card').innerText.includes('Live-Verbindung zu FreshAirIQ gestört'));
+  expect(await roomName(page)).toBe('Duschbad');
+  expect(await page.locator('#card').evaluate(card => card.shadowRoot.querySelector('ha-card').innerText)).toContain('Jetzt lüften');
+  // the running subscription keeps delivering and is not started twice
+  expect(await page.evaluate(() => window.__listeners.size)).toBe(0);
+  await page.evaluate(() => window.__subs[1].callback(window.__payload('Bad')));
+  await until(page, () => { const s = document.getElementById('card')._statusEntity(); return s.attributes.rooms.bad.name === 'Bad'; });
+  await page.locator('#card').evaluate(card => card._render());
+  expect(await page.evaluate(() => [window.__subs.length, window.__unsubscribed])).toEqual([2, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('1.1.0: a classic card removed after "Connection lost" does not subscribe again', async ({ page }) => {
+  const errors = await lostConnection(page);
+  await page.evaluate(() => document.getElementById('card').remove());
+  expect(await page.evaluate(() => window.__listeners.size)).toBe(0);
+  await page.evaluate(() => { window.__connection.connected = true; for (const fn of [...window.__listeners]) fn(); });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.evaluate(() => window.__subs.length)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 // 0.26.5.4 (audit S13): without the live channel the card shows what the status sensor and the
 // room entities still carry, says so, and returns to the full view with the first live push.
 test('without the live channel the card shows the rooms from their entities with a notice', async ({ page }) => {

@@ -374,9 +374,11 @@ function place(card, st, g, floor, world) {
   const msg = { ...card._entryMsg(PLACE), gift_id: g.id, floor_id: floor, x: Math.round(world[0] * 1000) / 1000, y: Math.round(world[1] * 1000) / 1000, rev: g.rev };
   Promise.resolve().then(() => card._hass.callWS(msg)).catch(() => { /* tried again with the next drawing after a while */ });
 }
+// placing and opening are stored changes: administrators only (as saving the plan); the flight shows for everyone
+const admin = card => !!(card._hass && card._hass.user && card._hass.user.is_admin);
 function syncGift(card, st, season, geo) {
   const g = season.gift;
-  if (!g || st.opened.has(g.id) || !geo) { hideGift(st); return; }
+  if (!g || st.opened.has(g.id) || !geo || !admin(card)) { hideGift(st); return; }
   const size = Math.max(44, Math.min(56, Math.round(geo.span * Math.abs(geo.toScreen([1, 0])[0] - geo.toScreen([0, 0])[0]) * 0.07)));
   const rules = { area: geo.area, obstacles: geo.obstacles, polygons: geo.polygons, size };
   const here = g.floor_id === card._floor, placed = g.x != null && g.y != null && geo.floors.has(g.floor_id);
@@ -426,7 +428,7 @@ function dialogFor(card, st) {
   return dlg;
 }
 async function openGift(card, st, id) {
-  if (st.opening) return;
+  if (st.opening || !admin(card)) return;
   st.opening = true;
   let reply = null;
   try {

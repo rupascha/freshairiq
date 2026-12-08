@@ -26,5 +26,6 @@ serve both languages. Screenshots exist per language (`docs/screenshots/` Englis
 
 ## Home Assistant and the Marketplace
 Home Assistant (core `brands` integration) and the Marketplace take the integration icon and logo from
-`custom_components/freshairiq/brand/`: `icon.png` / `logo.png` 256 × 256, `@2x` 512 × 512, with `dark_` variants
-for dark themes. The brand images have no language variants, so these files are language-neutral (no text).
+`custom_components/freshairiq/brand/`: `icon.png` 256 × 256 and `icon@2x.png` 512 × 512. Logo and dark theme fall
+back to them in Home Assistant, so the folder holds no copies (hassfest reports a file identical to its fallback). The
+brand images have no language variants, so these files are language-neutral (no text).

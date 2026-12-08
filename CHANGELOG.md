@@ -28,6 +28,8 @@ IDs, services, events, YAML, card options or ventilation rules.
 - Dashboard hints name the exact settings path (threshold, VOC, PM2.5, illuminance, diagnostics sharing).
 
 ### Fixes in this build
+- Brand images: only `brand/icon.png` (256 × 256) and `brand/icon@2x.png` (512 × 512) ship; logo and dark theme fall
+  back to them in Home Assistant (hassfest reported the identical copies).
 - Room pages: a section left out of a submission keeps its stored values (`_submitted_room`); an emptied field in a sent
   section is removed. Sections sent in the layout before 1.1.0 still clear the fields they held then. Validation errors
   show the submitted values again (add, import, sub-entry create and import, all room settings, outdoor air).

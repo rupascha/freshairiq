@@ -152,9 +152,28 @@ export const FAIQ_LIVE_METHODS = {
                 if (this.isConnected) this._queueRender(); // the limited view at once, not after the retry pause
                 this._liveRetryAt = Date.now() + FAIQ_LIVE_RETRY_MS;
                 setTimeout(() => { if (this.isConnected) this._queueRender(); }, FAIQ_LIVE_RETRY_MS);
+                this._watchLiveReady(connection);
             });
     },
+    // 1.1.0 (community: "Connection lost", code 3): a subscription lost with the connection is made again as soon as
+    // Home Assistant reports the connection ready, not only after the retry pause; once, and never for a removed card
+    _watchLiveReady(connection) {
+        if (this._liveReady || typeof connection.addEventListener !== "function") return;
+        const ready = () => {
+            this._unwatchLiveReady();
+            this._liveRetryAt = 0;
+            if (this.isConnected) this._queueRender();
+        };
+        connection.addEventListener("ready", ready);
+        this._liveReady = { connection, ready };
+    },
+    _unwatchLiveReady() {
+        const watch = this._liveReady;
+        this._liveReady = null;
+        if (watch) { try { watch.connection.removeEventListener("ready", watch.ready); } catch (_) { /* connection already gone */ } }
+    },
     _stopLive() {
+        this._unwatchLiveReady();
         const sub = this._liveSub;
         this._liveSub = null;
         if (!sub) return;
