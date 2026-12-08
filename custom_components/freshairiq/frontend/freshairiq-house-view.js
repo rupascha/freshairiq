@@ -15,14 +15,49 @@ const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c =>
 // blue-slate, a waiting room only a shade warmer (no longer yellow); the state speaks through the soft inner rim, the
 // capsule and the climate layer on top (temperature, humidity, mould risk). Top-to-bottom gradient; ``text`` is the
 // readable label colour on that surface (contrast ≥ 4:1 to both stops).
+// 1.0.1 (owner): the surface as part of the information – waiting and all good one calm family, an airing that is due or
+// running warm orange, something to close and a critical warning red; the label's symbol or word tells them apart.
 export const ROOM_TONES = {
-  ok: { top: "#2b6584", bottom: "#21516c", text: "light" },
+  ok: { top: "#2f5f7c", bottom: "#264f68", text: "light" },
   sensor: { top: "#56637a", bottom: "#465166", text: "light" },
-  wait: { top: "#3d5f80", bottom: "#324f6c", text: "light" },
-  run: { top: "#21708f", bottom: "#1a5c78", text: "light", rim: "#bff1ff" },
-  act: { top: "#22705a", bottom: "#1b5a49", text: "light", rim: "#c4f7d8" },
-  close: { top: "#8a5232", bottom: "#734327", text: "light", rim: "#ffd9b8" },
-  critical: { top: "#93404a", bottom: "#7a333c", text: "light", rim: "#ffd0d0" },
+  wait: { top: "#3a5a78", bottom: "#314d67", text: "light" },
+  run: { top: "#8c5a2b", bottom: "#764b23", text: "light", rim: "#ffe0bf" },
+  act: { top: "#a65a16", bottom: "#8b4a12", text: "light", rim: "#ffd2a6" },
+  close: { top: "#a3343f", bottom: "#882a34", text: "light", rim: "#ffc6c6" },
+  critical: { top: "#8f2433", bottom: "#76202c", text: "light", rim: "#ffd0d0" },
+};
+// 1.0.1 (owner): what a room's label says about its state – a calm room (waiting, all good) nothing; an airing that is due,
+// running or possible soon ("air"/"soon"), something to close or a critical warning ("urgent") and a sensor to check ("warn")
+// their symbol and short word. Only FreshAirIQ's own room action counts – never a moisture potential on its own.
+export const roomStatus = (tone, code) => ({
+  show: !["wait", "ok"].includes(tone) || code === "ventilate_later" || code === "do_not_ventilate",
+  kind: tone === "close" || tone === "critical" ? "urgent" : tone === "sensor" ? "warn" : tone === "act" || tone === "run" ? "air" : code === "do_not_ventilate" ? "block" : "soon",
+});
+// 1.0.1: a free place for a room's state dot inside its outline – its rim and symbol clear of the boxes to keep (the windows and
+// doors as drawn, the swings); the radii (px) are tried in order, the place nearest the room's label point wins; null: none
+export function freeDot(G, poly, keep, radii, px) {
+  const b = G.bbox([poly]), c = G.labelPoint(poly);
+  for (const radius of radii) {
+    const r = px(radius + 0.75), m = r + px(1), step = Math.max(r / 2, px(1));
+    const ring = [...Array(8)].map((_, i) => [Math.cos(i * Math.PI / 4) * m, Math.sin(i * Math.PI / 4) * m]);
+    let best = null;
+    for (let y = b.minY + m; y <= b.maxY - m + 1e-9; y += step) for (let x = b.minX + m; x <= b.maxX - m + 1e-9; x += step) {
+      if (![[0, 0], ...ring].every(([dx, dy]) => G.pointInPolygon([x + dx, y + dy], poly) === "inside")) continue;
+      if (!keep.every(k => !k || x < k.minX - m || x > k.maxX + m || y < k.minY - m || y > k.maxY + m)) continue;
+      const d = Math.hypot(x - c[0], y - c[1]);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+    if (best) return { x: best.x, y: best.y, radius };
+  }
+  return null;
+}
+// 1.0.1: readable short forms of common room names for small rooms ("Badezimmer" → "Bad") – instead of a word split in two
+const ABBR = { badezimmer: "Bad", gästebad: "Bad", "gäste-wc": "WC", "gäste wc": "WC", gästewc: "WC", wohnzimmer: "Wohnen", schlafzimmer: "Schlafen",
+  kinderzimmer: "Kinder", arbeitszimmer: "Büro", esszimmer: "Essen", wohnküche: "Küche", hauswirtschaftsraum: "HWR", heizungskeller: "Heizung",
+  ankleidezimmer: "Ankleide", gästezimmer: "Gäste", bathroom: "Bath", "living room": "Living", bedroom: "Bed", "guest wc": "WC", "guest toilet": "WC", "utility room": "Utility" };
+export const roomAbbr = name => {
+  const n = String(name).trim(), low = n.toLowerCase(), floor = low.match(/^(.+?)[\s\-]+(eg|og|dg|ug|kg|\d\.?\s?og)$/);
+  return ABBR[low] || (floor ? ABBR[floor[1]] || n.slice(0, floor[1].length) : null);   // "Flur EG" → "Flur"
 };
 export function roomDefs(px) {
   return Object.entries(ROOM_TONES).map(([k, v]) => `<linearGradient id="rf-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v.top}"/><stop offset="1" stop-color="${v.bottom}"/></linearGradient>`).join("")
@@ -960,9 +995,11 @@ svg.plan{display:block;width:100%;max-width:100%;height:auto;max-height:78vh;mar
 .t-sensor:not(.room){fill:${TONE_COLOR.sensor}} .t-ok:not(.room){fill:${TONE_COLOR.ok}} .t-critical:not(.room){fill:${TONE_COLOR.critical}}
 text{pointer-events:none;font-family:inherit}
 .tag{pointer-events:none} .tag text{paint-order:stroke;stroke-linejoin:round}
-.tag .n{font-weight:900} .tag .a{font-weight:800} .tag .c{font-weight:700}
+.tag .n{font-weight:800} .tag .a{font-weight:800} .tag .c{font-weight:600}
 .tag .pill{fill:rgba(2,16,36,.74);stroke:rgba(255,255,255,.22)} .tag .pill-t{fill:${BRAND.white};stroke:none;font-weight:800}
-.tag .dot{fill:rgba(2,16,36,.74);stroke:rgba(255,255,255,.55)}
+.tag .pill.k-air{fill:#ffa552;stroke:none} .tag .pill.k-urgent{fill:#ff6b6b;stroke:none} .tag .pill.k-soon{stroke:#ffb45c} .tag .pill.k-warn{stroke:#b9c4d6} .tag .pill.k-block{stroke:#e6eef7}
+.tag .pill-t.k-air,.tag .pill-t.k-urgent{fill:${BRAND.ink}}
+.tag .dot{fill:rgba(2,16,36,.74);stroke:rgba(255,255,255,.55)} .tag .dot.k-air{stroke:#ffa552} .tag .dot.k-urgent{stroke:#ff6b6b} .tag .dot.mini{fill:#d93636;stroke:#fff} .tag .a.mini{fill:#fff;font-weight:900}
 .rim{fill:none;pointer-events:none} .hatch{pointer-events:none}
 @keyframes rimglow{0%,100%{stroke-opacity:.35}50%{stroke-opacity:.8}}
 .rim.r-act,.rim.r-close,.rim.r-critical{animation:rimglow 3.2s ease-in-out infinite}
@@ -1059,10 +1096,6 @@ ha-card.plan-first{padding:0}
 .dlg.dark details.more summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:800}
 .dlg.dark details.more summary:focus-visible{outline:3px solid var(--fq-focus,#ffd27a);outline-offset:2px}
 .dlg.dark .hint2,.dlg.dark .legend{font-size:12px;opacity:.85}
-.diag-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.diag-actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;min-height:64px;padding:8px 6px;border-radius:16px;font-size:clamp(12px,3.4vw,14px);line-height:1.25;white-space:normal;overflow-wrap:anywhere;margin:0}
-.diag-actions button b,.diag-actions button span:not(.ico){display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.diag-actions button ha-icon,.diag-actions button .ico{flex:none;--mdc-icon-size:18px;font-size:16px;line-height:1.3}
 dialog .dlg{display:flex;flex-direction:column;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px)}
 dialog .dlg header,dialog .dlg .foot{flex:none} dialog .dlg .body{flex:1 1 auto;min-height:0;overscroll-behavior:contain}
 .dlg .field{display:grid;gap:4px;margin-top:6px} .dlg textarea,.dlg select{font:inherit;width:100%;box-sizing:border-box;border-radius:12px;border:3px solid ${BRAND.ink};padding:8px;background:${BRAND.white};color:${BRAND.ink}}
@@ -1085,6 +1118,16 @@ dialog .dlg header,dialog .dlg .foot{flex:none} dialog .dlg .body{flex:1 1 auto;
 .room.t-run,.room.t-close,.room.t-critical{animation:breathe 4s ease-in-out infinite}
 :host([data-paused]) .room,:host([data-still]) .room{animation:none}
 @media (prefers-reduced-motion:reduce){.room,.room.t-run,.room.t-close,.room.t-critical{animation:none}}
+.dehum rect{fill:#0b5d6e;stroke:${BRAND.ink}} .dehum .drop{fill:${BRAND.ice}} .dehum .dry{fill:none;stroke:${BRAND.white};stroke-linecap:round}
+g.source,g.dehum,g.fan{pointer-events:none;animation:markpulse 2.6s ease-in-out infinite}
+@keyframes markpulse{0%,100%{opacity:1}50%{opacity:.62}}
+:host([data-paused]) g.source,:host([data-paused]) g.dehum,:host([data-paused]) g.fan{animation-play-state:paused}
+:host([data-still]) g.source,:host([data-still]) g.dehum,:host([data-still]) g.fan{animation:none}
+@media (prefers-reduced-motion:reduce){g.source,g.dehum,g.fan{animation:none}}
+.topbar .notice.lock{border-color:${BRAND.orange};max-width:100%;overflow-wrap:anywhere}
+.sup{display:grid;gap:6px;padding:10px 12px;border-radius:14px;border:1px solid var(--fq-line2,rgba(201,243,255,.2))} .sup h4{margin:0}
+.sup .row button{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;justify-content:center;white-space:normal;overflow-wrap:anywhere}
+.support-note{padding:8px 10px;border-radius:12px;border:1px solid ${BRAND.cyan};line-height:1.45} .support-note a{color:inherit;font-weight:800}
 `;
 
 export const LOGO = `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24 24 8l18 16" fill="none" stroke="${BRAND.ice}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1169,6 +1212,143 @@ export function inwardNormal(G, polygon, index) {
   const n = G.outwardNormal(polygon, index), m = G.edgePoint(polygon, index, 0.5);
   const probe = [m[0] - n[0] * 0.05, m[1] - n[1] * 0.05];
   return G.pointInPolygon(probe, polygon) === "inside" ? [-n[0], -n[1]] : n;
+}
+// 0.26.6.1(7): the areas a label keeps free – a door's swing (hinge, free end, open leaf) and the sashes of a window
+export function labelBlocks(G, rooms, openings) {
+  const out = [];
+  for (const o of openings) {
+    const r = rooms.find(x => x.id === o.room_id);
+    if (!r || !(o.edge >= 0 && o.edge < r.polygon.length)) continue;
+    const len = G.edgeLength(r.polygon, o.edge), width = Math.min(o.width_m || Math.min(0.9, len * 0.4), len), half = width / len / 2;
+    const a = G.edgePoint(r.polygon, o.edge, Math.max(o.offset - half, 0)), b = G.edgePoint(r.polygon, o.edge, Math.min(o.offset + half, 1));
+    const n = inwardNormal(G, r.polygon, o.edge), w = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let pts;
+    // 0.26.6.1(10): the live map draws no door swing, so it takes no label space either (only an open door's leaf)
+    if (o.kind === "door") { if (!(o.state === "open" || o.state === "open_unspecified")) continue; const d = G.doorGeometry(a, b, n, o); const tip = [d.hinge[0] + d.swing[0] * w, d.hinge[1] + d.swing[1] * w]; pts = [d.hinge, tip, [d.hinge[0] + (tip[0] - d.hinge[0]) * 0.5 + (d.free[0] - d.hinge[0]) * 0.12, d.hinge[1] + (tip[1] - d.hinge[1]) * 0.5 + (d.free[1] - d.hinge[1]) * 0.12]]; }
+    else if (o.state === "open" || o.state === "open_unspecified") { const k = w * 0.45; pts = [a, b, [a[0] + n[0] * k, a[1] + n[1] * k], [b[0] + n[0] * k, b[1] + n[1] * k]]; }
+    else continue;  // 0.26.6.1(9): a closed or tilted window takes no room space (its symbol lies in the wall)
+    const box = G.bbox([pts]);
+    out.push({ minX: box.minX, maxX: box.maxX, minY: box.minY, maxY: box.maxY });
+  }
+  return out;
+}
+// 1.0.1: the area each window, door, passage and vent takes on the live map as drawn (state band, panes, leaf, sashes,
+// tilt, jambs – closed and without a sensor too), each as a box; opState and the ends as in the card's opening loop
+export function symbolBoxes(G, rooms, openings, opState, px) {
+  const out = [];
+  for (const o of openings) {
+    const room = rooms.find(x => x.id === o.room_id);
+    if (!room || !(o.edge >= 0 && o.edge < room.polygon.length)) continue;
+    const len = G.edgeLength(room.polygon, o.edge), half = Math.min(o.width_m || Math.min(0.9, len * 0.4), len) / len / 2;
+    const a = G.edgePoint(room.polygon, o.edge, Math.max(o.offset - half, 0)), b = G.edgePoint(room.polygon, o.edge, Math.min(o.offset + half, 1));
+    const st = (opState || {})[o.id] || { state: o.kind === "passage" ? "open" : (o.contacts && o.contacts.length ? "unknown" : "no_sensor") };
+    const n = inwardNormal(G, room.polygon, o.edge), w = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / w, (b[1] - a[1]) / w];
+    const at = (p, k, d) => [p[0] + u[0] * k + n[0] * d, p[1] + u[1] * k + n[1] * d], open = st.state === "open" || st.state === "open_unspecified";
+    // [from, to, half the stroke, round cap]: the state band (7 px), a window's gap (8 px) and panes (±2.6 px with their rim)
+    const segs = [o.kind === "window" || o.kind === "roof_window" ? [a, b, px(4.5), px(1.9)] : [a, b, px(o.kind === "vent" ? 4 : 3.5), o.kind === "vent" ? px(1.9) : 0]];
+    if (o.kind === "passage") { const j = w * 0.08; segs.push([at(a, 0, -j), at(a, 0, j), px(2.5)], [at(b, 0, -j), at(b, 0, j), px(2.5)]); }
+    else if (o.kind === "door") { const d = G.doorGeometry(a, b, n, o); segs.push([d.hinge, open ? [d.hinge[0] + d.swing[0] * w, d.hinge[1] + d.swing[1] * w] : d.free, px(2.5)]); }
+    else if (o.kind !== "vent" && open) segs.push([a, at(a, w * 0.25, w * 0.45), px(2.2)], [b, at(b, -w * 0.25, w * 0.45), px(2.2)]);
+    else if (o.kind !== "vent" && st.state === "tilted") segs.push([a, at(a, w / 2, w * 0.22), px(2)], [at(a, w / 2, w * 0.22), b, px(2)]);
+    const pts = segs.flatMap(([p, q, h, cap = h]) => {
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]), v = l ? [(q[0] - p[0]) / l, (q[1] - p[1]) / l] : u, c = [-v[1] * h, v[0] * h];
+      const P = [p[0] - v[0] * cap, p[1] - v[1] * cap], Q = [q[0] + v[0] * cap, q[1] + v[1] * cap];
+      return [[P[0] + c[0], P[1] + c[1]], [P[0] - c[0], P[1] - c[1]], [Q[0] + c[0], Q[1] + c[1]], [Q[0] - c[0], Q[1] - c[1]]];
+    });
+    out.push(G.bbox([pts]));
+  }
+  return out;
+}
+// 1.0.1: what runs in a room right now – a moisture source, a dehumidifier, an exhaust fan – each in its room, all three at
+// once, inside the room's outline (small and L-shaped rooms too) and clear of ``keep`` (the label, door swings, open sashes):
+// in one row above the label, else below it, else wherever there is room – smaller where a room is small; gone as soon as
+// it stops. ``scale`` sizes the symbol (1 = 26 px across).
+export const markKinds = live => (live ? [live.moisture_source_active === true && "source", live.dehumidifier_running === true && "dehum",
+  ((live.configured_actuators || {}).mechanical_exhaust_active === true) && "fan"].filter(Boolean) : []);
+export function activeMarks(room, live, G, px, keep = []) {
+  const kinds = markKinds(live);
+  if (!kinds.length) return [];
+  const poly = room.polygon, p = G.labelPoint(poly), b = G.bbox([poly]);
+  const t = keep[0] || { minX: p[0], maxX: p[0], minY: p[1], maxY: p[1] }, cx = (t.minX + t.maxX) / 2, cy = (t.minY + t.maxY) / 2;
+  const free = (q, m) => keep.every(k => !k || (k.round ? Math.hypot(q[0] - (k.minX + k.maxX) / 2, q[1] - (k.minY + k.maxY) / 2) >= (k.maxX - k.minX) / 2 + m
+    : q[0] < k.minX - m || q[0] > k.maxX + m || q[1] < k.minY - m || q[1] > k.maxY + m));
+  const place = (scale, edge = 4) => {
+    const r = px(15 * scale), gap = px(Math.max(1.5, 4 * scale)), step = 2 * r + gap;
+    const ring = [...Array(8)].map((_, i) => [Math.cos(i * Math.PI / 4) * (r + px(edge)), Math.sin(i * Math.PI / 4) * (r + px(edge))]);   // clear of walls, windows, doors
+    const inside = q => [[0, 0], ...ring].every(([x, y]) => G.pointInPolygon([q[0] + x, q[1] + y], poly) === "inside");
+    const m = r + gap, clear = (q, used) => free(q, m)
+      && used.every(u => Math.hypot(u[0] - q[0], u[1] - q[1]) >= step - px(1));
+    const row = y => kinds.map((_, i) => [cx + (i - (kinds.length - 1) / 2) * step, y]);
+    for (const y of [t.maxY + gap + r, t.minY - gap - r]) {
+      const at = row(y), used = [];
+      if (at.every(q => inside(q) && clear(q, used) && used.push(q))) return kinds.map((kind, i) => ({ kind, at: at[i], scale }));
+    }
+    const spots = [], used = [];
+    for (let y = b.maxY - r; y >= b.minY + r; y -= r / 2) for (let x = b.minX + r; x <= b.maxX - r; x += r / 2) spots.push([x, y]);
+    spots.sort((a, c) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(c[0] - cx, c[1] - cy));
+    for (const kind of kinds) { const at = spots.find(q => inside(q) && clear(q, used)); if (!at) return null; used.push(at); }
+    return kinds.map((kind, i) => ({ kind, at: used[i], scale }));
+  };
+  // (a tiny room: small symbols around its state dot, still clear of it and of the window and door symbols)
+  return [[1, 4], [0.8, 4], [0.62, 4], [0.45, 3], [0.35, 2], [0.27, 2]].reduce((got, [scale, edge]) => got || place(scale, edge), null) || squeeze();
+  // smaller still: each at its own spot as far from the state dot as the room allows (its corners first), inside the room's
+  // outline and clear of the label and the opening symbols; what finds no such spot even at the smallest size is left out
+  function squeeze() {
+    let best = [];
+    for (let scale = 0.27; scale >= 0.139; scale -= 0.01) {
+      const r = px(15 * scale), m = r + px(0.5), used = [], spots = [];   // r: 15 px a symbol, drawn 14 px with its rim
+      const ring = [...Array(8)].map((_, i) => [Math.cos(i * Math.PI / 4) * m, Math.sin(i * Math.PI / 4) * m]);
+      // an even grid from wall to wall, so the corners on both sides are tried alike
+      const axis = (lo, hi) => { const n = Math.max(0, Math.ceil((hi - lo) / (r / 2))); return hi < lo ? [] : [...Array(n + 1)].map((_, i) => lo + (n ? (hi - lo) * i / n : 0)); };
+      for (const y of axis(b.minY + m + px(0.5), b.maxY - m - px(0.5))) for (const x of axis(b.minX + m + px(0.5), b.maxX - m - px(0.5))) {
+        if ([[0, 0], ...ring].every(([dx, dy]) => G.pointInPolygon([x + dx, y + dy], poly) === "inside")
+          && free([x, y], m)) spots.push([x, y]);
+      }
+      spots.sort((a, c) => Math.hypot(c[0] - cx, c[1] - cy) - Math.hypot(a[0] - cx, a[1] - cy));
+      for (const kind of kinds) { const at = spots.find(q => used.every(u => Math.hypot(u[0] - q[0], u[1] - q[1]) >= 2 * r + px(1))); if (!at) break; used.push(at); }
+      const got = used.map((at, i) => ({ kind: kinds[i], at, scale }));
+      if (got.length === kinds.length) return got;
+      if (got.length > best.length) best = got;
+    }
+    return best;
+  }
+}
+// the moisture source (as before) and the dehumidifier – a rounded square with a drop over a line, unlike the round symbols
+export function markSvg(kind, at, px, label) {
+  const [x, y] = [r3(at[0]), r3(-at[1])];
+  if (kind === "source") return `<g class="source" role="img" aria-label="${esc(label)}"><circle cx="${x}" cy="${y}" r="${px(13)}" stroke-width="${px(2)}"/><text x="${x}" y="${r3(-at[1] + px(5))}" text-anchor="middle" font-size="${px(14)}">💧</text></g>`;
+  return `<g class="dehum" role="img" aria-label="${esc(label)}" transform="translate(${x} ${y})"><rect x="${-px(13)}" y="${-px(13)}" width="${px(26)}" height="${px(26)}" rx="${px(7)}" stroke-width="${px(2)}"/>`
+    + `<path class="drop" d="M0,${-px(9)} C${px(6)},${-px(2)} ${px(6)},${px(4)} 0,${px(4)} C${-px(6)},${px(4)} ${-px(6)},${-px(2)} 0,${-px(9)}z"/><path class="dry" d="M${-px(6)},${px(8.5)}h${px(12)}" stroke-width="${px(2)}"/></g>`;
+}
+// 1.0.1: the house map's send button – sending, the remaining minutes of the sending lock or ready (T: the card's texts)
+export const supportSendLabel = (lock, T, ready) => `<span class="ico" aria-hidden="true">${lock.sending ? "⏳" : lock.mins ? "⌛" : "🔒"}</span><b>${esc(lock.sending
+  ? T("support.sending") : lock.mins ? T("support.cooldown_button").replace("{mins}", lock.mins) : ready)}</b>`;
+export const dehumLabel = lang => (lang === "de" ? "Entfeuchter läuft" : "Dehumidifier running");
+// 1.0.1: the optional automation lock of the loaded entry – its status entity (stable key; looked up again at once when it
+// is new, renamed or gone) and the names of the sources holding it, or null while off, unavailable or missing
+export function automationLock(hass, entryId, cache) {
+  const states = (hass && hass.states) || {}, match = s => !!entryId && !!s && !!s.attributes && s.attributes.freshairiq_entity_key === "automation_lock" && s.attributes.freshairiq_entry_id === entryId;
+  let lock = states[cache.lockId];
+  if (!match(lock)) { lock = entryId ? Object.values(states).find(match) : null; cache.lockId = lock && lock.entity_id; }
+  if (!lock || lock.state !== "on") return null;
+  const a = lock.attributes, ids = Array.isArray(a.active_lock_entities) ? a.active_lock_entities : [a.lock_entity].filter(Boolean);
+  return ids.map(id => ((states[id] && states[id].attributes) || {}).friendly_name || id);
+}
+export const lockChip = (names, lang) => (names ? `<div class="notice lock" role="status">🔒 <b>${lang === "de" ? "Automationssperre aktiv" : "Automation lock active"}</b>${names.length ? ` · ${esc(names.join(", "))}` : ""}</div>` : "");
+// 1.0.1: the house map's support window – the sections of the dashboard card in its order and wording (h: the support host
+// from the card, t: the house map's texts): the download first (no description, never sent), then sending, then feedback
+export function supportBody(h, t, { lock, feedbackMins, draft }) {
+  const T = k => esc(h._t(k)), opt = (v, k) => `<option value="${v}"${draft.type === v ? " selected" : ""}>${esc(t(k))}</option>`;
+  return `${h._supportNote()}
+    <section class="sup" data-support="export"><h4>${T("support.export_title")}</h4><p class="hint2">${T("support.export_text")}</p>
+    <div class="row"><button id="diagnostics-export"><span class="ico" aria-hidden="true">⬇️</span><b>${T("support.export_title")}</b></button></div></section>
+    <section class="sup" data-support="send"><h4>${T("support.send_title")}</h4><label class="field"><b>${T("support.message")}</b><span class="hint2">${T("support.privacy")}</span>
+    <textarea id="diagnostics-message" rows="4" minlength="10" maxlength="4000" required placeholder="${T("support.placeholder")}">${esc(h._supportForm().message)}</textarea></label>
+    <div class="row"><button id="diagnostics-send"${lock.busy ? " disabled" : ""}>${h._supportSendLabel(lock)}</button></div></section>
+    <section class="sup" data-support="feedback"><h4>${esc(t("feedback"))}</h4><label class="field"><b>${esc(t("feedback_kind"))}</b><select id="feedback-type">${opt("bug", "feedback_bug")}${opt("improvement", "feedback_idea")}${opt("other", "feedback_other")}</select></label>
+    <label class="field"><b>${esc(t("feedback_text"))}</b><span class="hint2">${esc(t("feedback_secret"))}</span><textarea id="feedback-message" rows="5" maxlength="10000">${esc(draft.text)}</textarea></label>
+    <div class="row"><button id="feedback-send"${feedbackMins ? " disabled" : ""} data-mins="${feedbackMins}">${h._feedbackSendLabel(feedbackMins)}</button></div>
+    <div id="feedback-result" class="hint2">${h._feedbackResultHtml(draft, feedbackMins)}</div></section>`;
 }
 // 0.26.7.2 (house card, a reading update): the changes from the drawn content (o) to the new one (n), collected for the live
 // nodes (l) – or false, the card draws anew. The weather layer and the moving wind paths run on their own clock and are left as

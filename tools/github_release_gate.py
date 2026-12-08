@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 
 REQUIRED_ROOT = ("README.md", "LICENSE", "hacs.json", "CHANGELOG.md", ".coveragerc-pure", ".github/workflows/quality.yml", ".github/workflows/validate.yml", ".github/workflows/release.yml",
                  ".github/workflows/hacs.yml", ".github/workflows/hassfest.yml", ".github/workflows/downloads.yml",
-                 "tools/build_install_zip.py", "tools/release_downloads.py")
+                 "tools/build_install_zip.py", "tools/release_downloads.py", "tools/release_publish.py")
 # hacs.json ``filename`` of the installation ZIP every release carries (see tools/build_install_zip.py)
 INSTALL_ASSET = "freshairiq.zip"
 REQUIRED_COMPONENT = ("__init__.py", "manifest.json", "config_flow.py")
@@ -102,7 +102,10 @@ def _check_common(paths: set[str], read_text, errors: list[str]) -> str | None:
             text = read_text(release)
             if "tools/build_install_zip.py" not in text or INSTALL_ASSET not in text:
                 fail(errors, f"release workflow must build and attach {INSTALL_ASSET}")
-            steps = ("build_install_zip.py --check", "--draft", f"grep -qx {INSTALL_ASSET}", "--draft=false")
+            # the draft is checked and published by its ID: gh's lookup by tag (view, edit) picks an already
+            # published release of the tag instead (v1.0.0, release run #4)
+            steps = ("build_install_zip.py --check", "release_publish.py check-tag", "--draft", "release_publish.py draft-id",
+                     "release_publish.py assets", f"grep -qx {INSTALL_ASSET}", "release_publish.py publish")
             at = 0
             for step in steps:
                 found = text.find(step, at)
@@ -110,6 +113,11 @@ def _check_common(paths: set[str], read_text, errors: list[str]) -> str | None:
                     fail(errors, f"release workflow must check {INSTALL_ASSET} on the draft before publishing (missing or out of order: {step})")
                     break
                 at = found + len(step)
+            for by_tag in ("gh release view", "gh release edit"):
+                if by_tag in text:
+                    fail(errors, f"release workflow must not use '{by_tag}': it resolves the tag to an already published release")
+            if "set -euo pipefail" not in text or "shell: bash" not in text:
+                fail(errors, "release workflow must publish with 'shell: bash' and 'set -euo pipefail'")
     except Exception as exc:
         fail(errors, f"invalid hacs.json: {exc}")
 

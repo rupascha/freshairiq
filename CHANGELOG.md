@@ -1,3 +1,176 @@
+## 1.1.0
+
+Mould protection with surface sensors (GitHub #37) and a reorganised options flow. No change to stored options, entity
+IDs, services, events, YAML, card options or ventilation rules.
+
+### Mould protection
+- `surface_source.sensor_origin`: the registry platform decides; without a registry entry only a state carrying both
+  `dewpoint` and `estimated_critical_temp` counts as `mold_indicator`, everything else as unregistered (external
+  surface value). The decision does not depend on it.
+- Exposure hour rows carry covered segments; `_last_24h` cuts the window at its real start (legacy rows prorated).
+- `cold_points_step` counts a wall sample once per `last_reported` change, at the reported time.
+- `advice` uses the unrounded `above_target` of the history.
+- `compact_summary` (source, surface RH, level, fallback) in the trend records, the legacy compaction, the local export
+  and the support package; no entity IDs.
+- Dashboard overview: the maximum uses the effective `surface_rh` of rooms with `data_quality === "ok"`.
+
+### Options flow
+- Main menu: outdoor, home_setup, rooms, ventilation_settings, mould, air_quality_settings, devices_settings,
+  notifications, energy, data_learning_settings, maintenance, model (Advanced), finish. Former menu step IDs stay
+  reachable.
+- Rooms: `room_select` → `room_menu` with the pages `room_basics`, `room_ventilation`, `room_mould`, `room_openings`,
+  `room_devices`, `room_priorities`. A page merges only its own fields into the stored room and runs the shared
+  `_normalise_room` validation. `edit_room_select` keeps the complete form.
+- Room sections regrouped (exhaust fan device, control, run-on and lock together); sections accept fields sent in their
+  former section and refuse unknown keys.
+- House pages `closing`, `mould`, `learning`, `model`; `shading` on its own page; `missing` placeholders on air quality,
+  notifications and room pages; effective minimum temperature with origin on the room menu.
+- Dashboard hints name the exact settings path (threshold, VOC, PM2.5, illuminance, diagnostics sharing).
+
+### Fixes in this build
+- Room pages: a section left out of a submission keeps its stored values (`_submitted_room`); an emptied field in a sent
+  section is removed. Sections sent in the layout before 1.1.0 still clear the fields they held then. Validation errors
+  show the submitted values again (add, import, sub-entry create and import, all room settings, outdoor air).
+- A stored room-wide `reference_temperature` / `reference_humidity` pair stays the room's fallback when another page is
+  saved; no editor writes a new one.
+- Parallel dialogs: every options step starts from the stored state; a save applies only what was changed in the shown
+  form (rooms by field, areas and open connections as sets); the same field changed elsewhere, or a changed heating system
+  or operating profile behind a details page, shows the form again with `changed_elsewhere`. The opening form is bound to
+  the contact's entity ID (`contact_removed` when it is gone); an area is removed only while it is still free
+  (`level_in_use`).
+- Mould protection: only the entity registry or Home Assistant's own `mold_indicator` platform proves a Mold Indicator;
+  attributes do not. Exposure hours run on UTC (`…Z` keys), days on the local calendar; older local hour keys are read on.
+- Covers: a room without its own direction inherits the house setting (`house` in the opening form); only an explicit
+  choice is stored. The cover learning limit is one shared value (`cover_guard.learning_limit`, 0 % valid).
+- Exhaust fans FreshAirIQ started for a removed room (options or sub-entry, also across a reload or restart) are switched
+  off once no remaining room needs, holds or locks them.
+- House map: layout and template writes report a failed write (`write_failed`); file, memory and revision stay. Unknown
+  schema versions and broken collections are refused before normalising; a stored unknown format is not overwritten.
+- Restoring the defaults keeps assignments and consent (`RESET_PROTECTED_OPTION_KEYS`); resetting the learning keeps
+  `mould_exposure` and `surface_points`.
+- PM2.5 and pollen sensors moved to Air quality → Outdoor air beside their blocks and limits (still entry data).
+- Saving from an older form: fields the user left as shown take the current stored value before the step validates
+  (`rebase_input`); the merged state is validated again before writing (`changed_elsewhere_invalid`). A retried form
+  keeps what another dialog saved meanwhile. The native reconfiguration writes only the fields changed in its form, with
+  the same conflict and validity checks. Rejected forms (opening contact, outdoor air at setup and reconfiguration) show
+  the submitted draft.
+- Areas: a new order applies to the areas the form showed (by stored id); areas added meanwhile stay; moving differently
+  in two dialogs shows the current order with `changed_elsewhere`. Removing an area taken meanwhile is refused visibly
+  also when no free area is left.
+- Mould history: an hour bucket is kept while its real interval reaches into the 24 hours (older local hours in
+  half-hour time zones).
+- Parallel dialogs across validation errors: a field the user changed in the shown form stays a draft when the form
+  comes back with an error, other fields take what another dialog saved meanwhile; an own change against a newer stored
+  value stays a conflict. The opening form re-reads only its own room and contact.
+- Room sub-entry: two wizards with the same name each create their room (`technikraum`, `technikraum_2`); an area
+  removed while the wizard was open returns to the area choice (`level_removed`) and writes nothing; the same area stays
+  refused until another one is chosen, and the draft (opening values of kept contacts, priorities) is kept.
+- Mould protection advice: `advice` gets the cause the room's decision really applied (`hold_cause`: `air_quality` for
+  an applied PM2.5 or pollen block, `reference_humid` for humid reference air, otherwise neutral) and names the reference air (`reference`: outdoor, neighbour, reference) and the
+  airing path (`path`: window, fan, connection); the card wording follows both. Rooms carry `reference_kind`.
+- Surface hours are stored with their UTC offset; both 02:00 hours of the autumn clock change keep their value. Hours
+  stored without an offset are kept and read as local time.
+- Exposure: an hour with more than `MAX_SEGMENTS` stretches keeps its time in at most 60 minute bins, bounded observed
+  spans and up to `MAX_EVENTS` exact exceedance times; the minute cut by the rolling 24 hours counts only its part inside
+  the window. Minute bins stored without spans count whole minutes only. Older compacted hours filter their exceedance
+  times exactly.
+- Close reasons, the close push, `freshairiq_notification` and its speech text name the reference air used ("Referenzluft"
+  when its origin is not known).
+- House "no airing needed" beside a room that cools: the house text speaks for drying and names the room
+  (`local_cooling_room_keys`); house kind, room actions and push settings are unchanged.
+- Mould warnings (push, `freshairiq_notification`, `freshairiq_mould_risk`) use value, level and source of
+  `mould_protection` (`surface_rh_source` in the event); rooms without it keep their own figures; a missing value is not
+  shown as a number.
+- Notify calls wait for the service result (`blocking=True`, 30 s); an error is recorded for that recipient only and
+  retried within the existing limits. Sent rows carry `delivery: service_accepted`.
+- House push: delivery windows belong to the house recommendation phase (`house_recommendation_phase`, kind and rooms):
+  an expired window opens no new one for the same phase (`house_delivery_expired_signature`), a new wording keeps the
+  window and its recipients, air → wait → air starts a new phase. No sent row, no cooldown on expiry; markers and
+  running windows written before are taken over.
+- House push phase: kind and set of rooms; another room order (also of a stored phase) is the same phase, the event
+  keeps the order. A house window written before the phases is bound at the first evaluation with a house
+  recommendation, also with pushes off: by kind and rooms of its signature, not its text, while the house
+  recommendation handled before it is still the last one (first attempt, recipients, expiry kept); a window of another
+  recommendation is dropped, so a later phase never takes it over (also after a restart).
+- Exposure: compacted hours keep bounded spans above the target (`a`); the cut minute counts the time above after the
+  window start by them. Compacted hours stored without them count only the time above that cannot lie before the cut.
+
+## 1.0.1
+
+Two community requests, separate download and sending in both support windows and the running devices on the house map.
+No change to entity IDs, services, events, card options, forecasts or learning; additive keys in the room action
+sensor's `freshairiq_room_payload`.
+
+### Automation lock on the start view (harryp)
+- `freshairiq-card.js` `_automationLockHint`: the automation lock status entity is found by `freshairiq_entity_key ===
+  "automation_lock"` and the card's `freshairiq_entry_id` (indexed states first, a full lookup at most every 30 s, then
+  tracked as a relevant state); shown below the top bar of the classic and the IQ start view while `on`, with
+  `active_lock_entities` (several sources) or `lock_entity` named by friendly name, else entity ID. Off, unavailable,
+  missing or another entry's lock: nothing. New text key `lock.active`.
+- House map: `freshairiq-house-view.js` `automationLock` / `lockChip`; the house card follows the lock in `set hass`
+  (redraw when lock or sources change) and shows the chip in the status bar.
+
+### Sensor IDs in the room action sensor (Osorkon)
+- `sensor.RoomSensor._history_entity_ids`: `freshairiq_room_payload` gains `temperature_entity_id` (the configured
+  `CONF_ROOM_TEMPERATURE` normalised with `climate_sources.entity_ids()`; only exactly one source that has a state or a
+  registry entry, else `null`) and `absolute_humidity_entity_id` (entity registry, domain `sensor`, platform
+  `freshairiq`, unique ID `{entry_id}_{room_key}_absolute_humidity`; the current entity ID after a rename, `null` while
+  disabled or missing). Only in the attributes of the local action entity – not in the live channel, diagnostics or
+  telemetry. The payload stays unrecorded.
+
+### Support windows
+- Dashboard card (support panel) and house map (`freshairiq-house-view.js` `supportBody`, called by `_supportBody`):
+  the note on personal handling with a `mailto:` link first (`_supportNote`, shared), then the section "Download
+  diagnostics file" with `#diagnostics-export` only, then "Send diagnostic data to support" with the required
+  description (`#diagnostics-message`, 10–4,000 characters after `trim()`), the privacy note and `#diagnostics-send`,
+  then feedback in its own section. Shared DE/EN text keys `support.note`, `support.export_*`, `support.send_title`,
+  `support.message`, `support.privacy`, `support.placeholder`; the house map's own support keys that these replace are
+  removed, as is the CSS of the side-by-side buttons.
+- Export (local ZIP with JSON fallback), sending (`freshairiq/support-diagnostics`, cooldown, support ID) and feedback
+  (`freshairiq/feedback/{entry_id}`) are unchanged; the download needs no description and works during the cooldown and
+  without the hub.
+
+### House map: moisture source, dehumidifier, exhaust fan
+- `freshairiq-house-view.js` `activeMarks`: per room the symbols for `moisture_source_active === true`,
+  `dehumidifier_running === true` and `configured_actuators.mechanical_exhaust_active === true`, placed inside the room
+  and clear of the label (`_tagRows` records its box), door swings, open sashes and walls – a row above the label, else
+  below, else the nearest free place, smaller in tight rooms. `markSvg` draws the moisture source as before and the new
+  dehumidifier symbol; the exhaust fan keeps `fanSvg`. The steam of a moisture source starts at its symbol.
+- CSS: `markpulse` (opacity) for active symbols, paused with the card, none with `data-still` or
+  `prefers-reduced-motion`; `pointer-events: none`. Labels `Entfeuchter läuft` / `Dehumidifier running`.
+
+### Fixes in this build and GitHub #36
+- Support (both windows): the description lives in the form state (`_supportForm`, `freshairiq-card-data.js`) and survives
+  focus changes, live updates, failed sends and reopening; a send in flight keeps the button off through redraws. Label,
+  button and click follow one sending lock (`_supportLock`: the send in flight, `diagnostics_upload.support_cooldown_until`
+  of the live data and `cooldown_until` of the answer) – an active lock shows its remaining minutes right after a reload,
+  sends nothing and frees the button when it ends. The download stays available.
+- `telemetry_reports.async_submit_support_diagnostics`: one manual send per diagnostics client – the lock is taken before
+  the first await and released after the send including the stored cooldown, on failure or cancellation; a parallel
+  request gets HTTP 409 `{"accepted": false, "reason": "support_in_progress"}` before the Hub is asked (shown as
+  "Diagnose wird bereits gesendet" / "Diagnostics are already being sent").
+- Automation lock: resolved for the loaded config entry only and looked up again at once when the entity is new, renamed
+  or gone (no 30 s wait); the dashboard card follows lock, sources and their names with the HA update itself. Long names
+  and entity IDs wrap at 320 px.
+- House map symbols: the last resort stays inside the room – smaller symbols around the state dot (kept clear like the
+  label), never outside the outline; tested in a 1 × 1.5 m room at 320 px.
+- `coordinator_room._monitor_only_room_result`: `dehumidifier_running` and `configured_actuators.mechanical_exhaust_active`
+  with the same device checks as a calculated room (display only). The golden master was re-recorded for these two keys
+  in monitor-only rooms; persisted state and all other outputs are unchanged.
+- GitHub #36: `notification_policy.companion_tag` / `room_push_tag` / `house_push_tag`; the tag travels the recipient chain
+  to `_send_target` and is set as `data.tag` only for direct `notify.mobile_app_*` services – one per config entry and room
+  for ventilate, cool and close (and their reminders), one for the house recommendation (ventilate, pollen wait, close).
+  Warnings, status messages, summarised reminders, `notify.send_message`, other services and groups are unchanged.
+- `quality.yml`: PyYAML in `core-quality` and `python-compatibility` (`tests/test_release_publish_100.py`).
+
+### Tests
+- `ha_tests/test_cov_setup_and_platforms.py`: the two payload IDs, rename, disabled entity, missing and several sources.
+- `frontend_tests/support_description.spec.mjs`, `house.spec.mjs`: separate sections DE/EN, complete texts at 320 px
+  with and without keyboard, scrolling and closing, download without description, during the cooldown and without the
+  hub (replaces the side-by-side test); lock chip live; symbols live per room, all three at once, placement at 320,
+  412 and 1000 px, taps through to the room, pulse and reduced motion.
+- `frontend_tests/live.spec.mjs`: the lock hint live in the classic and the IQ view, DE/EN.
+
 ## 1.0.0
 
 First stable release after 0.26.7.2 (0.26.7.3 was not published; its changes are part of this release): the CO₂

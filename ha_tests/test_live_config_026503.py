@@ -24,7 +24,7 @@ from ha_tests.test_cov_setup_and_platforms import _entry, _room, _set_sources, _
 
 WINDOW_2 = "binary_sensor.wohnzimmer_window_2"
 COVER_2 = "cover.wohnzimmer_2"
-EDIT_ROOM = ["home_setup", "rooms", "edit_room_select", SUBMIT]
+EDIT_ROOM = ["rooms", "edit_room_select", SUBMIT]
 
 
 async def _open_opening_page(hass, entry):

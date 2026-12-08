@@ -284,3 +284,32 @@ test('HACS review: a configured room icon is used only as an mdi name and stays 
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
   delete SEMANTICS.__icon;
 });
+
+// 1.0.1 (fix): Classic – no stroke above "Räume & Ziele anzeigen" inside the disclosure, closed or open, wide or compact;
+// the frame, the arrow and opening and closing stay as they were
+for (const width of [null, 360]) {
+  test(`1.0.1: Classic shows no line above "Räume & Ziele anzeigen" – closed and open${width ? ` at ${width} px` : ''}; frame, arrow and toggle unchanged`, async ({ page }) => {
+    const errors = await mountNeed(page, needPayload('continue', { action: 'Ventilate', house_aligned_action: 'ventilate' }), 'de', false, 'classic', width);
+    const look = () => page.locator('#card').evaluate(card => {
+      const list = card.shadowRoot.querySelector('.decision-goal-rooms'), cs = getComputedStyle(list), frame = list.closest('.decision-goal-overview').parentElement;
+      return { line: `${cs.borderTopStyle} ${cs.borderTopWidth}`, open: list.open, arrow: getComputedStyle(list.querySelector(':scope > summary ha-icon')).transform,
+        frame: getComputedStyle(frame).borderTopStyle !== 'none' || getComputedStyle(frame).boxShadow !== 'none' || getComputedStyle(frame).backgroundColor !== 'rgba(0, 0, 0, 0)' };
+    });
+    const closed = await look();
+    expect(closed).toMatchObject({ line: 'none 0px', open: false, arrow: 'none', frame: true });
+    await page.locator('#card').evaluate(card => card.shadowRoot.querySelector('.decision-goal-rooms > summary').click());
+    await page.waitForTimeout(250);
+    const open = await look();
+    expect(open.line).toBe('none 0px');
+    expect(open.open).toBe(true);
+    expect(open.arrow).not.toBe('none');   // turned
+    await page.locator('#card').evaluate(card => card.shadowRoot.querySelector('.decision-goal-rooms > summary').click());
+    await page.waitForTimeout(250);
+    expect((await look()).open).toBe(false);
+    // the IQ dashboard keeps its own separator
+    await mountNeed(page, needPayload('continue', { action: 'Ventilate', house_aligned_action: 'ventilate' }), 'de', false, 'iq', width);
+    const iq = await page.locator('#card').evaluate(card => { const l = card.shadowRoot.querySelector('.decision-goal-rooms'); return l ? getComputedStyle(l).borderTopStyle : null; });
+    expect(iq === null || iq === 'solid').toBe(true);
+    expect(errors).toEqual([]);
+  });
+}

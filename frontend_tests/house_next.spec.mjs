@@ -825,7 +825,7 @@ test('0.26.7.0 card settings: seven groups, every key as before, dependent optio
   // and every key of them are unchanged; the group adds the key "design" (own colours only appear for "custom")
   expect(r.groups.map(g => g[1])).toEqual(['Allgemein', 'Etagen & Navigation', 'Rauminformationen', 'Wetteranzeige', 'Wetterfenster', 'Animation & Darstellung', 'Design & Farben', 'Erweitert']);
   expect(r.groups[0][2]).toBe(true);                                          // only "General" is open at first
-  expect(r.keys).toEqual(['animation', 'animation_level', 'animation_parts', 'auto_focus', 'default_floor', 'design', 'entry_id', 'floor', 'floors_visible', 'layer', 'layout',
+  expect(r.keys).toEqual(['animation', 'animation_level', 'animation_parts', 'auto_focus', 'default_floor', 'design', 'entry_id', 'floor', 'floors_visible', 'label_size', 'layer', 'layout',
     'manual_lock_min', 'ov:bad', 'room_info', 'rooms_button', 'title', 'weather_chip', 'weather_details', 'weather_effects', 'weather_entity', 'weather_info', 'weather_sensors']);
   expect([r.lockHidden, r.detailsHidden]).toEqual([true, true]);               // in context only: lock with auto focus, values with the overview
   expect(r.afterRedraw).toEqual({ title: 'Neues Haus', wxOpen: true });
@@ -1752,12 +1752,12 @@ test('0.26.7.2 a reading update in place; floor, layer, house and other changes 
   await live(21.3);
   await settle(page, 150);
   let now = await state();
-  expect([now.same, now.label.includes('21.3 °C'), now.text.includes('21.3 °C'), now.focus, now.scroll, now.raf]).toEqual([true, true, true, before.focus, before.scroll, true]);
+  expect([now.same, now.label.includes('21,3 °C'), now.text.includes('21,3 °C'), now.focus, now.scroll, now.raf]).toEqual([true, true, true, before.focus, before.scroll, true]);
   // quick readings within one frame: the last one is shown, still in place
   await page.evaluate(() => { for (const t of [21.1, 21.2, 21.4]) window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, temperature: t } }, output_language: 'de' }); });
   await settle(page, 150);
   now = await state();
-  expect([now.same, now.label.includes('21.4 °C'), now.text.includes('21.2 °C')]).toEqual([true, true, false]);
+  expect([now.same, now.label.includes('21,4 °C'), now.text.includes('21,2 °C')]).toEqual([true, true, false]);
   // a room's state: a shade of the same drawing in place (the climate tint follows the reading) …
   const tint = () => impl(page).evaluate(el => el.shadowRoot.querySelector('g.climate polygon.cl').getAttribute('fill-opacity') || el.shadowRoot.querySelector('g.climate polygon.cl').getAttribute('stroke-opacity'));
   await live(23.4);                                                     // warm: the tint appears (drawn completely)
@@ -1767,12 +1767,12 @@ test('0.26.7.2 a reading update in place; floor, layer, house and other changes 
   await live(24.1);
   await settle(page, 150);
   now = await state();
-  expect([now.same, (await tint()) !== tint0, now.label.includes('24.1 °C')]).toEqual([true, true, true]);
+  expect([now.same, (await tint()) !== tint0, now.label.includes('24,1 °C')]).toEqual([true, true, true]);
   // … another action (other symbols on the plan) is drawn completely and shown
   await live(21.4, { action: 'Okay', house_aligned_action: 'okay' });
   await settle(page, 150);
   now = await state();
-  expect([now.label === before.label, now.label.includes('21.4 °C'), now.focus]).toEqual([false, true, before.focus]);
+  expect([now.label === before.label, now.label.includes('21,4 °C'), now.focus]).toEqual([false, true, before.focus]);
   await mark();
   // something else in the update (outdoor values): drawn completely
   await live(21.4, { action: 'Okay', house_aligned_action: 'okay' }, { outdoor_temperature: 3.2 });
@@ -1805,7 +1805,7 @@ test('0.26.7.2 a reading update in place; floor, layer, house and other changes 
   await live(21.1, { action: 'Okay', house_aligned_action: 'okay' }, { outdoor_temperature: 3.2 });
   await settle(page, 150);
   now = await state();
-  expect([now.same, now.label.includes('21.1 °C'), now.raf]).toEqual([true, true, false]);
+  expect([now.same, now.label.includes('21,1 °C'), now.raf]).toEqual([true, true, false]);
   await page.evaluate(() => { document.getElementById('m').style.marginTop = '0px'; });
   await expect.poll(() => impl(page).evaluate(el => !el.hasAttribute('data-paused') && !!el._windRaf)).toBe(true);
   const loop = await page.evaluate(async () => (await import(performance.getEntriesByType('resource').map(e => e.name).find(n => n.includes('/freshairiq-house-motion.js')))).loopSize());
@@ -1855,8 +1855,8 @@ test('0.26.7.2 a complete live payload: readings and house values in place, the 
   await settle(page, 1200);                                              // the removable moisture glides to its new value
   expect(await same()).toBe(true);
   const now = await label();
-  expect([now.includes('21.3 °C'), now.includes('57 %'), (await chip()) !== chip0, (await chip()).includes('465')]).toEqual([true, true, true, true]);
-  expect(await impl(page).evaluate(el => el.shadowRoot.querySelector('svg.plan').textContent.includes('21.3 °C · 57 %'))).toBe(true);
+  expect([now.includes('21,3 °C'), now.includes('57 %'), (await chip()) !== chip0, (await chip()).includes('465')]).toEqual([true, true, true, true]);
+  expect(await impl(page).evaluate(el => el.shadowRoot.querySelector('svg.plan').textContent.includes('21,3 °C · 57 %'))).toBe(true);
   // the menu window carries the recommendation and the house values: it follows in place as well (a narrow card shows them only there)
   expect(await menu()).toEqual(expect.objectContaining({ same: true }));
   expect([(await menu()).text.includes('Stand 21:30'), (await menu()).text.includes('Bad jetzt schließen')]).toEqual([true, true]);
@@ -1887,7 +1887,7 @@ test('0.26.7.2 a complete live payload: readings and house values in place, the 
     window.__subs['freshairiq/dashboard/subscribe'](make({ ...window.__ROOMS, bad: { ...window.__ROOMS.bad, temperature: 21.1, humidity: 57 } }, { total_water_ml: 1960, potential_total_ml: 465 }));
     window.__subs['freshairiq/house_map/subscribe']({ ...window.__HOUSE, wind: { ...window.__HOUSE.wind, age_s: 400 }, airflow: { ...window.__HOUSE.airflow, paths: [] } }); }, [FULL.toString()]);
   await settle(page, 200);
-  expect([await same(), (await label()).includes('21.1 °C')]).toEqual([false, true]);
+  expect([await same(), (await label()).includes('21,1 °C')]).toEqual([false, true]);
   // another weather (the weather layer's source): drawn completely
   await mark();
   await send({ temperature: 21.1, humidity: 57 }, { total_water_ml: 1960, potential_total_ml: 465, weather_now: { condition: 'snowy', raining: false, outdoor_temperature: -1 } });

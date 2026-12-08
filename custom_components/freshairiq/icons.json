@@ -130,33 +130,35 @@
       "add_room": {
         "sections": {
           "identity": "mdi:label-outline",
-          "properties": "mdi:water-plus-outline",
           "sensors": "mdi:thermometer-water",
           "geometry": "mdi:ruler-square",
-          "optional_sensors": "mdi:access-point-plus",
+          "openings": "mdi:window-open-variant",
+          "properties": "mdi:weather-windy",
+          "mould": "mdi:wall",
+          "optional_sensors": "mdi:air-filter",
+          "exhaust": "mdi:fan",
           "optional_actuators": "mdi:hvac",
-          "automation": "mdi:home-automation"
+          "automation": "mdi:blinds"
         }
       },
       "edit_room": {
         "sections": {
           "identity": "mdi:label-outline",
-          "properties": "mdi:water-plus-outline",
           "sensors": "mdi:thermometer-water",
           "geometry": "mdi:ruler-square",
-          "optional_sensors": "mdi:access-point-plus",
+          "openings": "mdi:window-open-variant",
+          "properties": "mdi:weather-windy",
+          "mould": "mdi:wall",
+          "optional_sensors": "mdi:air-filter",
+          "exhaust": "mdi:fan",
           "optional_actuators": "mdi:hvac",
-          "automation": "mdi:home-automation"
+          "automation": "mdi:blinds"
         }
       },
       "model": {
         "sections": {
-          "humidity_thresholds": "mdi:water-percent",
           "recommendation_thresholds": "mdi:target",
-          "ventilation_timing": "mdi:timer-outline",
-          "efficiency": "mdi:gauge",
-          "health_limits": "mdi:shield-home-outline",
-          "learning": "mdi:brain"
+          "efficiency": "mdi:gauge"
         }
       },
       "residents": {
@@ -166,6 +168,75 @@
           "personalisation": "mdi:account-heart-outline",
           "night": "mdi:weather-night",
           "resident_profiles": "mdi:brain"
+        }
+      },
+      "import_ha_room_details": {
+        "sections": {
+          "identity": "mdi:label-outline",
+          "sensors": "mdi:thermometer-water",
+          "geometry": "mdi:ruler-square",
+          "openings": "mdi:window-open-variant",
+          "properties": "mdi:weather-windy",
+          "mould": "mdi:wall",
+          "optional_sensors": "mdi:air-filter",
+          "exhaust": "mdi:fan",
+          "optional_actuators": "mdi:hvac",
+          "automation": "mdi:blinds"
+        }
+      },
+      "room_basics": {
+        "sections": {
+          "identity": "mdi:label-outline",
+          "sensors": "mdi:thermometer-water",
+          "geometry": "mdi:ruler-square",
+          "optional_sensors": "mdi:air-filter"
+        }
+      },
+      "room_ventilation": {
+        "sections": {
+          "properties": "mdi:weather-windy"
+        }
+      },
+      "room_mould": {
+        "sections": {
+          "mould": "mdi:wall"
+        }
+      },
+      "room_openings": {
+        "sections": {
+          "openings": "mdi:window-open-variant"
+        }
+      },
+      "room_devices": {
+        "sections": {
+          "exhaust": "mdi:fan",
+          "optional_actuators": "mdi:hvac",
+          "automation": "mdi:blinds"
+        }
+      },
+      "closing": {
+        "sections": {
+          "humidity_thresholds": "mdi:water-percent",
+          "closing_limits": "mdi:thermometer-low",
+          "ventilation_timing": "mdi:timer-outline"
+        }
+      },
+      "mould": {
+        "sections": {
+          "mould_limits": "mdi:shield-home-outline",
+          "mould_estimate": "mdi:wall"
+        }
+      },
+      "learning": {
+        "sections": {
+          "learning": "mdi:brain"
+        }
+      },
+      "air_quality": {
+        "sections": {
+          "outdoor_air": "mdi:weather-hazy",
+          "co2_limits": "mdi:molecule-co2",
+          "indoor_air": "mdi:air-filter"
         }
       }
     }

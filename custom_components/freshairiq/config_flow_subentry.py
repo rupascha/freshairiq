@@ -46,10 +46,12 @@ from .config_flow_goals import (
 )
 from .config_flow_rooms import (
     _apply_single_contact_reference,
+    _contact_draft,
     _contact_side_error,
     _contact_display_name,
     _normalise_room,
     _room_section_schema,
+    _submitted_room,
     _schema_with_wizard_back,
     _single_contact_reference_schema,
 )
@@ -99,17 +101,33 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
         errors = {}
         if user_input is not None:
             trace_room_creation(self.hass, self._get_entry(), source="native_subentry", stage="attempt")
-            room, errors = _normalise_room(user_input, rooms)
+            room, errors = self._draft_room(user_input, rooms)
             if room and not errors:
                 self._working_room = room
                 self._room_key = room["key"]
                 self._room_origin = "create_room"
+                self._floor_known = room.get(CONF_ROOM_FLOOR) in levels
                 self._add_reference_contact_index = 0
                 trace_room_creation(self.hass, self._get_entry(), source="native_subentry", stage="normalised", room_key=room["key"], outcome="ok")
                 return await self.async_step_add_goals()
             trace_room_creation(self.hass, self._get_entry(), source="native_subentry", stage="validation_failed", outcome="rejected", extra={"validation_error_keys": sorted(map(str, errors)), "validation_error_codes": validation_error_codes(errors)})
+        if user_input is None:
+            errors = self.__dict__.pop("_origin_errors", None) or {}
         # Coming back from the next page keeps what was already entered.
-        return self.async_show_form(step_id="create_room", data_schema=_room_section_schema(self._working_room, levels=levels), errors=errors)
+        shown = _submitted_room(self._working_room or {}, user_input) if user_input is not None else self._working_room
+        return self.async_show_form(step_id="create_room", data_schema=_room_section_schema(shown, levels=levels), errors=errors)
+
+    def _draft_room(self, user_input: dict[str, Any], rooms: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, dict[str, str]]:
+        """The first wizard page as a room. A draft entered on the later pages (goals, openings) is merged in: kept
+        contacts keep their values by entity ID, other entries and priorities stay, a removed contact leaves nothing.
+        An area removed elsewhere while this wizard was open stays refused until another one is chosen."""
+        room, errors = _normalise_room(user_input, rooms)
+        if room and not errors and self._working_room:
+            room, errors = _normalise_room(user_input, [*rooms, {**self._working_room, "key": room["key"]}], keep_key=room["key"])
+        floor = (room or {}).get(CONF_ROOM_FLOOR)
+        if room and not errors and floor in getattr(self, "_removed_floors", set()) and floor not in self._levels():
+            return room, {"base": "level_removed"}
+        return room, errors
 
     def _quick_ha_area_defaults(self) -> tuple[list[dict[str, str]], dict[str, dict[str, Any]]]:
         """Build safe HA-area import suggestions for the add-only quick flow."""
@@ -141,7 +159,8 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
                 if entity_area_id is None and entity_entry.device_id:
                     device = device_reg.async_get(entity_entry.device_id)
                     if device is not None:
-                        entity_area_id = dr.async_get_effective_area_id(self.hass, device)
+                        # HA 2026.9+: a child device inherits its parent's area; 2026.8 has no child devices
+                        entity_area_id = dr.async_get_effective_area_id(self.hass, device) if hasattr(dr, "async_get_effective_area_id") else device.area_id
                 if entity_area_id != area.id:
                     continue
                 entity_id = entity_entry.entity_id
@@ -205,19 +224,22 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
             return await self.async_step_import_ha_room()
         errors = {}
         if user_input is not None:
-            room, errors = _normalise_room(user_input, self._entry_rooms())
+            room, errors = self._draft_room(user_input, self._entry_rooms())
             if room and not errors:
                 self._working_room = room
                 self._room_key = room["key"]
                 self._room_origin = "import_ha_room_details"
+                self._floor_known = room.get(CONF_ROOM_FLOOR) in self._levels()
                 self._add_reference_contact_index = 0
                 trace_room_creation(self.hass, self._get_entry(), source="native_subentry_ha_import", stage="normalised", room_key=room["key"], outcome="ok")
                 return await self.async_step_add_goals()
+        if user_input is None:
+            errors = self.__dict__.pop("_origin_errors", None) or {}
         suggested = {**defaults, CONF_ROOM_INCLUDE_CALCULATIONS: False}
         if user_input is None and self._working_room is not None:
             suggested.update(self._working_room)
         if user_input is not None:
-            suggested.update(user_input)
+            suggested = _submitted_room(suggested, user_input)
         levels = list(dict.fromkeys([*self._levels(), str(defaults.get(CONF_ROOM_FLOOR) or _txt(_flow_language(self.hass), "Unzugeordnet", "Unassigned"))]))
         return self.async_show_form(
             step_id="import_ha_room_details",
@@ -282,6 +304,7 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
                     return await self.async_step_add_references()
                 else:
                     errors["base"] = "contact_reference_pair_required"
+            room = _contact_draft(room, contact, user_input) if errors and user_input else room   # a rejected form shows its draft
             return self.async_show_form(
                 step_id="add_references",
                 data_schema=_schema_with_wizard_back(_single_contact_reference_schema(room, contact, self._entry_rooms())),
@@ -297,7 +320,19 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
 
         self._add_reference_contact_index = 0
         entry = self._get_entry()
+        # an area chosen from the list may have been removed in the options meanwhile: back to the room page (draft kept)
+        floor = room.get(CONF_ROOM_FLOOR)
+        if floor and (getattr(self, "_floor_known", False) or floor in getattr(self, "_removed_floors", set())) and floor not in self._levels():
+            self._origin_errors, self._removed_floors = {"base": "level_removed"}, {*getattr(self, "_removed_floors", set()), floor}
+            return await self._async_step_room_origin()
         room_to_commit = dict(room)
+        # another add-room wizard may have committed the same name meanwhile: the key is made unique against the rooms and
+        # room sub-entries stored now, not against those of when this wizard started
+        taken = {str(r.get("key")) for r in entry.data.get(CONF_ROOMS, [])} | {
+            (s.unique_id or "").removeprefix("room:") for s in entry.subentries.values() if s.subentry_type == "room"}
+        key, suffix = str(room_to_commit["key"]), 2
+        while room_to_commit["key"] in taken:
+            room_to_commit["key"], suffix = f"{key}_{suffix}", suffix + 1
         unique_id = f"room:{room_to_commit['key']}"
 
         async def _commit_parent_after_subentry() -> None:
@@ -422,7 +457,7 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
         rooms = self._entry_rooms()
         errors = {}
         if user_input is not None:
-            updated, errors = _normalise_room(user_input, rooms, keep_key=self._room_key)
+            updated, errors = _normalise_room(_submitted_room(room, user_input), rooms, keep_key=self._room_key)
             if updated and not errors:
                 # Preserve contact-specific values for contacts that still exist.
                 contacts = set(updated.get(CONF_ROOM_CONTACTS, []))
@@ -437,7 +472,7 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
                 return await self._async_step_reconfigure_legacy()
         return self.async_show_form(
             step_id="room_basics",
-            data_schema=_room_section_schema(room, self._levels()),
+            data_schema=_room_section_schema(_submitted_room(room, user_input) if user_input is not None else room, self._levels()),
             errors=errors,
             description_placeholders={"room_name": room.get(CONF_ROOM_NAME, self._room_key or _txt(_flow_language(self.hass), "Raum", "Room"))},
         )
@@ -521,6 +556,12 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
         contact = str(contacts[index])
         errors = {}
         if user_input is not None:
+            shown = getattr(self, "_shown_contact", None) or contact   # the opening the form was shown for, by its entity ID
+            if shown not in contacts:
+                errors["base"], user_input = "contact_removed", None
+            else:
+                contact, index = shown, contacts.index(shown)
+        if user_input is not None:
             side_error = _contact_side_error(room, contact, user_input, self._entry_rooms())
             if side_error is not None:
                 errors["base"] = side_error
@@ -530,6 +571,8 @@ class FreshAirIQRoomSubentryFlow(ClearableFormMixin, config_entries.ConfigSubent
                 return await self.async_step_room_references()
             else:
                 errors["base"] = "contact_reference_pair_required"
+        self._shown_contact = contact
+        room = _contact_draft(room, contact, user_input) if errors and user_input else room   # a rejected form shows its draft
         return self.async_show_form(
             step_id="room_references",
             data_schema=_single_contact_reference_schema(room, contact, self._entry_rooms()),

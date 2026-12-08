@@ -51,9 +51,11 @@ jobs:
           cmp release-artifact/freshairiq.zip rebuilt/freshairiq.zip
           python tools/build_install_zip.py --check release-artifact/freshairiq.zip --version "$VERSION"
       - name: Draft release with both assets, verify, publish
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           SOURCE="release-artifact/FreshAirIQ-release.zip"
           python tools/github_release_gate.py --zip "$SOURCE"
@@ -61,8 +63,13 @@ jobs:
           cp "$SOURCE" "$ASSET"
           cp release-artifact/freshairiq.zip freshairiq.zip
           RELEASE_ASSET="$ASSET"
-          gh release create "$GITHUB_REF_NAME" "$RELEASE_ASSET" freshairiq.zip --draft --verify-tag --title "FreshAirIQ $VERSION" --notes-file "docs/releases/RELEASE_NOTES_${VERSION}.md"
-          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > draft-assets.txt
+          # A tag can carry a published release and drafts at once, and gh's lookup by tag (view, edit) picks the
+          # published one: the new draft is checked and published by its ID (tools/release_publish.py).
+          python tools/release_publish.py check-tag "$GITHUB_REF_NAME"
+          DRAFT_URL=$(gh release create "$GITHUB_REF_NAME" "$RELEASE_ASSET" freshairiq.zip --draft --verify-tag --title "FreshAirIQ $VERSION" --notes-file "docs/releases/RELEASE_NOTES_${VERSION}.md")
+          echo "$DRAFT_URL"
+          RELEASE_ID=$(python tools/release_publish.py draft-id "$GITHUB_REF_NAME" "$DRAFT_URL")
+          python tools/release_publish.py assets "$RELEASE_ID" "$GITHUB_REF_NAME" "$RELEASE_ASSET" freshairiq.zip > draft-assets.txt
           grep -qx freshairiq.zip draft-assets.txt
           grep -qxF "$ASSET" draft-assets.txt
-          gh release edit "$GITHUB_REF_NAME" --draft=false
+          python tools/release_publish.py publish "$RELEASE_ID" "$GITHUB_REF_NAME" "$RELEASE_ASSET" freshairiq.zip

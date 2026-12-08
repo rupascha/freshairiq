@@ -45,14 +45,16 @@ def test_bump_tool_replaces_only_the_version_itself() -> None:
 
 
 def test_release_notes_are_german_and_english_and_there_is_no_entry_for_the_unpublished_0263() -> None:
-    notes = (ROOT / f"docs/releases/RELEASE_NOTES_{CURRENT_RELEASE_VERSION}.md").read_text(encoding="utf-8")
-    english, german = notes.split(f"# FreshAirIQ {CURRENT_RELEASE_VERSION} – Deutsch", 1)
-    assert english.startswith(f"# FreshAirIQ {CURRENT_RELEASE_VERSION}\n")
+    for version in ("1.0.0", CURRENT_RELEASE_VERSION):                # 1.0.1: the 1.0.0 notes stay as published
+        notes = (ROOT / f"docs/releases/RELEASE_NOTES_{version}.md").read_text(encoding="utf-8")
+        english, german = notes.split(f"# FreshAirIQ {version} – Deutsch", 1)
+        assert english.startswith(f"# FreshAirIQ {version}\n")
+        assert english.count("\n## ") == german.count("\n## ")         # every section in both languages
+    english, german = (ROOT / "docs/releases/RELEASE_NOTES_1.0.0.md").read_text(encoding="utf-8").split("# FreshAirIQ 1.0.0 – Deutsch", 1)
     for text in ("CO₂ at the minimum airing temperature", "Drying laundry", "Settings that explain themselves", "5 min left"):
         assert text in english, text
     for text in ("CO₂ an der Mindesttemperatur beim Lüften", "Wäsche trocknen", "Einstellungen, die sich selbst erklären", "noch 5 Min."):
         assert text in german, text
-    assert english.count("\n## ") == german.count("\n## ")             # every section in both languages
     assert not (ROOT / "docs/releases/RELEASE_NOTES_0.26.7.3.md").exists()
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "\n## 0.26.7.3" not in changelog and changelog.startswith(f"## {CURRENT_RELEASE_VERSION}\n")

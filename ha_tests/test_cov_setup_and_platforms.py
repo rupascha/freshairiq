@@ -163,6 +163,48 @@ async def test_room_sensors_publish_mapped_states_and_room_payload(hass, loaded)
     assert state.state == "unavailable"
 
 
+async def test_room_payload_names_the_history_entities_of_the_room(hass, loaded) -> None:
+    # 1.0.1 (community): third-party cards open the history of the entities behind the room values
+    registry = er.async_get(hass)
+    action_id = registry.async_get_entity_id("sensor", DOMAIN, f"{loaded.entry_id}_wohnzimmer_action")
+    humidity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{loaded.entry_id}_wohnzimmer_absolute_humidity")
+    coordinator = loaded.runtime_data
+
+    async def payload() -> dict:
+        coordinator.async_update_listeners()
+        await hass.async_block_till_done()
+        return hass.states.get(action_id).attributes["freshairiq_room_payload"]
+
+    first = await payload()
+    assert first["temperature_entity_id"] == "sensor.wohnzimmer_temperature"
+    assert first["absolute_humidity_entity_id"] == humidity_id
+    assert "action" in first and "temperature_entity_id" not in coordinator.data["rooms"]["wohnzimmer"]
+
+    registry.async_update_entity(humidity_id, new_entity_id="sensor.feuchte_wohnzimmer")
+    await hass.async_block_till_done()
+    assert (await payload())["absolute_humidity_entity_id"] == "sensor.feuchte_wohnzimmer"
+
+    registry.async_update_entity("sensor.feuchte_wohnzimmer", disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert (await payload())["absolute_humidity_entity_id"] is None
+
+    # a source that is gone from Home Assistant has no history to open
+    hass.states.async_remove("sensor.wohnzimmer_temperature")
+    assert (await payload())["temperature_entity_id"] is None
+
+
+async def test_room_payload_has_no_single_temperature_history_for_several_sources(hass) -> None:
+    _set_sources(hass, "wohnzimmer")
+    hass.states.async_set("sensor.wohnzimmer_temperature_2", "22", {"unit_of_measurement": "°C"})
+    room = {**_room(), CONF_ROOM_TEMPERATURE: ["sensor.wohnzimmer_temperature", "sensor.wohnzimmer_temperature_2"]}
+    entry = await _setup(hass, _entry(rooms=[room]))
+    action_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_wohnzimmer_action")
+    payload = hass.states.get(action_id).attributes["freshairiq_room_payload"]
+    assert payload["temperature_entity_id"] is None
+    assert payload["absolute_humidity_entity_id"] is not None
+    await _unload(hass, entry)
+
+
 async def test_number_entities_clamp_and_persist_options(hass, loaded) -> None:
     registry = er.async_get(hass)
     horizon = registry.async_get_entity_id("number", DOMAIN, f"{loaded.entry_id}_forecast_horizon")
@@ -686,3 +728,19 @@ async def test_the_registered_resource_carries_the_build_revision(hass, loaded) 
     # without a revision (compression step failed) the plain version URL stays
     assert integration._frontend_module_url(None) == f"/freshairiq/frontend/freshairiq-card.js?v={VERSION}"
     assert integration._frontend_module_url("") == f"/freshairiq/frontend/freshairiq-card.js?v={VERSION}"
+
+
+# ---- 1.1.0: restoring the defaults keeps what the user assigned – the automation lock still holds after a restart ----
+async def test_restoring_the_defaults_keeps_the_automation_lock_effective_after_a_restart(hass) -> None:
+    from ha_tests.test_cov_options_flow import _open, _submit
+    _set_sources(hass, "wohnzimmer")
+    hass.states.async_set("input_boolean.urlaub", "on")
+    entry = await _setup(hass, _entry(options={"automation_lock_entity": ["input_boolean.urlaub"], "presence_sensor_entities": ["binary_sensor.flur"], "target_rh": 50.0}))
+    assert entry.runtime_data.actuator_controller.automation_lock()["active"] is True
+    await _submit(hass, await _open(hass, entry, "maintenance", "reset_defaults"), {"confirm": True})
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    lock = entry.runtime_data.actuator_controller.automation_lock()
+    assert lock["active"] is True and entry.options["presence_sensor_entities"] == ["binary_sensor.flur"] and entry.options["target_rh"] != 50.0
+    await _unload(hass, entry)

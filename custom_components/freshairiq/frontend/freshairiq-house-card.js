@@ -1,4 +1,4 @@
-const FAIQ_VERSION = "1.0.0";
+const FAIQ_VERSION = "1.1.0";
 // FreshAirIQ house map card (optional, custom:freshairiq-house-card).
 // Shows the canonical room decisions of FreshAirIQ on a free floor plan, the
 // wind and a clearly marked air-path *hypothesis*. It never decides anything
@@ -44,7 +44,7 @@ const T = {
     no_paths: "Kein Luftweg ableitbar.", close: "Schließen", detail: "Details", reason: "Begründung", measured: "gemessen", estimate: "Schätzung",
     not_measured: "nicht gemessen", sensor_missing: "Sensor fehlt", air_exchange: "Luftaustausch (Modellwert)", learning: "Lernproben",
     rate: "Luftwechsel-Koeffizient", quality_ok: "Daten aktuell", quality_bad: "Daten unvollständig", target: "Ziel",
-    ah: "abs. Feuchte", surface: "Wandfeuchte (geschätzt)", mould_warn: "Schimmelrisiko-Hinweis (Schätzung)",
+    ah: "abs. Feuchte", surface: "Wandfeuchte (geschätzt)", mould_warn: "Schimmelrisiko-Hinweis",
     st_closed: "geschlossen", st_tilted: "gekippt", st_open: "ganz offen", st_open_unspecified: "offen – Öffnungsart unbekannt",
     st_unknown: "Zustand unbekannt", st_no_sensor: "ohne Sensor", st_pending: "Kontakt offen – Bestätigung läuft",
     delay: "Verzögerung", s: "s", opening: "Öffnung", wall: "Fassade", windward: "dem Wind zugewandt", leeward: "windabgewandt",
@@ -70,6 +70,7 @@ const T = {
     tile_fan: "Ablüfter", fan_left: "Nachlauf noch {m} min", fan_limit: "spätestens aus {t}",
     streams_note: "Windströme schematisch – Tempo nach Windstärke, keine Messung",
     mould_low: "Schimmelrisiko gering", mould_slightly_elevated: "leicht erhöht", mould_elevated: "erhöht", mould_high: "hoch", mould_very_high: "sehr hoch",
+    mould_alert: "Schimmelrisiko sehr hoch", condensation_alert: "Kondensationsgefahr",
     weather_corner: "Wetter vor Ort", outdoor_temp: "Außentemperatur", outdoor_rh: "Außenluftfeuchte",
     moist_chip: "Entfernbare Feuchtigkeit und Lüftungszeit wie auf der FreshAirIQ-Karte – antippen für die Erklärung", moist_title: "Entfernbare Feuchtigkeit",
     moist_now: "Jetzt entfernbar", moist_now_sub: "in der empfohlenen Lüftungszeit – derselbe Wert wie auf der FreshAirIQ-Karte",
@@ -91,13 +92,9 @@ const T = {
     moist_rooms: "Je Raum",
     need_act: "hier jetzt lüften", need_close: "hier Fenster schließen", need_critical: "hier kritischer Zustand",
     support_title: "Support & Diagnose", support_unavailable: "Der Support-Bereich konnte nicht geladen werden (Fehlercode FAIQ-UI-SUPPORT-001).",
-    support_intro: "Hilfe, Diagnose und Feedback – direkt an den FreshAirIQ-Support.", support_diag: "Diagnose", support_message: "Fehlerbeschreibung (Pflicht)",
-    support_privacy: "Die Diagnose wird verschlüsselt über Home Assistant an den FreshAirIQ-Diagnose-Server übertragen. Zugangsdaten und Tokens werden nicht übertragen.",
-    support_placeholder: "Was ist passiert?", support_export: "Diagnosedaten exportieren", support_send: "Diagnosedaten an Support senden",
+    support_send: "Diagnosedaten an Support senden",
     feedback: "Feedback", feedback_kind: "Art der Meldung", feedback_bug: "Fehler / Bug", feedback_idea: "Verbesserungsvorschlag", feedback_other: "Sonstiges",
     feedback_text: "Beschreibung", feedback_secret: "Bitte keine Passwörter, Tokens oder persönlichen Geheimnisse eintragen.", feedback_send: "Meldung senden",
-    support_mail: "Support per E-Mail", support_auto: "Automatische Diagnoseübertragung",
-    upload_off: "Aus", upload_errors: "Nur bei erkannten Problemen", upload_daily: "Täglich", upload_weekly: "Wöchentlich",
     // 0.26.7.1: rooms overview, moisture by room, weather overview
     rooms_btn: "Räume", rooms_title: "Räume", rooms_jump: "Im Grundriss zeigen", rooms_none: "Noch keine Raumdaten.", mould: "Schimmelrisiko",
     moist_by_room: "Nach Räumen", moist_rounding: "Rundung der Einzelwerte: {d} ml Unterschied zur Summe", moist_room_left: "noch {m} Min.", moist_room_for: "für {m} Min.",
@@ -123,7 +120,7 @@ const T = {
     no_paths: "No air path can be derived.", close: "Close", detail: "Details", reason: "Reason", measured: "measured", estimate: "estimate",
     not_measured: "not measured", sensor_missing: "Sensor missing", air_exchange: "Air exchange (model value)", learning: "Learning samples",
     rate: "Exchange coefficient", quality_ok: "Data up to date", quality_bad: "Data incomplete", target: "Target",
-    ah: "abs. humidity", surface: "Wall humidity (estimated)", mould_warn: "Mould risk hint (estimate)",
+    ah: "abs. humidity", surface: "Wall humidity (estimated)", mould_warn: "Mould risk hint",
     st_closed: "closed", st_tilted: "tilted", st_open: "fully open", st_open_unspecified: "open – kind unknown",
     st_unknown: "state unknown", st_no_sensor: "no sensor", st_pending: "Contact open – confirmation running",
     delay: "Delay", s: "s", opening: "Opening", wall: "Facade", windward: "facing the wind", leeward: "sheltered from the wind",
@@ -148,6 +145,7 @@ const T = {
     tile_fan: "Exhaust fan", fan_left: "follow-up {m} min left", fan_limit: "off at the latest {t}",
     streams_note: "Wind streams are schematic – speed follows the wind, not a measurement",
     mould_low: "mould risk low", mould_slightly_elevated: "slightly elevated", mould_elevated: "elevated", mould_high: "high", mould_very_high: "very high",
+    mould_alert: "Mould risk very high", condensation_alert: "Condensation risk",
     weather_corner: "Local weather", outdoor_temp: "Outdoor temperature", outdoor_rh: "Outdoor humidity",
     moist_chip: "Removable moisture and airing time as on the FreshAirIQ card – tap for the explanation", moist_title: "Removable moisture",
     moist_now: "Removable now", moist_now_sub: "within the recommended airing time – the same value as on the FreshAirIQ card",
@@ -169,13 +167,9 @@ const T = {
     moist_rooms: "Per room",
     need_act: "air here now", need_close: "close windows here", need_critical: "critical state here",
     support_title: "Support & diagnostics", support_unavailable: "The support section could not be loaded (error code FAIQ-UI-SUPPORT-001).",
-    support_intro: "Help, diagnostics and feedback – straight to FreshAirIQ support.", support_diag: "Diagnostics", support_message: "Problem description (required)",
-    support_privacy: "The diagnostics are sent encrypted through Home Assistant to the FreshAirIQ diagnostics server. Credentials and tokens are not sent.",
-    support_placeholder: "What happened?", support_export: "Export diagnostics", support_send: "Send diagnostics to support",
+    support_send: "Send diagnostics to support",
     feedback: "Feedback", feedback_kind: "Kind of report", feedback_bug: "Problem / bug", feedback_idea: "Suggestion", feedback_other: "Other",
     feedback_text: "Description", feedback_secret: "Please do not enter passwords, tokens or personal secrets.", feedback_send: "Send report",
-    support_mail: "Support by e-mail", support_auto: "Automatic diagnostics upload",
-    upload_off: "Off", upload_errors: "Only on detected problems", upload_daily: "Daily", upload_weekly: "Weekly",
     rooms_btn: "Rooms", rooms_title: "Rooms", rooms_jump: "Show on the plan", rooms_none: "No room data yet.", mould: "Mould risk",
     moist_by_room: "By room", moist_rounding: "Rounding of the room values: {d} ml difference to the total", moist_room_left: "{m} min left", moist_room_for: "for {m} min",
     moist_room_live: "airing", moist_room_final: "final measurement", moist_total: "Total as on the FreshAirIQ card",
@@ -512,8 +506,13 @@ class FreshAirIQHouseCard extends HTMLElement {
     const wid = this._weatherEntity(), wst = wid && hass && hass.states ? hass.states[wid] : null, wKey = wst ? `${wst.state}|${wst.last_updated}` : "";
     if (!first && wKey !== this._wxKey && this._layoutInfo) this._queue();
     this._wxKey = wKey;
+    // 1.0.1: the automation lock and its sources follow at once
+    const lock = this._lockNow(), lockKey = lock ? `on|${lock.join("\n")}` : "";
+    if (!first && lockKey !== this._lockKey && this._layoutInfo) this._queue();
+    this._lockKey = lockKey;
   }
   get hass() { return this._hass; }
+  _lockNow() { return V.automationLock(this._hass, this._config.entry_id || (this._layoutInfo && this._layoutInfo.entry_id), this._lockSeen || (this._lockSeen = {})); }
   getCardSize() { return 8; }
   getGridOptions() { return { columns: 12, min_columns: 6, rows: 8, min_rows: 4 }; }
   connectedCallback() {
@@ -668,7 +667,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     const scene = p => JSON.stringify([Object.keys(p.rooms || {}), p.weather_now, p.outdoor_temperature, p.outdoor_humidity, p.outdoor_absolute_humidity]);
     const values = !!this._payload && scene(this._payload) === scene(payload);
     this._payload = payload;
-    this._rooms = payload.rooms || {};
+    this._rooms = Object.fromEntries(Object.entries(payload.rooms || {}).map(([k, r]) => [k, P.mouldView(r)]));   // #37: one mould result in every view
     this._roomsLang = payload.output_language || null;
     this._updateFocus();
     this._queue(values);
@@ -914,8 +913,9 @@ class FreshAirIQHouseCard extends HTMLElement {
     const name = esc(room.name || layoutRoom.room_key);
     const tone = roomTone(room);
     const fan = fanClose(room);  // 0.26.7.1: a fan-only room never reads "Close"
-    const action = `${V.TONE_EMOJI[tone] || ""} ${esc(T[lang].actions[fan ? fan.word : actionCode(room)] || T[lang].actions.unknown)}`;  // canonical action word
-    const num = (v, d = 1) => (v == null || !Number.isFinite(Number(v)) ? "–" : Number(v).toFixed(d));
+    const [action, vent] = this._stateWords(room, tone, fan).map(esc);  // canonical action word (1.0.1: a critical mould level its own warning)
+    // 1.0.1: numbers as the language writes them ("20,5" / "20.5")
+    const num = (v, d = 1) => (v == null || !Number.isFinite(Number(v)) ? "–" : Number(v).toLocaleString(lang === "de" ? "de-DE" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
     const climate = A.roomClimate(room), rise = climate.rising ? " ↑" : climate.falling ? " ↓" : "";  // measured trend ≥ 3 %/h up or down
     const extra = {
       temperature: `${num(room.temperature)} °C${room.comfort_target_c != null ? ` → ${num(room.comfort_target_c)} °C` : ""}`,
@@ -926,7 +926,8 @@ class FreshAirIQHouseCard extends HTMLElement {
     // 0.26.7.1: the card's own choice of what a room shows (room_info, room_overrides) – on the action layer; another
     // layer chosen in the menu still shows its reading. Hidden values stay one tap away in the room window.
     const show = roomInfo(this._config, layoutRoom.room_key);
-    if (!show || this._layer !== "action") return { name, action, extra, tone };
+    const status = V.roomStatus(tone, fan ? fan.word : actionCode(room));   // 1.0.1: what the label says about the state
+    if (!show || this._layer !== "action") return { name, action, extra, tone, status, vent };
     const I = T[lang].info, known2 = v => v != null && Number.isFinite(Number(v));
     const parts = [
       show.includes("temperature") && known2(room.temperature) ? I.temperature.replace("{v}", num(room.temperature)) : null,
@@ -935,7 +936,7 @@ class FreshAirIQHouseCard extends HTMLElement {
       show.includes("co2") && known2(room.co2) ? I.co2.replace("{v}", Math.round(room.co2)) : null,
       show.includes("mould") && T[lang].mould_short[room.mould_level] ? I.mould.replace("{v}", T[lang].mould_short[room.mould_level]) : null,
     ].filter(Boolean);
-    return { name, action, extra: parts.join(" · "), tone, showName: show.includes("name"), showAction: show.includes("action") };
+    return { name, action, extra: parts.join(" · "), tone, status, vent, showName: show.includes("name"), showAction: show.includes("action") };
   }
   _unitPx(vbWidth) {
     const measured = (this.shadowRoot.querySelector(".map") || this).getBoundingClientRect().width || this._lastWidth || 640;
@@ -964,6 +965,11 @@ class FreshAirIQHouseCard extends HTMLElement {
     const scale = this._bars && mapW * vb[3] / vb[2] > viewH * 0.78 ? Math.max(u, vb[3] / (viewH * 0.78)) : u;
     vb[1] -= bars.top * scale; vb[3] += (bars.top + bars.bottom) * scale;
     if (this._bars && mapW * scale > vb[2] + 0.5 * scale) { const wide = mapW * scale; vb[0] -= (wide - vb[2]) / 2; vb[2] = wide; }
+    // 1.0.1 (simon42): the labels are measured, placed and drawn in the drawing's real scale (its height limit included,
+    // corrected by the scale measured after drawing); "larger" text per card
+    const scaleKey = `${floorId}|${Math.round(mapW)}|${viewH}`, fix = this._scaleFix && this._scaleFix.key === scaleKey ? this._scaleFix.f : 1;
+    this._drawnScale = { key: scaleKey, real: scale * fix };
+    const lu = scale * fix * (this._config.label_size === "large" ? 1.25 : 1), lp = n => Math.ceil(n * lu * 1e6) / 1e6;   // never rounded down: 12 px stay at least 12 px on screen
     const S = p => `${G.round3(p[0])},${G.round3(-p[1])}`;
     const north = Number(layout.building.north_deg || 0);
     const ids = new Set(rooms.map(r => r.id));
@@ -1055,17 +1061,29 @@ class FreshAirIQHouseCard extends HTMLElement {
     // 0.26.6.1(7): a soft shadow that lifts the house off the ground instead of the hard comic offset
     // 0.26.7.1 ("full"): the shadow falls away from the real sun, longer when it stands low
     const cast = W.shadowOffset(light, px, span);
+    // 1.0.1: the labels first – what runs in a room is drawn clear of them, of door swings and of open sashes
+    const blocks = this._labelBlocks(rooms, openings, px), drawn = V.symbolBoxes(G, rooms, openings, opState, px), tags = new Map(), marks = new Map();
+    // 1.0.1: label and active symbols share the room – where a symbol finds no place, the label becomes more compact first
+    for (const r of rooms) {
+      const live = this._rooms[r.room_key], lines = this._roomLines(live, r), want = V.markKinds(live).length;
+      for (let level = 0; ; level++) {
+        this._tagBox = null;
+        const tag = this._tag(r, lines, lp, lu, blocks, level, drawn), got = V.activeMarks(r, live, G, px, [this._tagBox, ...blocks, ...drawn]);
+        if ((got.length >= want && got.every(m => m.scale >= 0.2)) || level >= 5) { tags.set(r.id, tag); marks.set(r.id, got); break; }   // 0.2: 5 px across
+      }
+    }
     out += `<g class="house-shadow" transform="translate(${cast ? `${cast[0]} ${cast[1]}` : `${px(3)} ${px(7)}`})" fill="#000814" fill-opacity="${cast ? G.round3(cast[2] + 0.12) : ".5"}" filter="url(#soft)">${rooms.map(r => `<polygon points="${r.polygon.map(S).join(" ")}"/>`).join("")}</g>`;
     for (const r of rooms) {
       const live = this._rooms[r.room_key];
       const lines = this._roomLines(live, r);
       const tone = V.ROOM_TONES[lines.tone] ? lines.tone : "wait", pts = r.polygon.map(S).join(" ");
-      out += `<polygon class="room t-${lines.tone}${this._selected && this._selected.id === r.id ? " sel" : ""}${this._spot && this._spot.id === r.id && Date.now() - this._spot.at < 4000 ? " spot" : ""}" fill="url(#rf-${tone})" stroke-width="${px(3.5)}" tabindex="0" role="button" data-room="${esc(r.id)}" aria-label="${`${lines.name}, ${lines.action}, ${lines.extra}`.replace(/<[^>]+>/g, "")}" points="${pts}"/>`;
+      out += `<polygon class="room t-${lines.tone}${this._selected && this._selected.id === r.id ? " sel" : ""}${this._spot && this._spot.id === r.id && Date.now() - this._spot.at < 4000 ? " spot" : ""}" fill="url(#rf-${tone})" stroke-width="${px(3.5)}" tabindex="0" role="button" data-room="${esc(r.id)}" aria-label="${`${lines.name}, ${lines.action}${lines.vent ? `, ${lines.vent}` : ""}, ${lines.extra}`.replace(/<[^>]+>/g, "")}" points="${pts}"/>`;
       // 0.26.6.1(6): a soft inner rim where something is to do (clipped to the room), a faint hatch when critical
       if (V.ROOM_TONES[tone].rim) out += `<polygon class="rim r-${tone}" clip-path="url(#rc-${esc(r.id)})" points="${pts}" stroke="${V.ROOM_TONES[tone].rim}" stroke-width="${px(9)}" stroke-opacity=".55"/>`;
       if (tone === "critical") out += `<polygon class="hatch" fill="url(#rf-hatch)" points="${pts}"/>`;
       // 0.26.6.1(7): the room climate at rest – warm/cool, humid (mist, livelier while rising)/dry, mould risk
-      out += A.climateSvg(A.roomClimate(live), r.polygon, `rc-${esc(r.id)}`, px, live && live.moisture_source_active ? this._sourceAt(r, px) : null);
+      const src = marks.get(r.id).find(m => m.kind === "source");
+      out += A.climateSvg(A.roomClimate(live), r.polygon, `rc-${esc(r.id)}`, px, src ? src.at : null);
     }
     out += A.nightVeil(sky, rooms);  // 0.26.6.1(8): night and twilight over the house (sun.sun), under walls and labels
     out += V.partitionSvg(G.partitionFills(rooms)) + V.wallsSvg(G.wallSegments(rooms, openings), px);
@@ -1112,18 +1130,12 @@ class FreshAirIQHouseCard extends HTMLElement {
     }
     if (this._layer === "airflow" && air) out += this._paths(layout, air, ids, px);
     out += inflow;
-    const blocks = this._labelBlocks(rooms, openings, px);
     for (const r of rooms) {
-      out += this._tag(r, this._roomLines(this._rooms[r.room_key], r), px, u, blocks);
+      out += tags.get(r.id);
       const live = this._rooms[r.room_key];
-      if (live && A.roomClimate(live).fan) {  // 0.26.6.1(7): an exhaust fan that really runs turns slowly
-        const p = G.labelPoint(r.polygon), rb = G.bbox([r.polygon]);
-        out += A.fanSvg([Math.max(p[0] - px(44), rb.minX + px(16)), Math.min(p[1] + px(30), rb.maxY - px(16))], px, esc(this._t("fan_running")));
-      }
-      if (live && live.moisture_source_active) {  // 0.26.5.5: a detected moisture source, where the room is
-        const [x, y] = this._sourceAt(r, px);
-        out += `<g class="source" role="img" aria-label="${esc(String(live.moisture_source_label || this._t("source_on")))}"><circle cx="${G.round3(x)}" cy="${G.round3(-y)}" r="${px(13)}" stroke-width="${px(2)}"/><text x="${G.round3(x)}" y="${G.round3(-y + px(5))}" text-anchor="middle" font-size="${px(14)}">💧</text></g>`;
-      }
+      // 1.0.1: moisture source (0.26.5.5), dehumidifier and exhaust fan (0.26.6.1(7), turning slowly) while they run
+      for (const m of marks.get(r.id)) { const sp = n => px(n * m.scale); out += m.kind === "fan" ? A.fanSvg(m.at, sp, esc(this._t("fan_running")))
+        : V.markSvg(m.kind, m.at, sp, m.kind === "source" ? String(live.moisture_source_label || this._t("source_on")) : V.dehumLabel(this._lang())); }
     }
     // 0.26.7.1: a compass rose in the corner when the card asks for one (north as drawn on this plan)
     if (this._info().includes("compass") && layout.building.north_confirmed !== false) out += W.compassSvg(north, [planFrame.maxX - px(30), planFrame.minY + px(30)], px, this._lang());
@@ -1134,74 +1146,35 @@ class FreshAirIQHouseCard extends HTMLElement {
   }
   // 0.26.6.1(6/7): the room label without a box – name, state capsule, readings – inside the room's real outline;
   // the richest variant that fits is drawn, down to a state dot with a thin ring in a room too small for any text.
-  // where the moisture source symbol sits in a room (steam rises above it)
-  _sourceAt(r, px) {
-    const p = G.labelPoint(r.polygon), rb = G.bbox([r.polygon]);
-    return [Math.min(p[0] + px(44), rb.maxX - px(14)), Math.min(p[1] + px(30), rb.maxY - px(14))];
-  }
   // 0.26.6.1(7): the areas a label keeps free – a door's swing (hinge, free end, open leaf) and the sashes of a window
-  _labelBlocks(rooms, openings, px) {
-    const out = [];
-    for (const o of openings) {
-      const r = rooms.find(x => x.id === o.room_id);
-      if (!r || !(o.edge >= 0 && o.edge < r.polygon.length)) continue;
-      const len = G.edgeLength(r.polygon, o.edge), width = Math.min(o.width_m || Math.min(0.9, len * 0.4), len), half = width / len / 2;
-      const a = G.edgePoint(r.polygon, o.edge, Math.max(o.offset - half, 0)), b = G.edgePoint(r.polygon, o.edge, Math.min(o.offset + half, 1));
-      const n = V.inwardNormal(G, r.polygon, o.edge), w = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      let pts;
-      // 0.26.6.1(10): the live map draws no door swing, so it takes no label space either (only an open door's leaf)
-      if (o.kind === "door") { if (!(o.state === "open" || o.state === "open_unspecified")) continue; const d = G.doorGeometry(a, b, n, o); const tip = [d.hinge[0] + d.swing[0] * w, d.hinge[1] + d.swing[1] * w]; pts = [d.hinge, tip, [d.hinge[0] + (tip[0] - d.hinge[0]) * 0.5 + (d.free[0] - d.hinge[0]) * 0.12, d.hinge[1] + (tip[1] - d.hinge[1]) * 0.5 + (d.free[1] - d.hinge[1]) * 0.12]]; }
-      else if (o.state === "open" || o.state === "open_unspecified") { const k = w * 0.45; pts = [a, b, [a[0] + n[0] * k, a[1] + n[1] * k], [b[0] + n[0] * k, b[1] + n[1] * k]]; }
-      else continue;  // 0.26.6.1(9): a closed or tilted window takes no room space (its symbol lies in the wall)
-      const box = G.bbox([pts]);
-      out.push({ minX: box.minX, maxX: box.maxX, minY: box.minY, maxY: box.maxY });
-    }
-    return out;
-  }
-  _tag(r, lines, px, u, blocks = []) {
+  _labelBlocks(rooms, openings) { return V.labelBlocks(G, rooms, openings); }
+  // 1.0.1: ``level`` makes the label more compact where the room's active symbols find no place beside it – 1: without
+  // readings, 2: the shortened name, 3: the state dot, 4: a smaller dot, 5: the surface's colour alone (the name stays its title)
+  _tag(r, lines, px, u, blocks = [], level = 0, keepOut = []) {
     const tone = V.ROOM_TONES[lines.tone] || V.ROOM_TONES.wait, dark = tone.text === "dark";
     const unesc = v => String(v).replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-    const action = unesc(lines.action), icon = action.split(" ")[0], word = action.slice(icon.length).trim(), shortWord = word.split(" · ")[0];
-    const name = unesc(lines.name), extra = unesc(lines.extra || "");
+    const action = unesc(lines.action), icon = action.split(" ")[0], word = action.slice(icon.length).trim().split(" · ")[0];
+    const name = unesc(lines.name), extra = unesc(lines.extra || ""), st = lines.status || { show: true, kind: "air" };
     const measure = (text, f, weight) => textWidth(text, f, weight);
-    const pillF = 12.5, metricF = 12.5, pad = 5;
-    const pill = text => ({ kind: "pill", text, f: pillF, w: measure(text, pillF, 800) + 18, h: pillF * 1.9 + 4 });
-    const nameRow = (f, text = name) => ({ kind: "n", text, f, w: measure(text, f, 900) + 4, h: f * 1.3 });
-    const metricRow = { kind: "c", text: extra, f: metricF, w: measure(extra, metricF, 700) + 4, h: metricF * 1.45 };
-    // 0.26.6.1(7/9): the readings may stand in two rows (°C, %), the state may shrink to its symbol – a room keeps its
-    // readings before the state word, and its full name before a shortened one: a compound name may break into two
-    // rows ("Arbeits-" / "zimmer"), a long name of a small room becomes its last word ("Gäste-WC" → "WC").
-    // 0.26.6.1(9) regression fix: every variant is tried keeping door swings and open sashes free, then – rather than
-    // dropping readings or cutting the name – over the quiet swing hairline.
-    const parts = extra.split(" · ").filter(Boolean), metricRows = parts.map(text => ({ kind: "c", text, f: metricF, w: measure(text, metricF, 700) + 4, h: metricF * 1.4 }));
-    const metricAt = (text, f) => ({ kind: "c", text, f, w: measure(text, f, 700) + 4, h: f * 1.45 });
-    const short = shortName(name), split = splitName(name);
-    const names = [[nameRow(15)], [nameRow(13)], [nameRow(12)], ...(split ? [split.map(t => nameRow(13, t)), split.map(t => nameRow(12, t))] : []), ...(short !== name ? [[nameRow(12, short)]] : [])];
-    const withMetrics = (n, p) => (extra ? [[...n, p, metricRow], ...(parts.length > 1 ? [[...n, p, ...metricRows]] : [])] : []);
-    const variants = [
-      ...withMetrics(names[0], pill(`${icon} ${word}`)), ...withMetrics(names[1], pill(`${icon} ${shortWord}`)),
-      ...names.slice(1).flatMap(n => withMetrics(n, pill(icon))),
-      // compact: the state symbol in front of the name, the readings below (a low room keeps its values)
-      ...names.slice(1).flatMap(n => (extra ? [[{ ...n[0], text: `${icon} ${n[0].text}`, w: n[0].w + measure(`${icon} `, n[0].f, 900) }, ...n.slice(1), metricRow],
-        ...(parts.length > 1 ? [[{ ...n[0], text: `${icon} ${n[0].text}`, w: n[0].w + measure(`${icon} `, n[0].f, 900) }, ...n.slice(1), ...metricRows]] : [])] : [])),
-      // 0.26.7.1 CI fix: before the readings are dropped they may shrink to the 12 px of the smallest name (a wider system font
-      // – e.g. DejaVu Sans – left a small room 1 px short of its readings)
-      ...names.slice(1).flatMap(n => (extra ? [[{ ...n[0], text: `${icon} ${n[0].text}`, w: n[0].w + measure(`${icon} `, n[0].f, 900) }, ...n.slice(1), metricAt(extra, 12)],
-        ...(parts.length > 1 ? [[{ ...n[0], text: `${icon} ${n[0].text}`, w: n[0].w + measure(`${icon} `, n[0].f, 900) }, ...n.slice(1), ...parts.map(text => metricAt(text, 12))]] : [])] : [])),
-      [...names[0], pill(`${icon} ${word}`)], [...names[1], pill(`${icon} ${word}`)], [...names[1], pill(`${icon} ${shortWord}`)],
-      ...names.slice(1).map(n => [...n, pill(icon)]),
-      // a small room with a long name ("Gäste-WC"): at last its short name alone – the surface shows its state
-      ...(short !== name ? [[nameRow(12, short)]] : []),
-    ];
-    // 0.26.7.1: only what the card shows – without the state its capsule (and the symbol in front of the name) is left
-    // out, without the name its rows; the fitting below is the same for every combination
-    const showName = lines.showName !== false, showAction = lines.showAction !== false;
-    const adapt = rows => rows.filter(row => (row.kind !== "pill" || showAction) && (row.kind !== "n" || showName))
-      .map(row => (row.kind === "n" && !showAction && row.text.startsWith(`${icon} `) ? { ...row, text: row.text.slice(icon.length + 1), w: measure(row.text.slice(icon.length + 1), row.f, 900) + 4 } : row));
-    const shown = showName && showAction ? variants : variants.map(adapt).filter(v => v.length);
+    const chipF = 12, pad = 5, showName = lines.showName !== false, chipOn = lines.showAction !== false && st.show;
+    // 1.0.1 (owner): the name carries the most weight, the chosen readings follow in one calm row; a short state word only
+    // where something is to do (a calm room says nothing – its surface is enough). Short of room: the state as its symbol
+    // in front of the name, a shorter name ("Badezimmer" → "Bad"), smaller readings, no readings – never a word split in two.
+    const pill = text => ({ kind: "pill", text, f: chipF, w: measure(text, chipF, 800) + 14, h: chipF * 1.8 + 3, look: st.kind });
+    const nameRow = (f, text) => ({ kind: "n", text, f, w: measure(text, f, 800) + 4, h: f * 1.28 });
+    const signed = n => (chipOn ? { ...n, text: `${icon} ${n.text}`, w: n.w + measure(`${icon} `, n.f, 800) } : n);
+    const metricAt = (text, f) => ({ kind: "c", text, f, w: measure(text, f, 600) + 4, h: f * 1.4 });
+    const parts = extra.split(" · ").filter(Boolean), metrics = f => (extra ? [[metricAt(extra, f)], ...(parts.length > 1 ? [parts.map(p => metricAt(p, f))] : [])] : []);
+    const short = V.roomAbbr(name) || shortName(name), chips = chipOn ? [pill(`${icon} ${word}`)] : [];
+    const names = [nameRow(15, name), nameRow(13, name), nameRow(12, name), ...(short !== name ? [nameRow(13, short), nameRow(12, short)] : [])];
+    const shown = showName ? [
+      ...names.slice(0, 2).flatMap(n => metrics(12.5).map(m => [n, ...m, ...chips])),
+      ...names.flatMap(n => metrics(Math.min(12.5, n.f)).map(m => [signed(n), ...m])),
+      ...names.slice(0, 2).map(n => [n, ...chips]), ...names.map(n => [signed(n)]),
+    ] : [...metrics(12.5), ...metrics(12)].map(m => [...m, ...chips]).concat(chipOn ? [chips, [pill(icon)]] : []);
     // first every variant with readings keeping the swings free, then over the swing hairline, then without readings
     const withValues = shown.filter(v => v.some(row => row.kind === "c")), rest = shown.filter(v => !v.some(row => row.kind === "c"));
-    for (const [group, free] of [[withValues, blocks], [withValues, []], [rest, blocks], [rest, []]]) {
+    for (const [group, free] of [[withValues, blocks], [withValues, []], [rest, blocks], [rest, []]].slice(level ? (level > 1 ? 4 : 2) : 0)) {
       if (free !== blocks && !blocks.length) continue;  // no swings to keep free: nothing to retry
       for (const rows of group) {
         const h = rows.reduce((sum, row) => sum + row.h, 0), w = Math.max(...rows.map(row => row.w));
@@ -1209,30 +1182,43 @@ class FreshAirIQHouseCard extends HTMLElement {
         if (spot && spot.w >= px(w)) return this._tagRows(rows, spot, h, px, dark, name);
       }
     }
-    // a shortened name with the state symbol, when only the name is too long
-    const slim = !showName ? null : G.labelSpot(r.polygon, px(13 * 1.3 + pillF * 1.9 + 4), px(pad), blocks) || G.labelSpot(r.polygon, px(13 * 1.3 + pillF * 1.9 + 4), px(pad));
-    if (slim && slim.w >= px(measure("Ab…", 12, 900) + 4)) {
+    // the short name cut, with the state symbol
+    const slim = !showName || level > 2 ? null : G.labelSpot(r.polygon, px(12 * 1.28), px(pad), blocks) || G.labelSpot(r.polygon, px(12 * 1.28), px(pad));
+    if (slim && slim.w >= px(measure(`${chipOn ? `${icon} ` : ""}Ab…`, 12, 800) + 4)) {
       let cut = short;
-      while (cut.length > 1 && measure(`${cut}…`, 12, 900) + 4 > slim.w / px(1)) cut = cut.slice(0, -1);
-      return this._tagRows([nameRow(12, cut === short ? short : `${cut}…`), ...(showAction ? [pill(icon)] : [])], slim, 13 * 1.3 + pillF * 1.9 + 4, px, dark, name);
+      while (cut.length > 1 && measure(`${chipOn ? `${icon} ` : ""}${cut}…`, 12, 800) + 4 > slim.w / px(1)) cut = cut.slice(0, -1);
+      return this._tagRows([signed(nameRow(12, cut === short ? short : `${cut}…`))], slim, 12 * 1.28, px, dark, name);
     }
-    // too small for any text: a state dot as large as the room allows (at least 18 px across)
+    // too small for any text: where something is to do, its symbol in a dot as large as the room allows (at least 18 px
+    // across); a calm room shows its surface alone – name, state and readings stay in its title and room window
     const box = G.bbox([r.polygon]), inner = Math.min(box.maxX - box.minX, box.maxY - box.minY) / u;
-    const spot = G.labelSpot(r.polygon, Math.min(px(30), (box.maxY - box.minY) * 0.8), 0) || { x: G.labelPoint(r.polygon)[0], y: G.labelPoint(r.polygon)[1] };
-    const radius = Math.max(9, Math.min(15, inner * 0.42));
-    if (!showAction && !showName && !extra) return `<g class="tag"><title>${esc(name)}</title></g>`;   // nothing chosen: the surface's colour shows the state
-    return `<g class="tag"><title>${esc(name)}</title><circle class="dot" cx="${G.round3(spot.x)}" cy="${G.round3(-spot.y)}" r="${px(radius)}" stroke-width="${px(1.5)}"/>${showAction ? `<text class="a" x="${G.round3(spot.x)}" y="${G.round3(-spot.y + px(radius * 0.36))}" text-anchor="middle" font-size="${px(Math.max(12, radius))}">${icon}</text>` : ""}</g>`;
+    // 1.0.1: the dot, its rim and its symbol clear of the windows and doors as drawn and of the swings – first a free place in the
+    // room's outline, then a smaller dot (still recognisable); with no free place at all the red surface and the room's
+    // accessible name carry the warning
+    const base = Math.max(9, Math.min(15, inner * 0.42));
+    const spot = level > 4 || !chipOn ? null : V.freeDot(G, r.polygon, [...blocks, ...keepOut], level > 3 ? [5, 4] : [base, 9, 7.5, 6, 5, 4], px);
+    this._tagBox = null;
+    if (!spot) return `<g class="tag"><title>${esc(name)}</title></g>`;
+    const radius = spot.radius, out = px(radius + 0.75);
+    this._tagBox = { minX: spot.x - out, maxX: spot.x + out, minY: spot.y - out, maxY: spot.y + out, round: true };   // 1.0.1: kept clear (with its ring)
+    // below 6 px the symbol becomes a bold "!" on a filled dot – still a warning at a glance
+    const mini = radius < 6, glyph = mini ? `<text class="a mini" x="${G.round3(spot.x)}" y="${G.round3(-spot.y + px(radius * 0.6))}" text-anchor="middle" font-size="${px(radius * 1.7)}">!</text>`
+      : level < 4 ? `<text class="a" x="${G.round3(spot.x)}" y="${G.round3(-spot.y + px(radius * 0.36))}" text-anchor="middle" font-size="${px(Math.min(Math.max(12, radius), radius * 1.6))}">${icon}</text>` : "";
+    return `<g class="tag"><title>${esc(name)}</title><circle class="dot k-${st.kind}${mini ? " mini" : ""}" cx="${G.round3(spot.x)}" cy="${G.round3(-spot.y)}" r="${px(radius)}" stroke-width="${px(1.5)}"/>${glyph}</g>`;
   }
   _tagRows(rows, spot, total, px, dark, title = "") {
-    const ink = dark ? V.BRAND.ink : V.BRAND.white, halo = dark ? "rgba(255,255,255,.55)" : "rgba(2,16,36,.6)", x = G.round3(spot.x);
+    // 1.0.1: a thin dark rim instead of the heavy outline – enough on light and dark weather
+    const ink = dark ? V.BRAND.ink : V.BRAND.white, halo = dark ? "rgba(255,255,255,.5)" : "rgba(2,16,36,.5)", x = G.round3(spot.x);
+    const half = px(Math.max(...rows.map(row => row.w))) / 2;
+    this._tagBox = { minX: spot.x - half, maxX: spot.x + half, minY: spot.y - px(total) / 2, maxY: spot.y + px(total) / 2 };
     let y = -spot.y - px(total) / 2, out = "";
     for (const row of rows) {
       if (row.kind === "pill") {
-        const top = y + px(2), h = row.f * 1.9;
-        out += `<rect class="pill" x="${G.round3(spot.x - px(row.w) / 2)}" y="${G.round3(top)}" width="${px(row.w)}" height="${px(h)}" rx="${px(h / 2)}" stroke-width="${px(1)}"/>`
-          + `<text class="a pill-t" x="${x}" y="${G.round3(top + px(h / 2 + row.f * 0.36))}" text-anchor="middle" font-size="${px(row.f)}">${esc(row.text)}</text>`;
+        const top = y + px(2), h = row.f * 1.8;
+        out += `<rect class="pill k-${row.look || "air"}" x="${G.round3(spot.x - px(row.w) / 2)}" y="${G.round3(top)}" width="${px(row.w)}" height="${px(h)}" rx="${px(h / 2)}" stroke-width="${px(1.2)}"/>`
+          + `<text class="a pill-t k-${row.look || "air"}" x="${x}" y="${G.round3(top + px(h / 2 + row.f * 0.36))}" text-anchor="middle" font-size="${px(row.f)}">${esc(row.text)}</text>`;
       } else {
-        out += `<text class="${row.kind}" x="${x}" y="${G.round3(y + px(row.f * 1.05))}" text-anchor="middle" font-size="${px(row.f)}" fill="${ink}" stroke="${halo}" stroke-width="${px(row.kind === "n" ? 3 : 2.5)}">${esc(row.text)}</text>`;
+        out += `<text class="${row.kind}" x="${x}" y="${G.round3(y + px(row.f * 1.02))}" text-anchor="middle" font-size="${px(row.f)}" fill="${ink}" stroke="${halo}" stroke-width="${px(row.kind === "n" ? 2.2 : 1.8)}">${esc(row.text)}</text>`;
       }
       y += px(row.h);
     }
@@ -1261,9 +1247,14 @@ class FreshAirIQHouseCard extends HTMLElement {
   }
   // 0.26.7.1: the room's floor name in the layout (or "–")
   _roomFloor(layout, lr) { const f = lr && (layout.floors || []).find(x => x.id === lr.floor_id); return f ? this._floorName(f) : "–"; }
-  _actionWord(room) {
-    const fan = fanClose(room), lang = this._lang();
-    return `${V.TONE_EMOJI[roomTone(room)] || ""} ${T[lang].actions[fan ? fan.word : actionCode(room)] || T[lang].actions.unknown}`;
+  _actionWord(room) { return this._stateWords(room, roomTone(room), fanClose(room))[0]; }
+  // 1.0.1: [the state as the plan and the room list name it, the separate airing advice of a critical room (else "")] – a very
+  // high mould level (or condensation at a measured surface) is a warning of its own, never "⚠️ All good"; "Do not air" has
+  // its own block symbol, apart from waiting
+  _stateWords(room, tone, fan) {
+    const lang = this._lang(), code = fan ? fan.word : actionCode(room), word = T[lang].actions[code] || T[lang].actions.unknown;
+    const alert = tone === "critical" ? T[lang][room && room.mould_protection && room.mould_protection.condensation ? "condensation_alert" : "mould_alert"] : "";
+    return [`${code === "do_not_ventilate" ? "🚫" : V.TONE_EMOJI[tone] || ""} ${alert || word}`, alert ? word : ""];
   }
   // The rooms overview: every room of the shown floors with what FreshAirIQ publishes for it; a tap opens its details,
   // "show on the plan" switches to its floor and highlights it
@@ -1388,7 +1379,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     Object.assign(cv.style, { left: `${sr.left - mr.left + map.scrollLeft}px`, top: `${sr.top - mr.top + map.scrollTop}px`, width: `${sr.width}px`, height: `${sr.height}px` });
     map.appendChild(cv);
     if (!this._flowLayer) this._flowLayer = new FL.FlowLayer(cv, F);
-    const clear = [...svg.querySelectorAll(".tag, g.source, g.fan, g.conn-mark")].map(g => { try { const b = g.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height }; } catch (_) { return null; } }).filter(Boolean);
+    const clear = [...svg.querySelectorAll(".tag, g.source, g.dehum, g.fan, g.conn-mark")].map(g => { try { const b = g.getBBox(); return { x: b.x, y: b.y, w: b.width, h: b.height }; } catch (_) { return null; } }).filter(Boolean);
     // 0.26.7.1(2): the share of threads and their pace from the animation level (a still picture keeps a few to draw)
     const m = this._motionNow || this._motion();
     // 0.26.7.1(2) (owner: "remove the small white strokes completely"): no threads around the house any more – the wind there is
@@ -1467,7 +1458,11 @@ class FreshAirIQHouseCard extends HTMLElement {
     tpl.innerHTML = html;
     const next = tpl.content.querySelector("dialog.roomdlg");
     const key = this._selected ? `${this._selected.type}:${this._selected.id}` : "";
-    if (old && old.dataset.key === key && old.open) { if (key !== "support:" && key !== "ventlog:") old.innerHTML = next.innerHTML; return; }
+    if (old && old.dataset.key === key && old.open) {
+      if (key !== "support:" && key !== "ventlog:") old.innerHTML = next.innerHTML;
+      else if (key === "support:" && this._support) { this._support._paintSupportSend(); this._support._paintFeedbackSend(); }   // 1.0.1: only the send buttons follow their locks
+      return;
+    }
     if (old) { try { old.close(); } catch (_) { /* closed */ } old.remove(); }
     next.dataset.key = key;
     next.addEventListener("cancel", ev => { ev.preventDefault(); this._back(); });   // 0.26.7.1 UI hotfix: Escape = one level back
@@ -1523,7 +1518,7 @@ class FreshAirIQHouseCard extends HTMLElement {
       // rooms, walls, windows or labels; the plan's own bottom margin stays a free zone for the wind streams
       // 0.26.6.1(7): a slim bar above the plan – notes that need a tap on the left, the local weather (or the card's
       // own sensors) on the right; like the bottom bar it never covers the plan
-      const weather = this._weatherChip(), moist = this._moistureChip();
+      const weather = this._weatherChip(), moist = this._moistureChip() + V.lockChip(this._lockNow(), this._lang());   // 1.0.1: the automation lock
       const top = warn.length || weather || moist ? `<div class="topbar">${moist || warn.length ? `<div class="warns${moist.includes("moist two") ? " live" : ""}">${moist}${warn.join("")}</div>` : ""}${weather}</div>` : "";
       // 0.26.7.1: an optional "Rooms" button next to the menu; a wide card uses its free sides for weather and status
       const roomsBtn = this._config.rooms_button ? `<button class="rooms-btn fab" data-rooms aria-haspopup="dialog">▦ ${esc(this._t("rooms_btn"))}</button>` : "";
@@ -1569,6 +1564,14 @@ class FreshAirIQHouseCard extends HTMLElement {
       // the side column is never taller than the drawing (it scrolls inside), so the bars lie over the drawing on both sides
       const aside = stageNow.querySelector(".wxside"), drawn = stageNow.querySelector("svg.plan");
       if (aside && drawn) aside.style.maxHeight = `${Math.max(Math.round(drawn.getBoundingClientRect().height) - bars.top - bars.bottom, 160)}px`;
+    }
+    // 1.0.1: the real scale of the drawing – labels drawn off it are drawn once more (at most twice in a row)
+    const plan = main.querySelector("svg.plan"), d = this._drawnScale, pr = plan && plan.getBoundingClientRect(), vbox = plan && plan.viewBox && plan.viewBox.baseVal;
+    const real = d && pr && pr.width > 0 && pr.height > 0 && vbox && vbox.width ? Math.max(vbox.width / pr.width, vbox.height / pr.height) : 0;
+    if (real) {
+      const old = this._scaleFix && this._scaleFix.key === d.key ? this._scaleFix : { f: 1, n: 0 }, f = old.f * real / d.real;
+      if (Math.abs(real / d.real - 1) <= 1e-4) this._scaleFix = { key: d.key, f, n: 0 };   // kept for the next drawing
+      else if (old.n < 2) { this._scaleFix = { key: d.key, f, n: old.n + 1 }; requestAnimationFrame(() => this._queue()); }
     }
     V.fitUnder(this.shadowRoot); V.watchMap(this);
     const asideNow = main.querySelector(".wxside");
@@ -1780,6 +1783,10 @@ class FreshAirIQHouseCard extends HTMLElement {
       _hass: { get: () => card._hass },
       _uiLanguage: { value: () => card._lang() },
       _settingsEntryId: { value: () => card._config.entry_id || (card._layoutInfo && card._layoutInfo.entry_id) || null },
+      // 1.0.1: the sending lock from the house map's live data; the send button in its own look
+      _supportUpload: { value: () => (card._payload || {}).diagnostics_upload || {} },
+      _supportSendLabel: { value: lock => V.supportSendLabel(lock, k => host._t(k), card._t("support_send")) },
+      _feedbackSendLabel: { value: mins => (mins ? esc(host._t("feedback.cooldown_button", { mins })) : `✉️ ${esc(card._t("feedback_send"))}`) },
     });
     Object.assign(host, { _supportCooldownUntil: null, _feedbackCooldownUntil: null, _fieldTestRegistrationPromise: null, _lastSupportError: null });
     this._support = host;
@@ -1792,24 +1799,9 @@ class FreshAirIQHouseCard extends HTMLElement {
   _supportBody() {
     const t = k => this._t(k), h = this._support;
     if (!h) return `<p>${esc(t("support_unavailable"))}</p>`;
-    const st = this._payload || {}, up = st.diagnostics_upload || {};
-    const until = Date.parse(h._supportCooldownUntil || up.support_cooldown_until || "");
-    const mins = until > Date.now() ? Math.max(1, Math.ceil((until - Date.now()) / 60000)) : 0;
-    const feedbackMins = h._feedbackCooldownMinutes(st);
+    const feedbackMins = h._feedbackCooldownMinutes(this._payload || {});
     // R04 (0.26.7.1): the feedback fields show the shared draft of this entry (same store as the dashboard card)
-    const draft = h._feedbackDraft(), opt = (v, k) => `<option value="${v}"${draft.type === v ? " selected" : ""}>${esc(t(k))}</option>`;
-    const mode = t(`upload_${String(up.configured_reporting_mode || "daily")}`), next = Date.parse(up.next_scheduled_upload);
-    const nextText = next ? ` → ${new Date(next).toLocaleString(this._lang(), { dateStyle: "short", timeStyle: "short" })}` : "";
-    return `<p>${esc(t("support_intro"))}</p>
-      <h4>${esc(t("support_diag"))}</h4><label class="field"><b>${esc(t("support_message"))}</b><span class="hint2">${esc(t("support_privacy"))}</span>
-      <textarea id="diagnostics-message" rows="4" minlength="10" maxlength="4000" required placeholder="${esc(t("support_placeholder"))}"></textarea></label>
-      <div class="diag-actions"><button id="diagnostics-export"><span class="ico" aria-hidden="true">⬇️</span><b>${esc(t("support_export"))}</b></button>
-      <button id="diagnostics-send"><span class="ico" aria-hidden="true">🔒</span><b>${mins ? esc(h._t("support.cooldown_button", { mins })) : esc(t("support_send"))}</b></button></div>
-      <h4>${esc(t("feedback"))}</h4><label class="field"><b>${esc(t("feedback_kind"))}</b><select id="feedback-type">${opt("bug", "feedback_bug")}${opt("improvement", "feedback_idea")}${opt("other", "feedback_other")}</select></label>
-      <label class="field"><b>${esc(t("feedback_text"))}</b><span class="hint2">${esc(t("feedback_secret"))}</span><textarea id="feedback-message" rows="5" maxlength="10000">${esc(draft.text)}</textarea></label>
-      <div class="row"><button id="feedback-send"${feedbackMins ? " disabled" : ""}>${feedbackMins ? esc(h._t("feedback.cooldown_button", { mins: feedbackMins })) : `✉️ ${esc(t("feedback_send"))}`}</button></div>
-      <div id="feedback-result" class="hint2">${h._feedbackResultHtml(draft, feedbackMins)}</div>
-      <h4>${esc(t("support_mail"))}</h4><div>support@freshairiq.com</div><div class="hint2">${esc(t("support_auto"))}: ${esc(mode)}${esc(nextText)}</div>`;
+    return V.supportBody(h, t, { lock: h._supportLock(), feedbackMins, draft: h._feedbackDraft() });
   }
   _bindSupport(root) {
     const dialog = root.querySelector("dialog.roomdlg");
@@ -1817,9 +1809,10 @@ class FreshAirIQHouseCard extends HTMLElement {
     dialog.dataset.bound = "1";
     const h = this._support, on = (id, fn) => { const el = root.getElementById(id); if (el) el.addEventListener("click", ev => { ev.stopPropagation(); fn(el); }); };
     on("diagnostics-export", () => h._exportDiagnostics());
-    on("diagnostics-send", () => h._sendDiagnosticsToDeveloper());
+    h._bindSupportForm();   // 1.0.1: the description stays in the form state, the send follows its lock
     on("feedback-send", el => h._sendFeedback(el));
     h._bindFeedbackDraft();   // R04: typing, type switch and scroll go into the shared draft store
+    h._paintFeedbackSend();
   }
   async _openEditor() {
     const mod = await import(new URL(`./freshairiq-house-editor.js${Q}`, import.meta.url).href);
@@ -2029,7 +2022,8 @@ class FreshAirIQHouseCardEditor extends HTMLElement {
         <label>${L.focus}<br><select data-k="auto_focus" style="max-width:100%">${FOCUS_MODES.map(m => `<option value="${m}"${(c.auto_focus || "hint") === m ? " selected" : ""}>${L[m]}</option>`).join("")}</select></label>
         <label data-when="auto_focus"${lockHidden}>${L.lock}<br><input data-k="manual_lock_min" type="number" min="1" max="240" value="${esc(c.manual_lock_min || 10)}"><br>${note(S.lock_hint)}</label>
         <label><input data-k="rooms_button" type="checkbox"${c.rooms_button ? " checked" : ""}> ${L.rooms_button}</label>`)}
-      ${group("rooms", `<div>${L.room_info}</div>${boxes(ROOM_INFO.map(k => box("room_info", k, L.ri[k], chosen.includes(k))).join(""))}
+      ${group("rooms", `<label>${de ? "Schriftgröße im Grundriss" : "Floor plan text size"}<br><select data-k="label_size" style="max-width:100%"><option value="">Standard</option><option value="large"${c.label_size === "large" ? " selected" : ""}>${de ? "Größer" : "Larger"}</option></select></label>
+        <div>${L.room_info}</div>${boxes(ROOM_INFO.map(k => box("room_info", k, L.ri[k], chosen.includes(k))).join(""))}
         ${perRoom ? `<div style="margin-top:6px">${L.per_room}</div>${perRoom}` : ""}`)}
       ${group("wx", `<label>${L.weather_entity}<br><input data-k="weather_entity" value="${esc(c.weather_entity || "")}" placeholder="weather.home" list="faiq-weather-entities" style="width:100%"></label>
         <datalist id="faiq-weather-entities">${Object.keys((this._hass && this._hass.states) || {}).filter(e => e.startsWith("weather.")).map(e => `<option value="${esc(e)}">`).join("")}</datalist>

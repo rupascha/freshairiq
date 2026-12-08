@@ -31,7 +31,7 @@ from .const import CONF_CONTACT_DELAY, CONF_CONTACT_DELAYS, CONF_LEVELS, CONF_OU
 from .dashboard_live import live_signal
 from .house_airflow import air_paths, fan_entities, live_contact
 from .house_autolayout import add_missing, propose
-from .house_layout import errors, migrate, normalise, reconcile, validate
+from .house_layout import errors, migrate, normalise, reconcile, submission_error, validate
 from .house_underlay import summary as underlay_summary, validate as validate_underlay
 from .house_wind import wind_state
 from .open_connections import connection_map
@@ -64,11 +64,38 @@ def _entry(hass: HomeAssistant, entry_id: str | None) -> Any:
     return None
 
 
+class LayoutWriteError(Exception):
+    """A floor plan or template file could not be written; the last valid state stays."""
+
+
+def _checked(store: Any) -> Any:
+    """Report a failed write: Home Assistant's ``Store.async_save`` logs a WriteError and returns, so the caller could not
+    tell a lost write from a saved one. The store's own writer is wrapped to keep the failure for ``_save_checked``."""
+    store.write_failures = []
+    writer = getattr(store, "_async_write_data", None)
+    if writer is not None:
+        async def write(data: Any) -> None:
+            try:
+                await writer(data)
+            except Exception as err:
+                store.write_failures.append(err)
+                raise
+        store._async_write_data = write
+    return store
+
+
+async def _save_checked(store: Any, data: Any) -> None:
+    store.write_failures.clear()
+    await store.async_save(data)
+    if store.write_failures:
+        raise LayoutWriteError(f"{store.key}: {store.write_failures[-1]}")
+
+
 class HouseLayoutStore:
     """One entry's layout document (schema v1) with its revision."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        self._store = Store(hass, STORE_VERSION, f"{DOMAIN}.house_layout.{entry_id}")
+        self._store = _checked(Store(hass, STORE_VERSION, f"{DOMAIN}.house_layout.{entry_id}"))
         self.raw: Any = None
         self.loaded = False
         # F11: revision check, write and the new revision in memory happen as one step per configuration
@@ -86,7 +113,7 @@ class HouseLayoutStore:
         return int(self.raw.get("revision", 0) or 0) if isinstance(self.raw, dict) else 0
 
     async def async_save(self, layout: dict[str, Any]) -> None:
-        await self._store.async_save(layout)
+        await _save_checked(self._store, layout)   # memory and revision change only after a secured write
         self.raw = layout
 
 
@@ -103,7 +130,7 @@ class HouseUnderlayStore:
     """Floor plan templates (pictures) per floor, kept apart from the small layout document."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        self._store = Store(hass, STORE_VERSION, f"{DOMAIN}.house_underlay.{entry_id}")
+        self._store = _checked(Store(hass, STORE_VERSION, f"{DOMAIN}.house_underlay.{entry_id}"))
         self.data: dict[str, Any] = {}
         self.loaded = False
 
@@ -113,8 +140,9 @@ class HouseUnderlayStore:
             self.data = raw.get("floors", {}) if isinstance(raw, dict) and isinstance(raw.get("floors"), dict) else {}
             self.loaded = True
 
-    async def async_save(self) -> None:
-        await self._store.async_save({"floors": self.data})
+    async def async_save(self, floors: dict[str, Any]) -> None:
+        await _save_checked(self._store, {"floors": floors})
+        self.data = floors
 
 
 async def _underlays(hass: HomeAssistant, entry_id: str) -> HouseUnderlayStore:
@@ -224,13 +252,21 @@ async def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         if msg["base_revision"] != store.revision():
             connection.send_error(msg["id"], "revision_conflict", f"Layout changed elsewhere (revision {store.revision()})")
             return
+        refused = submission_error(msg["layout"])
+        if refused or store.layout()[1]:   # an unknown submitted format, or a stored one this version cannot read, stays untouched
+            connection.send_error(msg["id"], "invalid_layout" if refused else "unsupported_stored_layout", refused or store.layout()[1])
+            return
         layout = normalise(msg["layout"])
         issues = validate(layout, [r["key"] for r in _room_list(entry)])
         if errors(issues):
             connection.send_error(msg["id"], "invalid_layout", json.dumps(errors(issues)[:20]))
             return
         layout["revision"] = store.revision() + 1
-        await store.async_save(layout)  # a failed write raises: no result is sent and the stored revision stays
+        try:
+            await store.async_save(layout)
+        except LayoutWriteError as err:   # nothing was written: file, memory and revision stay, the editor keeps its draft
+            connection.send_error(msg["id"], "write_failed", str(err))
+            return
     async_dispatcher_send(hass, _signal(entry.entry_id))
     connection.send_result(msg["id"], {"house_map_api": API, "revision": layout["revision"], "issues": issues})
 
@@ -272,8 +308,8 @@ async def ws_underlay_save(hass: HomeAssistant, connection: websocket_api.Active
         connection.send_error(msg["id"], "invalid_underlay", code or "E_UNDERLAY_FLOOR")
         return
     store = await _underlays(hass, entry.entry_id)
-    store.data[underlay["floor_id"]] = underlay
-    await store.async_save()
+    if not await _save_underlays(connection, msg, store, {**store.data, underlay["floor_id"]: underlay}):
+        return
     connection.send_result(msg["id"], {"house_map_api": API, "underlays": underlay_summary(store.data)})
 
 
@@ -286,9 +322,19 @@ async def ws_underlay_delete(hass: HomeAssistant, connection: websocket_api.Acti
         connection.send_error(msg["id"], "not_loaded", "FreshAirIQ is not loaded")
         return
     store = await _underlays(hass, entry.entry_id)
-    store.data.pop(msg["floor_id"], None)
-    await store.async_save()
+    if not await _save_underlays(connection, msg, store, {k: v for k, v in store.data.items() if k != msg["floor_id"]}):
+        return
     connection.send_result(msg["id"], {"house_map_api": API, "underlays": underlay_summary(store.data)})
+
+
+async def _save_underlays(connection: websocket_api.ActiveConnection, msg: dict[str, Any], store: HouseUnderlayStore, floors: dict[str, Any]) -> bool:
+    """Replace or delete a template only with a secured write; otherwise the last valid templates stay and the editor is told."""
+    try:
+        await store.async_save(floors)
+    except LayoutWriteError as err:
+        connection.send_error(msg["id"], "write_failed", str(err))
+        return False
+    return True
 
 
 def live_payload(hass: HomeAssistant, entry: Any, layout: dict[str, Any] | None) -> dict[str, Any]:

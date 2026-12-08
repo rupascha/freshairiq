@@ -148,9 +148,9 @@ def test_coordinator_registers_and_releases_the_event_listener():
 
 
 def test_mould_notifications_wait_until_ventilation_measures_end():
-    # 0.26.5.3: the room message rules live in notification_policy.py
+    # 0.26.5.3: the room message rules live in notification_policy.py (1.1.0: on the mould protection result really used)
     source = (ROOT / "custom_components/freshairiq/notification_policy.py").read_text(encoding="utf-8")
-    assert 'room.get("mould_level") in {"High", "Very high"} and not ventilation_measures_active(room)' in source
+    assert 'used_mould(room)[0] in {"High", "Very high"} and not ventilation_measures_active(room)' in source
     assert "room_notification_events(" in (ROOT / "custom_components/freshairiq/notifications.py").read_text(encoding="utf-8")
 
 

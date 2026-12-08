@@ -32,5 +32,6 @@ def test_consent_hint_points_to_devices_and_services():
 
 
 def test_support_and_threshold_are_read_only_and_name_the_settings_place():
-    assert 'String(((st && st.diagnostics_upload) || {}).configured_reporting_mode || "daily")' in CARD
-    assert "Ändern kannst du die Schwelle unter Einstellungen → Geräte & Dienste → FreshAirIQ → Konfigurieren." in CARD
+    # 1.0.1: the read-only repetition of the automatic upload below the feedback is gone (the setting stays in Data & learning)
+    assert 'configured_reporting_mode || "daily")' not in CARD
+    assert "Ändern kannst du die Schwelle unter Einstellungen → Geräte & Dienste → FreshAirIQ → Konfigurieren → Lüften & Schließen → Lüftungsschwelle." in CARD

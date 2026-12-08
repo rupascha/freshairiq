@@ -10,6 +10,7 @@ from typing import Any
 from math import isfinite
 
 from .close_wording import fan_only, fan_stop_message
+from .room_recommendation import REFERENCE_AIR
 
 
 def _f(value: Any, default: float = 0.0) -> float:
@@ -231,8 +232,8 @@ ROOM_CLOSE_TEXT = {
     "goals_held": "Feuchteziel in dieser Lüftung erreicht. Jetzt schließen.",
     "benefit_exhausted": "Weiteres Lüften entfernt kaum noch Feuchtigkeit – das Feuchteziel ist noch nicht erreicht. Jetzt schließen.",
     "co2_plateau": "Weiteres Lüften senkt CO₂ kaum noch – das CO₂-Ziel ist noch nicht erreicht. Jetzt schließen.",
-    "air_no_longer_helps": "Die Außenluft trocknet den Raum nicht mehr. Jetzt schließen.",
-    "summer_warming": "Die Außenluft ist nicht mehr kühler als der Raum. Jetzt schließen.",
+    "air_no_longer_helps": "{air} trocknet den Raum nicht mehr. Jetzt schließen.",
+    "summer_warming": "{air} ist nicht mehr kühler als der Raum. Jetzt schließen.",
     "model_fallback": "Neue Messwerte fehlen; laut Modell bringt weiteres Lüften kaum noch etwas. Jetzt schließen.",
 }
 
@@ -261,7 +262,8 @@ def room_notification_message(event: str, room: dict[str, Any], store_data: dict
             "Optimales Lüftungsziel erreicht. Empfehlung: jetzt schließen.",
             "Die zusätzliche Lüftungswirkung wird klein. Jetzt schließen.",
             "Für diesen Raum ist der passende Schließzeitpunkt erreicht.",
-        ] if close_kind is None else [ROOM_CLOSE_TEXT.get(close_kind, "Für diesen Raum ist der passende Schließzeitpunkt erreicht.")],
+        ] if close_kind is None else [ROOM_CLOSE_TEXT.get(close_kind, "Für diesen Raum ist der passende Schließzeitpunkt erreicht.").format(
+            air=REFERENCE_AIR.get(str(room.get("reference_kind") or "outdoor"), REFERENCE_AIR["reference"]))],
         "sensor": [
             "Messwerte fehlen oder sind unplausibel. Sensoren prüfen.",
             "Für eine verlässliche Empfehlung fehlen gültige Messwerte. Sensoren prüfen.",

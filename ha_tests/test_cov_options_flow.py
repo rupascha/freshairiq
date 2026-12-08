@@ -148,14 +148,16 @@ async def test_compat_aliases_and_back_targets(hass) -> None:
     flow = _flow(hass, result)
 
     assert (await flow.async_step_comfort_health())["step_id"] == "ventilation_settings"
-    assert (await flow.async_step_automation_costs())["step_id"] == "notification_energy_settings"
+    assert (await flow.async_step_automation_costs())["step_id"] == "init"   # 1.1.0: notifications and energy are main entries
     assert (await flow.async_step_expert_data())["step_id"] == "data_learning_settings"
     assert (await flow.async_step_back())["step_id"] == "init"
 
     result = await _open(hass, entry, "home_setup", "back_to_main")
     assert result["type"] is FlowResultType.MENU and result["step_id"] == "init"
-    result = await _open(hass, entry, "home_setup", "rooms", "back_to_home_setup")
-    assert result["step_id"] == "home_setup"
+    result = await _open(hass, entry, "rooms", "back_to_main")
+    assert result["step_id"] == "init"
+    assert (await flow.async_step_back_to_home_setup())["step_id"] == "home_setup"
+    assert (await flow.async_step_notification_energy_settings())["step_id"] == "init"
 
 
 async def test_finish_commits_options_and_closes(hass) -> None:
@@ -200,10 +202,10 @@ async def test_persist_applies_runtime_changes_live(hass) -> None:
     coordinator = _fake_coordinator()
     entry.runtime_data = coordinator
 
-    result = await _open(hass, entry, "home_setup", "outdoor")
+    result = await _open(hass, entry, "outdoor")
     result = await _submit(hass, result, {CONF_OUTDOOR_WEATHER: "weather.other"})
     await hass.async_block_till_done()
-    assert result["step_id"] == "home_setup"
+    assert result["step_id"] == "init"
     assert entry.data[CONF_OUTDOOR_WEATHER] == "weather.other"
     coordinator.async_rebuild_listeners.assert_awaited_once_with(invalidate_weather_cache=True)
     coordinator.async_request_refresh.assert_awaited()
@@ -219,29 +221,29 @@ async def test_persist_applies_runtime_changes_live(hass) -> None:
     coordinator.async_rebuild_listeners.assert_not_called()
     coordinator.telemetry.request_check.assert_called_once()
 
-    result = await _open(hass, entry, "ventilation_settings", "air_quality")
-    result = await _submit(hass, result, {"voc_sensor_enabled": False})
+    result = await _open(hass, entry, "air_quality_settings", "air_quality")
+    result = await _submit(hass, result, {"outdoor_air": {}, "co2_limits": {}, "indoor_air": {"voc_sensor_enabled": False}})
     await hass.async_block_till_done()
-    assert result["step_id"] == "ventilation_settings"
+    assert result["step_id"] == "air_quality_settings" and entry.options["voc_sensor_enabled"] is False
     coordinator.async_rebuild_listeners.assert_awaited_once_with(invalidate_weather_cache=False)
 
 
 async def test_outdoor_validation_and_clearing(hass) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "outdoor")
+    result = await _open(hass, entry, "outdoor")
     result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: ["sensor.out_t"]})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "outdoor_pair_required"}
     result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: ["sensor.out_t"], CONF_OUTDOOR_HUMIDITY: "sensor.out_h"})
-    assert result["step_id"] == "home_setup"
+    assert result["step_id"] == "init"
     assert CONF_OUTDOOR_WEATHER not in entry.data
     assert entry.data[CONF_OUTDOOR_HUMIDITY] == "sensor.out_h"
     # 02a (0.26.7.3): several sensors, each once
     hass.config_entries.options.async_abort(result["flow_id"])
-    result = await _open(hass, entry, "home_setup", "outdoor")
+    result = await _open(hass, entry, "outdoor")
     result = await _submit(hass, result, {CONF_OUTDOOR_TEMPERATURE: ["sensor.out_t", "sensor.out_t2", "sensor.out_t"], CONF_OUTDOOR_HUMIDITY: "sensor.out_h"})
-    assert result["step_id"] == "home_setup" and entry.data[CONF_OUTDOOR_TEMPERATURE] == ["sensor.out_t", "sensor.out_t2"]
+    assert result["step_id"] == "init" and entry.data[CONF_OUTDOOR_TEMPERATURE] == ["sensor.out_t", "sensor.out_t2"]
 
 
 # --------------------------------------------------------------------------- room wizard
@@ -249,7 +251,7 @@ async def test_add_room_full_wizard_with_goals_and_contact_references(hass) -> N
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
     hass.states.async_set("binary_sensor.kueche_window", "off", {"friendly_name": "Küchenfenster"})
-    result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "add_room")
     assert result["step_id"] == "add_room"
 
     bad = _room_input("Küche", "kueche", volume=None)
@@ -311,7 +313,7 @@ async def test_add_room_full_wizard_with_goals_and_contact_references(hass) -> N
 async def test_add_room_without_extra_goals_or_contacts_short_circuits(hass) -> None:
     entry = _entry()
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "add_room")
     with patch.object(hass.config_entries, "async_schedule_reload"):
         result = await _submit(hass, result, _room_input("Bad", "bad"))
     # single available goal -> goals page skipped; no contacts -> back to rooms
@@ -328,12 +330,12 @@ async def test_edit_room_flow_and_goal_back(hass) -> None:
     entry = _entry(rooms=[room])
     entry.add_to_hass(hass)
 
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     assert result["step_id"] == "edit_room_select"
     result = await _submit(hass, result, {"wizard_back": True, "room": "wohnzimmer"})
     assert result["step_id"] == "rooms"
 
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     result = await _submit(hass, result, {"room": "wohnzimmer"})
     assert result["step_id"] == "edit_room"
     assert result["description_placeholders"] == {"room_name": "Wohnzimmer"}
@@ -405,7 +407,7 @@ async def test_hidden_contact_orientation_and_delay_steps(hass) -> None:
 async def test_sort_rooms(hass) -> None:
     entry = _entry(rooms=[_room("A", key="a"), _room("B", key="b"), _room("C", key="c")])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "sort_rooms")
+    result = await _open(hass, entry, "rooms", "sort_rooms")
     assert result["step_id"] == "sort_rooms"
     flow = _flow(hass, result)
     schema_keys = [str(k) for k in result["data_schema"].schema]
@@ -417,7 +419,7 @@ async def test_sort_rooms(hass) -> None:
     back = await _submit(hass, result, {"wizard_back": True, "room_position_1": "a", "room_position_2": "b", "room_position_3": "c"})
     assert back["step_id"] == "rooms"
 
-    result = await _open(hass, entry, "home_setup", "rooms", "sort_rooms")
+    result = await _open(hass, entry, "rooms", "sort_rooms")
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
         result = await _submit(hass, result, {"room_position_1": "c", "room_position_2": "b", "room_position_3": "c"})
     assert result["step_id"] == "rooms"
@@ -431,19 +433,19 @@ async def test_sort_rooms(hass) -> None:
     res = await _open(hass, empty)
     menu = await _flow(hass, res).async_step_sort_rooms()
     assert menu["step_id"] == "rooms"
-    assert menu["menu_options"] == ["add_room", "import_ha_rooms", "back_to_home_setup"]
+    assert menu["menu_options"] == ["add_room", "import_ha_rooms", "back_to_main"]
 
 
 async def test_remove_room(hass) -> None:
     entry = _entry(rooms=[_room("A", key="a"), _room("B", key="b")])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "remove_room")
+    result = await _open(hass, entry, "rooms", "remove_room")
     assert result["step_id"] == "remove_room"
     result = await _submit(hass, result, {"room": "a", "confirm": False})
     assert result["step_id"] == "rooms"
     assert len(entry.data["rooms"]) == 2
 
-    result = await _open(hass, entry, "home_setup", "rooms", "remove_room")
+    result = await _open(hass, entry, "rooms", "remove_room")
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
         result = await _submit(hass, result, {"room": "a", "confirm": True})
     assert result["step_id"] == "rooms"
@@ -456,7 +458,7 @@ async def test_import_ha_rooms_without_areas_reports_error(hass) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
     ar.async_get(hass).async_create("Wohnzimmer")  # already configured -> not offered
-    result = await _open(hass, entry, "home_setup", "rooms", "import_ha_rooms")
+    result = await _open(hass, entry, "rooms", "import_ha_rooms")
     assert result["step_id"] == "import_ha_rooms"
     assert result["errors"] == {"base": "no_ha_areas_to_import"}
 
@@ -515,7 +517,7 @@ async def test_import_ha_rooms_with_entity_suggestions(hass) -> None:
     _reg("sensor", "b_unassigned", device_class="humidity", state="40")
     door = _reg("binary_sensor", "b_door", device=device.id, device_class="door", state="off")
 
-    result = await _open(hass, entry, "home_setup", "rooms", "import_ha_rooms")
+    result = await _open(hass, entry, "rooms", "import_ha_rooms")
     assert result["step_id"] == "import_ha_rooms"
     flow = _flow(hass, result)
     choices, defaults = flow._ha_area_options()
@@ -541,7 +543,7 @@ async def test_import_ha_rooms_with_entity_suggestions(hass) -> None:
     assert _include_default(res) is False  # GitHub #35: off by default for an imported room, explained in the step
 
     # now through the manager: two areas, detail validation error, then complete both
-    result = await _open(hass, entry, "home_setup", "rooms", "import_ha_rooms")
+    result = await _open(hass, entry, "rooms", "import_ha_rooms")
     result = await _submit(hass, result, {"areas": [kitchen.id, bath.id]})
     assert result["step_id"] == "import_ha_room_details"
     assert result["description_placeholders"] == {"room_name": "Küche", "remaining": "2"}
@@ -641,9 +643,9 @@ async def test_threshold_modes(hass, mode, next_step, value_key, value) -> None:
 async def test_model_relationship_error_then_save(hass) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "ventilation_settings", "model")
-    sections = {k: {} for k in ("humidity_thresholds", "recommendation_thresholds", "ventilation_timing",
-                                 "efficiency", "health_limits", "learning")}
+    # 1.1.0: the humidity goals are part of the house standard of airing & closing
+    result = await _open(hass, entry, "ventilation_settings", "closing")
+    sections = {k: {} for k in ("humidity_thresholds", "closing_limits", "ventilation_timing")}
     bad = {**sections, "humidity_thresholds": {"target_rh": 70, "start_rh": 60, "high_rh": 68}}
     result = await _submit(hass, result, bad)
     assert result["errors"] == {"base": "invalid_humidity_order"}
@@ -651,6 +653,10 @@ async def test_model_relationship_error_then_save(hass) -> None:
     result = await _submit(hass, result, good)
     assert result["step_id"] == "ventilation_settings"
     assert entry.options["start_rh"] == 60 and entry.options["high_rh"] == 70
+    # the advanced page keeps the fine-tuning; a relation on another page is still checked with every stored value
+    result = await _open(hass, entry, "model")
+    result = await _submit(hass, result, {"recommendation_thresholds": {"min_potential_room_ml": 150}, "efficiency": {}})
+    assert result["step_id"] == "init" and entry.options["min_potential_room_ml"] == 150 and entry.options["start_rh"] == 60
 
 
 async def test_recommendation_priorities(hass) -> None:
@@ -693,7 +699,7 @@ async def test_recommendation_priorities_without_eligible_rooms(hass) -> None:
 async def test_cross_ventilation_and_forecast(hass) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "ventilation_settings", "cross_ventilation")
+    result = await _open(hass, entry, "air_quality_settings", "cross_ventilation")
     assert result["description_placeholders"] == {"room_keys": "Wohnzimmer = wohnzimmer", "error_detail": ""}
     # v0.26.6.1 (#25, requirement change): a malformed pair is no longer stored silently – it is rejected and named
     # (before: "wohnzimmer:bad" was saved and then ignored at runtime)
@@ -702,12 +708,12 @@ async def test_cross_ventilation_and_forecast(hass) -> None:
     assert result["description_placeholders"]["error_detail"] == '"wohnzimmer:bad" is not a room pair (form: room+room)'
     assert "cross_ventilation_pairs" not in entry.options
     result = await _submit(hass, result, {"cross_ventilation_pairs": "", "cross_zone_connections": ""})
-    assert result["step_id"] == "ventilation_settings"
+    assert result["step_id"] == "air_quality_settings"
     assert entry.options["cross_ventilation_pairs"] == ""
 
     empty = MockConfigEntry(domain=DOMAIN, data={"rooms": []})
     empty.add_to_hass(hass)
-    result = await _open(hass, empty, "ventilation_settings", "cross_ventilation")
+    result = await _open(hass, empty, "air_quality_settings", "cross_ventilation")
     assert result["description_placeholders"] == {"room_keys": "No rooms set up yet", "error_detail": ""}
 
     result = await _open(hass, entry, "ventilation_settings", "forecast")
@@ -819,7 +825,7 @@ async def test_notifications_test_send_variants(hass) -> None:
     entry = _entry(rooms=[_room()], options={"notification_targets": ["ghost"]})
     entry.add_to_hass(hass)
 
-    result = await _open(hass, entry, "notification_energy_settings", "notifications")
+    result = await _open(hass, entry, "notifications")
     assert result["step_id"] == "notifications"
     result = await _submit(hass, result, {"notification_targets": ["ghost"], "test_notification_now": True})
     assert result["errors"] == {"test_notification_now": "notification_test_failed"}
@@ -833,7 +839,7 @@ async def test_notifications_test_send_variants(hass) -> None:
     assert len(calls) == 1 and calls[0].data["title"] == "FreshAirIQ · Test"
 
     result = await _submit(hass, result, {"notification_targets": ["phone"]})
-    assert result["step_id"] == "notification_energy_settings"
+    assert result["step_id"] == "init"
     assert entry.options["notification_targets"] == ["phone"]
     assert "test_notification_now" not in entry.options
 
@@ -851,12 +857,12 @@ async def test_notifications_test_send_variants(hass) -> None:
 async def test_energy_details_per_heating_system(hass, system, label, detail) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "notification_energy_settings", "energy")
+    result = await _open(hass, entry, "energy")
     result = await _submit(hass, result, {"heating_system": system})
     assert result["step_id"] == "energy_details"
     assert result["description_placeholders"] == {"heating_system": label}
     result = await _submit(hass, result, detail)
-    assert result["step_id"] == "notification_energy_settings"
+    assert result["step_id"] == "init"
     assert entry.options["heating_system"] == system
     key, value = next(iter(detail.items()))
     assert entry.options[key] == value

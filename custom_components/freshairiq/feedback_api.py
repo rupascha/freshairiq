@@ -47,6 +47,8 @@ class FreshAirIQFeedbackView(HomeAssistantView):
                 raise ValueError(_msg(hass, "FreshAirIQ ist gerade nicht geladen.", "FreshAirIQ is not loaded right now."))
             client_context = payload.get("client_context") if isinstance(payload.get("client_context"), dict) else None
             result = await coordinator.telemetry.async_submit_feedback(kind, message, client_context=client_context)
+            if isinstance(result, dict) and result.get("reason") == "feedback_in_progress":
+                return self.json({**result, "error": _msg(hass, "Feedback wird bereits gesendet.", "Feedback is already being sent.")}, status_code=409)
             if isinstance(result, dict) and result.get("reason") == "cooldown":
                 mins = max(1, -(-int(result.get("retry_after_seconds") or 60) // 60))
                 return self.json({**result, "error": _msg(

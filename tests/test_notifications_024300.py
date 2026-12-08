@@ -105,7 +105,7 @@ def test_room_notifications_cover_all_transitions_and_corrupt_rooms():
     assert "Kühlen durch Lüften sinnvoll" in messages  # 13a (0.26.7.3): season-neutral
     assert "Weitere 10 Min Kühlen: Temperatur ±0.0 °C, die Raumfeuchte bleibt etwa gleich (±0 ml)" in messages
     assert "jetzt schließen" in messages
-    assert "Schimmelrisiko high" in messages
+    assert "Schimmelrisiko hoch" in messages and "Schimmelrisiko high" not in messages
     assert "Sensoren prüfen" in messages
     first_count = len(hass.services.calls)
     # Persisted transition + cooldown prevent a restart-style notification storm.
@@ -290,7 +290,7 @@ def test_modern_notify_entity_uses_send_message_target_contract():
     assert hass.services.calls == [(
         "notify", "send_message",
         {"message": "Hallo", "entity_id": "notify.sweethome", "title": "FreshAirIQ · Test"},
-        False,
+        True,   # 1.1.0: the result of the service itself decides, a merely scheduled call is no delivery
     )]
 
 

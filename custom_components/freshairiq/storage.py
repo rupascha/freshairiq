@@ -1,7 +1,7 @@
 """Persistent learning, session, statistics and notification store."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 from time import monotonic
 from typing import Any
@@ -22,6 +22,15 @@ def _safe_date(value: Any):
         return datetime.fromisoformat(str(value)).date()
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _surface_instant(value: Any) -> datetime | None:
+    """The real moment of a stored surface hour; one without an offset (written before 1.1.0) is local time."""
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=dt_util.get_default_time_zone())).astimezone(timezone.utc)
 
 
 def _finite_number(value: Any, default: float = 0.0) -> float:
@@ -426,6 +435,9 @@ class LearningStore:
             fresh["humidity_points"] = old.get("humidity_points", [])
             fresh["last_measurement_at"] = old.get("last_measurement_at")
             fresh["last_measurement_valid"] = old.get("last_measurement_valid")
+            # measured mould history is no learned value
+            fresh["mould_exposure"] = old.get("mould_exposure", {})
+            fresh["surface_points"] = old.get("surface_points", [])
             # Preserve a currently running session so a reset cannot corrupt it.
             if active:
                 for field in (
@@ -623,6 +635,31 @@ class LearningStore:
         self.room(room_key)["humidity_points"] = clean_points
         return True
 
+    def record_room_surface_point(self, room_key: str, when: datetime, surface_rh: float, days: int = 14) -> bool:
+        """1.0.1 (#37): the governing surface humidity, one point per hour (the latest value of the hour), 14 days.
+
+        1.1.0: an hour is the real local hour with its UTC offset, so both 02:00 hours of the autumn clock change stay
+        apart; points written before without an offset are kept as they are and read as local time."""
+        room = self.room(room_key)
+        points = room.get("surface_points") if isinstance(room.get("surface_points"), list) else []
+        start = dt_util.as_local(when).replace(minute=0, second=0, microsecond=0)
+        value = round(_finite_number(surface_rh), 1)
+        for point in reversed(points[-3:]):
+            if isinstance(point, dict) and _surface_instant(point.get("time")) == start.astimezone(timezone.utc):
+                point["surface_rh"] = value
+                room["surface_points"] = points
+                return False
+        cutoff = start - timedelta(days=max(1, min(int(days), RAW_TEMPERATURE_HISTORY_DAYS)), hours=2)
+        kept = [p for p in points if isinstance(p, dict) and (_surface_instant(p.get("time")) or cutoff) > cutoff]   # unreadable: dropped
+        room["surface_points"] = sorted(kept + [{"time": start.isoformat(timespec="minutes"), "surface_rh": value}], key=lambda p: _surface_instant(p["time"]))
+        return True
+
+    def room_surface_points(self, room_key: str, days: int = 14) -> list[dict[str, Any]]:
+        cutoff = dt_util.now() - timedelta(days=max(1, min(int(days), RAW_TEMPERATURE_HISTORY_DAYS)), hours=1)
+        points = self.room(room_key).get("surface_points")
+        rows = [(_surface_instant(p.get("time")), p) for p in points if isinstance(p, dict)] if isinstance(points, list) else []
+        return [p for moment, p in sorted((r for r in rows if r[0] is not None and r[0] >= cutoff), key=lambda r: r[0])]
+
     def room_humidity_points(self, room_key: str, days: int = 14) -> list[dict[str, Any]]:
         cutoff = dt_util.now().replace(tzinfo=None) - timedelta(days=max(1, min(int(days), RAW_TEMPERATURE_HISTORY_DAYS)), hours=1)
         rows = []
@@ -645,12 +682,17 @@ class LearningStore:
         except (TypeError, ValueError, OverflowError):
             days = 14
         today = dt_util.now().date(); rows = []
+        exposure = room.get("mould_exposure") if isinstance(room.get("mould_exposure"), dict) else {}
         for offset in range(days - 1, -1, -1):
             day = (today - timedelta(days=offset)).isoformat()
             row = {"date": day, "removed_ml": 0.0, "sessions": 0, "moisture_measured_sessions": 0, "moisture_unmeasured_sessions": 0, "ventilation_minutes": 0.0, "energy_kwh": 0.0, "cost": 0.0, "temp_loss_sum_c": 0.0}
             stored = history.get(day, {})
             if isinstance(stored, dict):
                 row.update(stored)
+            # 1.0.1 (#37): the day's time above the mould protection target, observed time, exceedances and gaps
+            mould = (exposure.get("days") or {}).get(day)
+            if isinstance(mould, list) and len(mould) == 4:
+                row.update({"mould_above_min": round(float(mould[0]), 1), "mould_observed_min": round(float(mould[1]), 1), "mould_events": mould[2], "mould_gaps": mould[3]})
             rows.append(row)
         return rows
 

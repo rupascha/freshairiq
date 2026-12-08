@@ -88,7 +88,7 @@ Ab 0.26.5.1 bleibt ein einmal gemeldetes „Schließen“ für die laufende Lüf
 
 ### `freshairiq_mould_risk` – Schimmelrisiko eines Raums hat sich geändert
 
-Alle Felder von `freshairiq_room_action`, dazu `previous_mould_level` und `rising` (`true` = Risiko steigt). Mit `ventilation_measures_active` kannst du selbst entscheiden, ob eine Warnung während des Duschens sinnvoll ist.
+Alle Felder von `freshairiq_room_action`, dazu `previous_mould_level` und `rising` (`true` = Risiko steigt). `mould_level`, `surface_rh` und `surface_rh_source` (`wall_sensor`, `ha_mold_indicator`, `external_sensor`, `internal_estimate`) stammen aus dem Schimmelschutz des Raums. Mit `ventilation_measures_active` kannst du selbst entscheiden, ob eine Warnung während des Duschens sinnvoll ist.
 
 Ab 0.26.5.3:
 - `message` spricht über das Schimmelrisiko („Büro: Schimmelrisiko hoch · Oberflächenfeuchte 82 %.“, beim Sinken „… gesunken auf erhöht …“). Vorher stand hier versehentlich der Aktionssatz des Raums („Büro: Bitte Lüfter ausschalten.“); er bleibt als `action_message` erhalten.

@@ -43,6 +43,14 @@ from .config_flow_options_rooms import OptionsRoomsMixin
 from .config_flow_options_settings import OptionsSettingsMixin
 
 
+OUTDOOR_KEYS = (CONF_OUTDOOR_WEATHER, CONF_OUTDOOR_TEMPERATURE, CONF_OUTDOOR_HUMIDITY, CONF_POLLEN_ENTITY, CONF_OUTDOOR_PM25_ENTITY)
+
+
+def _same_source(a: Any, b: Any) -> bool:
+    """The same outdoor assignment: one entity ID equals a list holding only it, empty equals empty."""
+    return entity_ids(a) == entity_ids(b)
+
+
 class FreshAirIQConfigFlow(ClearableFormMixin, config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 8
 
@@ -68,43 +76,45 @@ class FreshAirIQConfigFlow(ClearableFormMixin, config_entries.ConfigFlow, domain
                 self._base.setdefault(CONF_ROOMS, [])
                 self._base.setdefault(CONF_LEVELS, [])
                 return self.async_create_entry(title="FreshAirIQ", data=self._base)
-        return self.async_show_form(step_id="user", data_schema=_outdoor_schema(), errors=errors)
+        # a rejected form comes back with what was chosen
+        return self.async_show_form(step_id="user", data_schema=_outdoor_schema(_outdoor_input(user_input) if user_input else None), errors=errors)
 
     async def async_step_reconfigure(self, user_input=None) -> FlowResult:
         """Reconfigure the mandatory outdoor data source.
 
         These values are setup data, not preferences, so expose the native HA
         reconfigure flow in addition to the broader FreshAirIQ options UI.
+        Like the options, only what was changed in this form is written onto what is stored now (1.1.0): a sensor
+        chosen meanwhile elsewhere is not replaced by the value this form showed.
         """
         entry = self._get_reconfigure_entry()
-        current = dict(entry.data)
+        current = {key: entry.data.get(key) for key in OUTDOOR_KEYS}
         errors: dict[str, str] = {}
+        shown = current
         if user_input is not None:
-            error = _outdoor_configuration_error(dict(user_input))
-            if error:
-                errors["base"] = error
+            before = getattr(self, "_reconfigure_shown", None) or current
+            submitted = _outdoor_input({key: user_input.get(key) for key in OUTDOOR_KEYS})
+            edits = {key: submitted.get(key) for key in OUTDOOR_KEYS if not _same_source(submitted.get(key), before.get(key))}
+            clash = [key for key in edits if not _same_source(current[key], before[key]) and not _same_source(current[key], edits[key])]
+            candidate = {**current, **edits}
+            own_error = _outdoor_configuration_error(submitted)
+            if clash:
+                errors["base"] = "changed_elsewhere"
+            elif own_error or (_outdoor_configuration_error(candidate) and not _outdoor_configuration_error(current)):
+                errors["base"] = own_error or "changed_elsewhere_invalid"
             else:
                 await self.async_set_unique_id(DOMAIN)
                 self._abort_if_unique_id_mismatch()
-                user_input = _outdoor_input(user_input)
-                updates = {
-                    key: (user_input.get(key) or None)
-                    for key in (
-                        CONF_OUTDOOR_WEATHER,
-                        CONF_OUTDOOR_TEMPERATURE,
-                        CONF_OUTDOOR_HUMIDITY,
-                        CONF_POLLEN_ENTITY,
-                        CONF_OUTDOOR_PM25_ENTITY,
-                    )
-                }
                 return self.async_update_reload_and_abort(
                     entry,
-                    data_updates=updates,
+                    data_updates={key: (value or None) for key, value in edits.items()},
                     reason="reconfigure_successful",
                 )
+            shown = candidate   # the stored state of now with this form's own changes as its draft
+        self._reconfigure_shown = current   # a resubmission is compared with what is stored, so the draft stays a change
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_outdoor_schema(current),
+            data_schema=_outdoor_schema(shown),
             errors=errors,
         )
 

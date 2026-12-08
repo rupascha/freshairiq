@@ -1338,3 +1338,10 @@ def test_support_134_the_co2_band_gives_one_advice_per_rise_and_no_ping_pong():
     assert all(g["target"] == 1000.0 and g["reached"] for g in goals[6:])
     # one advice to air; between 750 and 1000 ppm after the airing no new advice (no ping-pong)
     assert actions[:2] == ["Ventilate", "Ventilate"] and "Ventilate" not in actions[2:]
+
+
+def test_v110_a_submission_that_is_no_document_is_refused():
+    from custom_components.freshairiq.house_layout import submission_error
+    assert submission_error(None) == submission_error([]) == "E_SCHEMA" and submission_error({"rooms": []}) is None
+    assert submission_error({"schema_version": 9}) == "E_SCHEMA_VERSION" and submission_error({"schema_version": 1, "rooms": [{}]}) is None
+    assert submission_error({"building": []}) == submission_error({"rooms": {"a": 1}}) == submission_error({"openings": ["x"]}) == "E_SCHEMA_STRUCTURE"

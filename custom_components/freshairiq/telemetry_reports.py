@@ -43,6 +43,16 @@ class TelemetryReportsMixin:
             raise ValueError("feedback_message_invalid")
         if not self.endpoint:
             raise RuntimeError("hub_unconfigured")
+        # 1.0.1: one feedback of this entry at a time – taken before the first await, released when done, failed or cancelled
+        if self._feedback_in_progress:
+            return {"accepted": False, "reason": "feedback_in_progress"}
+        self._feedback_in_progress = True
+        try:
+            return await self._async_submit_feedback(kind, text, client_context)
+        finally:
+            self._feedback_in_progress = False
+
+    async def _async_submit_feedback(self, kind: str, text: str, client_context: Mapping[str, Any] | None) -> dict[str, Any]:
         # 0.26.4.10 (to-do "Feedback alle 15min"): one feedback per 15 minutes.
         now = dt_util.now()
         left = remaining_seconds(self._state.get("feedback_cooldown_until"), now)
@@ -181,7 +191,21 @@ class TelemetryReportsMixin:
         Hub acknowledgement starts a persisted 60-minute cooldown. Failed sends
         never consume the cooldown. A description of the problem is required
         (at least ``SUPPORT_DIAGNOSTICS_MESSAGE_MIN_CHARS`` characters).
+
+        One manual send per client at a time: a second request while one runs
+        (two windows, a double click) never reaches the Hub. The lock is taken
+        before the first await and released once the send, including the stored
+        cooldown, is done – or failed or was cancelled.
         """
+        if self._support_in_progress:
+            return {"accepted": False, "reason": "support_in_progress"}
+        self._support_in_progress = True
+        try:
+            return await self._async_submit_support_diagnostics(message)
+        finally:
+            self._support_in_progress = False
+
+    async def _async_submit_support_diagnostics(self, message: str) -> dict[str, Any]:
         text = str(message or "").strip()
         if len(text) > SUPPORT_DIAGNOSTICS_MESSAGE_MAX_CHARS:
             raise ValueError("support_message_too_long")

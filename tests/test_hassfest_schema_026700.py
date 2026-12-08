@@ -148,6 +148,7 @@ def test_corrected_setting_texts_match_the_code() -> None:
         assert all(desc and not desc.endswith(";") for _label, desc in _field_texts(de, field)), field
     # CO2 release: target value, distinct from warning and critical threshold, 0 = automatic 50 ppm below the warning threshold,
     # and the early end at little benefit exactly as _track_co2_plateau decides it – in every form that shows the field
+    # (1.1.0: each value is shown on exactly one settings page – CO2 under air quality, the repeat values on the house standard)
     release = {"de": ["Zielwert", "50 ppm unter der Warnschwelle", "unter der Warnschwelle, aber noch auf oder über dem Freigabewert",
                       "nach der Mindestlüftungsdauer", "zwei aufeinanderfolgenden Messintervallen", "kein anderes Lüftungsziel oder Schutzgrund Vorrang"],
                "en": ["Target value", "50 ppm below the warning threshold", "below the warning threshold but still at or above the release level",
@@ -158,12 +159,12 @@ def test_corrected_setting_texts_match_the_code() -> None:
                "en": (["not evaluated", "regardless of this value", "follow-up phase"], ["90/100", "1.5", "percentage points"])}
     for lang, data in (("de", de), ("en", en)):
         texts = _field_texts(data, "co2_release")
-        assert len(texts) == 2 and all(part in desc for _l, desc in texts for part in release[lang]), lang
+        assert len(texts) == 1 and all(part in desc for _l, desc in texts for part in release[lang]), lang
         texts = _field_texts(data, "repeat_min_benefit_ml")
-        assert len(texts) == 2 and all(part in desc for _l, desc in texts for part in benefit[lang][0]), lang
+        assert len(texts) == 1 and all(part in desc for _l, desc in texts for part in benefit[lang][0]), lang
         assert not any(part in desc for _l, desc in texts for part in benefit[lang][1]), lang
         cooldown = _field_texts(data, "repeat_recommendation_cooldown_min")
-        assert len(cooldown) == 2 and not any("Mindestnutzen" in desc or "minimum benefit" in desc for _l, desc in cooldown), lang
+        assert len(cooldown) == 1 and not any("Mindestnutzen" in desc or "minimum benefit" in desc for _l, desc in cooldown), lang
         assert all(("aktive Feuchtequelle im Raum" if lang == "de" else "active moisture source in the room") in desc for _l, desc in cooldown), lang
     # durations: the planned maximum is no close trigger
     assert "Kein eigener Schließauslöser" in one(de, "max_duration_min") and "Not a close trigger" in one(en, "max_duration_min")

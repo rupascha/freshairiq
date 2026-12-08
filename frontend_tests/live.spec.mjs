@@ -234,6 +234,29 @@ test('the room views show a running dehumidifier and hide it when it stops', asy
   expect(errors).toEqual([]);
 });
 
+// 1.0.1 (simon42): a monitor-only room (not in the calculation) shows its running dehumidifier in the room overview too –
+// e.g. a Zigbee plug configured as the dehumidifier: on shows it, off and unavailable (false from FreshAirIQ) hide it
+test('1.0.1: the room overview shows the running dehumidifier of a monitor-only room and hides it when it is off or unavailable', async ({ page }) => {
+  const watch = { calculation_enabled: false, monitor_only: true, data_quality: 'monitor_only', action: 'Monitor only', active: false };
+  const errors = await limited(page, { dehumidifier_running: true }, null);
+  const shown = () => page.locator('#card').evaluate(card => [...card.shadowRoot.querySelectorAll('article.room [data-device="dehumidifier"]')].map(n => n.textContent.trim()));
+  await page.locator('#card').evaluate(card => { card._info = 'rooms'; card._render(); });
+  await until(page, () => document.getElementById('card').shadowRoot.querySelectorAll('article.room').length > 0);
+  expect(await shown()).toEqual(['Entfeuchter läuft']);
+  const set = value => page.evaluate(([watch, value]) => {
+    const card = document.getElementById('card'), entity = card._hass.states['sensor.bad_aktion'];
+    const next = { ...entity, attributes: { ...entity.attributes, freshairiq_room_payload: { ...entity.attributes.freshairiq_room_payload, ...watch, dehumidifier_running: value } } };
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.bad_aktion': next } };
+    card._invalidateEntityCaches(); card._render();
+  }, [watch, value]);
+  // the room is taken out of the calculation (monitor only): the running dehumidifier stays in the overview
+  for (const [value, expected] of [[true, ['Entfeuchter läuft']], [false, []], [null, []], [true, ['Entfeuchter läuft']]]) {
+    await set(value);
+    await expect.poll(shown).toEqual(expected);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('without the live channel the room statistics come from the room history API, unknown ones show as unavailable', async ({ page }) => {
   const history = [{ date: '2026-11-25', sessions: 2, removed_ml: 1250, ventilation_minutes: 18, cost: 0.12 }, { date: '2026-11-26', sessions: 1, removed_ml: 250, ventilation_minutes: 7, cost: 0.03 }];
   const errors = await limited(page, {}, { api: 'room_history_v1', rooms: { bad: { temperature_history_14d: [], humidity_history_14d: [], history_14d: history } } });
@@ -306,4 +329,105 @@ test('the room overview follows the saved area order (DE/EN, old payloads) and k
   await page.locator('#card').evaluate(card => { card._info = 'rooms'; card._render(); });
   expect((await blocks()).map(b => b.floor)).toEqual(['Erster Stock', 'Erdgeschoss', 'Zweiter Stock', 'Keller']);
   expect(errors).toEqual([]);
+});
+
+// 1.0.1 (community): the automation lock shows on the start view (classic and IQ) with the sources holding it – live, also
+// without a running airing, for one and several sources; off, unavailable, missing or another entry's lock show nothing.
+test('1.0.1: the automation lock and its sources show live on the start view of both designs', async ({ page }) => {
+  const errors = await mount(page);
+  await page.evaluate(() => window.__subs[0].callback(window.__payload('Bad')));
+  await until(page, liveRoom, 'Bad');
+  await page.evaluate(() => {
+    window.__lock = (state, attributes = {}, entry = 'entry1') => ({ entity_id: 'binary_sensor.freshairiq_automationssperre', state,
+      attributes: { freshairiq_entity_key: 'automation_lock', freshairiq_entry_id: entry, configured: true, ...attributes } });
+    window.__set = states => { const card = document.getElementById('card'); card.hass = { ...card._hass, states: { ...card._hass.states, ...states } }; };
+    window.__set({ 'input_boolean.urlaub': { entity_id: 'input_boolean.urlaub', state: 'on', attributes: { friendly_name: 'Urlaub' } },
+      'timer.putzen': { entity_id: 'timer.putzen', state: 'active', attributes: {} },
+      'binary_sensor.freshairiq_automationssperre': window.__lock('off', { lock_entity: 'input_boolean.urlaub', lock_entity_state: 'off' }) });
+    document.getElementById('card').setConfig({ dashboard_variant: 'classic' });   // the dashboard is opened with the lock entity there
+  });
+  const hint = () => page.locator('#card').evaluate(card => { const n = card.shadowRoot.querySelector('.faiq-lock'); return n ? n.textContent.trim() : null; });
+  const shown = want => until(page, want => { const n = document.getElementById('card').shadowRoot.querySelector('.faiq-lock'); return want === null ? !n : !!n && n.textContent.includes(want); }, want);
+  expect(await hint()).toBe(null);
+  // one source: on → the hint with its name, at once (no airing running)
+  await page.evaluate(() => window.__set({ 'binary_sensor.freshairiq_automationssperre': window.__lock('on', { lock_entity: 'input_boolean.urlaub', lock_entity_state: 'on' }) }));
+  await shown('Urlaub');
+  expect(await hint()).toBe('Automationssperre aktiv · Urlaub');
+  expect(await page.locator('#card').evaluate(card => !!card.shadowRoot.querySelector('.faiq-lock ha-icon[icon="mdi:lock"]'))).toBe(true);
+  // several sources: the active ones; an entity without a name shows its ID
+  await page.evaluate(() => window.__set({ 'binary_sensor.freshairiq_automationssperre': window.__lock('on', { lock_entity: 'input_boolean.urlaub',
+    lock_entities: ['input_boolean.urlaub', 'timer.putzen', 'input_boolean.gaeste'], active_lock_entities: ['input_boolean.urlaub', 'timer.putzen'] }) }));
+  await shown('timer.putzen');
+  expect(await hint()).toBe('Automationssperre aktiv · Urlaub, timer.putzen');
+  await page.evaluate(() => window.__set({ 'binary_sensor.freshairiq_automationssperre': window.__lock('on', { lock_entity: 'input_boolean.urlaub',
+    lock_entities: ['input_boolean.urlaub', 'timer.putzen'], active_lock_entities: ['timer.putzen'] }) }));
+  await until(page, () => document.getElementById('card').shadowRoot.querySelector('.faiq-lock').textContent.trim() === 'Automationssperre aktiv · timer.putzen');
+  // the IQ design shows the same
+  await page.locator('#card').evaluate(card => { card.setConfig({ dashboard_variant: 'iq' }); });
+  await until(page, () => { const c = document.getElementById('card').shadowRoot; return !!c.querySelector('.iq-variant') && !!c.querySelector('.faiq-lock'); });
+  expect(await hint()).toBe('Automationssperre aktiv · timer.putzen');
+  await page.evaluate(() => window.__set({ 'binary_sensor.freshairiq_automationssperre': window.__lock('off', { lock_entity: 'input_boolean.urlaub' }) }));
+  await shown(null);
+  await page.evaluate(() => window.__set({ 'binary_sensor.freshairiq_automationssperre': window.__lock('on', { lock_entity: 'input_boolean.urlaub' }) }));
+  await shown('Urlaub');
+  await page.evaluate(() => window.__set({ 'binary_sensor.freshairiq_automationssperre': window.__lock('unavailable', { lock_entity: 'input_boolean.urlaub' }) }));
+  await shown(null);
+  // another FreshAirIQ entry's lock is not this card's
+  await page.evaluate(() => window.__set({ 'binary_sensor.freshairiq_automationssperre': window.__lock('on', { lock_entity: 'input_boolean.urlaub' }, 'entry2') }));
+  await page.locator('#card').evaluate(card => card._render());
+  expect(await hint()).toBe(null);
+  // the entity removed, later created anew under another ID (first source saved): shown with that very HA update
+  await page.evaluate(() => { const card = document.getElementById('card'); const states = { ...card._hass.states }; delete states['binary_sensor.freshairiq_automationssperre'];
+    card.hass = { ...card._hass, states }; });
+  await shown(null);
+  await page.evaluate(() => window.__set({ 'binary_sensor.automation_lock_2': { ...window.__lock('on', { lock_entity: 'input_boolean.urlaub' }), entity_id: 'binary_sensor.automation_lock_2' } }));
+  await shown('Urlaub');
+  expect(await hint()).toBe('Automationssperre aktiv · Urlaub');
+  // renamed (new entity ID, the old one gone) and a source renamed: followed at once
+  await page.evaluate(() => { const card = document.getElementById('card'); const states = { ...card._hass.states }; const lock = states['binary_sensor.automation_lock_2']; delete states['binary_sensor.automation_lock_2'];
+    states['binary_sensor.sperre'] = { ...lock, entity_id: 'binary_sensor.sperre' }; states['input_boolean.urlaub'] = { ...states['input_boolean.urlaub'], attributes: { friendly_name: 'Urlaubsmodus' } };
+    card.hass = { ...card._hass, states }; });
+  await shown('Urlaubsmodus');
+  expect(await hint()).toBe('Automationssperre aktiv · Urlaubsmodus');
+  await page.evaluate(() => window.__set({ 'binary_sensor.sperre': { ...window.__lock('off', { lock_entity: 'input_boolean.urlaub' }), entity_id: 'binary_sensor.sperre' } }));
+  await shown(null);
+  expect(errors).toEqual([]);
+});
+
+// 1.0.1 (fix): long names and entity IDs wrap inside the card at 320 px.
+test('1.0.1: long lock source names and entity IDs wrap inside the card at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const errors = await mount(page);
+  await page.evaluate(() => window.__subs[0].callback(window.__payload('Bad')));
+  await until(page, liveRoom, 'Bad');
+  await page.evaluate(() => { const card = document.getElementById('card');
+    card.hass = { ...card._hass, states: { ...card._hass.states,
+      'input_boolean.sehr_lange_sperrquelle_fuer_den_urlaub_und_die_ferienwohnung_im_obergeschoss': { entity_id: 'input_boolean.sehr_lange_sperrquelle_fuer_den_urlaub_und_die_ferienwohnung_im_obergeschoss', state: 'on', attributes: {} },
+      'input_boolean.gaeste': { entity_id: 'input_boolean.gaeste', state: 'on', attributes: { friendly_name: 'Gästemodus für die Einliegerwohnung mit sehr langem Anzeigenamen' } },
+      'binary_sensor.freshairiq_automationssperre': { entity_id: 'binary_sensor.freshairiq_automationssperre', state: 'on', attributes: { freshairiq_entity_key: 'automation_lock', freshairiq_entry_id: 'entry1',
+        lock_entities: ['input_boolean.sehr_lange_sperrquelle_fuer_den_urlaub_und_die_ferienwohnung_im_obergeschoss', 'input_boolean.gaeste'],
+        active_lock_entities: ['input_boolean.sehr_lange_sperrquelle_fuer_den_urlaub_und_die_ferienwohnung_im_obergeschoss', 'input_boolean.gaeste'] } } } }; });
+  await until(page, () => !!document.getElementById('card').shadowRoot.querySelector('.faiq-lock'));
+  const look = await page.locator('#card').evaluate(card => { const n = card.shadowRoot.querySelector('.faiq-lock'), host = card.shadowRoot.querySelector('.card').getBoundingClientRect(), r = n.getBoundingClientRect();
+    return { inside: r.left >= host.left - 0.5 && r.right <= host.right + 0.5, overflow: n.scrollWidth - n.clientWidth, lines: Math.round(r.height), text: n.textContent };
+  });
+  expect(look.inside).toBe(true);
+  expect(look.overflow).toBeLessThanOrEqual(0);
+  expect(look.lines).toBeGreaterThan(40);
+  expect(look.text).toContain('input_boolean.sehr_lange_sperrquelle_fuer_den_urlaub_und_die_ferienwohnung_im_obergeschoss, Gästemodus für die Einliegerwohnung mit sehr langem Anzeigenamen');
+  expect(errors).toEqual([]);
+});
+
+test('1.0.1: the automation lock hint in English', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => {
+    const card = document.getElementById('card');
+    card.hass = { ...card._hass, language: 'en', locale: { language: 'en' }, states: { ...card._hass.states,
+      'input_boolean.holiday': { entity_id: 'input_boolean.holiday', state: 'on', attributes: { friendly_name: 'Holiday' } },
+      'binary_sensor.freshairiq_automation_lock': { entity_id: 'binary_sensor.freshairiq_automation_lock', state: 'on',
+        attributes: { freshairiq_entity_key: 'automation_lock', freshairiq_entry_id: 'entry1', lock_entity: 'input_boolean.holiday' } } } };
+    window.__subs[0].callback({ ...window.__payload('Bath'), output_language: 'en' });
+  });
+  await until(page, () => { const n = document.getElementById('card').shadowRoot.querySelector('.faiq-lock'); return !!n && n.textContent.includes('Holiday'); });
+  expect(await page.locator('#card').evaluate(card => card.shadowRoot.querySelector('.faiq-lock').textContent.trim())).toBe('Automation lock active · Holiday');
 });

@@ -1,4 +1,4 @@
-const FAIQ_VERSION = "1.0.0";
+const FAIQ_VERSION = "1.1.0";
 const FAIQ_IMPL = "freshairiq-card-impl";
 
 // FreshAirIQ safe panel.

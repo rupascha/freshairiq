@@ -17,6 +17,7 @@ Pure logic: no Home Assistant imports.
 from __future__ import annotations
 
 from datetime import datetime
+from math import isfinite
 from typing import Any
 
 MIN_BLOCKED_SECONDS = 120.0
@@ -30,6 +31,17 @@ MEMORY_DEFAULTS: dict[str, Any] = {
     "session_cover_last_tick": None,
     "session_cover_last_blocked": False,
 }
+
+DEFAULT_LEARNING_LIMIT = 20.0
+
+
+def learning_limit(options: dict[str, Any]) -> float:
+    """The configured learning limit in % closed (0 % is a valid limit); the default only when missing or invalid."""
+    try:
+        value = float(options.get("cover_learning_max_closed_percent", DEFAULT_LEARNING_LIMIT))
+    except (TypeError, ValueError):
+        return DEFAULT_LEARNING_LIMIT
+    return min(max(value, 0.0), 100.0) if isfinite(value) else DEFAULT_LEARNING_LIMIT
 
 
 def reset(mem: dict[str, Any]) -> None:

@@ -119,10 +119,10 @@ def test_configuration_and_translations_offer_the_sensor_and_limit():
     assert 'native_option_key("outdoor_pm25_max")' in flow and 'native_option_key("outdoor_pm25_enabled")' in flow
     for name in ("translations/de.json", "translations/en.json", "strings.json"):
         data = json.loads((COMP / name).read_text(encoding="utf-8"))
-        for step in (data["config"]["step"]["user"], data["config"]["step"]["reconfigure"], data["options"]["step"]["outdoor"]):
+        for step in (data["config"]["step"]["user"], data["config"]["step"]["reconfigure"]):
             assert step["data"]["outdoor_pm25_entity"] and step["data_description"]["outdoor_pm25_entity"]
-        air = data["options"]["step"]["air_quality"]
-        for key in ("outdoor_pm25_enabled", "outdoor_pm25_max"):
+        air = data["options"]["step"]["air_quality"]["sections"]["outdoor_air"]   # 1.1.0: the outdoor air group of air quality
+        for key in ("outdoor_pm25_entity", "outdoor_pm25_enabled", "outdoor_pm25_max"):   # 1.1.0: the sensor beside its block and limit
             assert air["data"][key] and air["data_description"][key]
     coordinator = module_source("coordinator")
     assert "entities.update(entity_ids(self.entry.data.get(CONF_OUTDOOR_PM25_ENTITY)))" in coordinator  # live updates

@@ -25,6 +25,7 @@ from .const import (
     CONF_ROOM_CO2,
     CONF_ROOM_DEHUMIDIFIER,
     CONF_ROOM_MOLD_INDICATOR,
+    CONF_ROOM_WALL_TEMPERATURES,
     CONF_ROOM_DISHWASHER_SIGNAL,
     CONF_ROOM_EXHAUST_FAN,
     CONF_ROOM_HUMIDITY,
@@ -200,6 +201,7 @@ class CoordinatorListenersMixin:
             entities.update(entity_ids(room.get(CONF_ROOM_EXHAUST_FAN)))
             if room.get(CONF_ROOM_DEHUMIDIFIER):  # issue #34: its running state
                 entities.add(str(room[CONF_ROOM_DEHUMIDIFIER]))
+            entities.update(entity_ids(room.get(CONF_ROOM_WALL_TEMPERATURES)))   # 1.0.1 (#37): wall surface temperatures
             for key, enabled in optional_sensor_keys:
                 if enabled and room.get(key):
                     entities.add(room[key])

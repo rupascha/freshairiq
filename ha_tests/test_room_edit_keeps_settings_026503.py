@@ -15,7 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from ha_tests.test_clearable_fields_026503 import SUBMIT, _abort, _forms_with_stored_values, _replay, _seed_entry, _submission
 
 WINDOW = "binary_sensor.fenster"
-EDIT_ROOM = ["home_setup", "rooms", "edit_room_select", SUBMIT]
+EDIT_ROOM = ["rooms", "edit_room_select", SUBMIT]
 
 
 def _entry_with(room_changes: dict) -> MockConfigEntry:

@@ -26,7 +26,7 @@ async def test_options_flow_area_import_suggests_the_helper_for_the_surface(hass
     entry = opt._entry(rooms=[opt._room()])
     entry.add_to_hass(hass)
     area, humidity, helper = _area_with_helper(hass)
-    result = await opt._open(hass, entry, "home_setup", "rooms", "import_ha_rooms")
+    result = await opt._open(hass, entry, "rooms", "import_ha_rooms")
     _choices, defaults = opt._flow(hass, result)._ha_area_options()
     assert defaults[area][CONF_ROOM_MOLD_INDICATOR] == helper
     assert defaults[area][CONF_ROOM_HUMIDITY] == [humidity]          # the helper is not offered as room humidity

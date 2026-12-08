@@ -11,6 +11,7 @@ from .climate_sources import celsius, entity_ids
 from .house_wind import parse_bearing, speed_ms as house_speed_ms
 from .outdoor_air import plausible_pm25
 from .robustness import finite_float
+from . import cover_guard
 
 
 def _entity_active(hass: HomeAssistant, entity_id: str | list[str] | tuple[str, ...] | None) -> bool:
@@ -107,7 +108,7 @@ def _cover_learning_guard(hass: HomeAssistant, room: dict[str, Any], contact_mod
     """
     mapping = room.get(CONF_CONTACT_COVERS) if isinstance(room.get(CONF_CONTACT_COVERS), dict) else {}
     zero_means = str(room.get("cover_position_zero_means", options.get("cover_position_zero_means", "closed")) or "closed")
-    threshold = min(max(float(options.get("cover_learning_max_closed_percent", 20.0) or 0.0), 0.0), 100.0)
+    threshold = cover_guard.learning_limit(options)
     affected: list[dict[str, Any]] = []
     unknown: list[str] = []
     moving = False

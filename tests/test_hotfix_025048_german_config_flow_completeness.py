@@ -5,23 +5,31 @@ ROOT = Path(__file__).resolve().parents[1]
 DE = json.loads((ROOT / "custom_components/freshairiq/translations/de.json").read_text(encoding="utf-8"))
 
 SECTION_FIELDS = {
+    # 1.1.0: room settings grouped by task, from the basics to the fine-tuning
     "add_room": {
         "identity": ["name", "floor", "include_in_calculations"],
-        "properties": ["moisture_sources", "ventilation_threshold_mode", "ventilation_threshold_percent", "ventilation_threshold_ml"],
-        "sensors": ["temperature", "humidity", "contacts", "contact_mode"],
+        "sensors": ["temperature", "humidity"],
         "geometry": ["volume", "length", "width", "height"],
-        "optional_sensors": ["voc", "pm25", "illuminance"],
-        "optional_actuators": ["climate", "exhaust_fan", "supply_fan", "ventilation_device", "dehumidifier", "humidifier", "air_purifier"],
+        "openings": ["contacts", "contact_mode"],
+        "properties": ["close_strategy", "room_airing_min_temp_c", "ventilation_threshold_mode", "ventilation_threshold_percent", "ventilation_threshold_ml", "moisture_sources", "climate"],
+        "mould": ["mold_indicator", "wall_temperature_sensors"],
+        "optional_sensors": ["co2", "voc", "pm25", "illuminance"],
+        "exhaust": ["exhaust_fan", "exhaust_fan_control", "exhaust_fan_follow_up_min"],
+        "optional_actuators": ["supply_fan", "ventilation_device", "dehumidifier", "humidifier", "air_purifier"],
     },
     "edit_room": {},
-    "model": {
+    "closing": {
         "humidity_thresholds": ["start_rh", "high_rh", "target_rh", "min_delta", "min_delta_high_rh", "close_delta"],
-        "recommendation_thresholds": ["min_potential_room_ml"],
-        "ventilation_timing": ["min_duration_min", "max_duration_min", "post_ventilation_stabilization_min", "repeat_recommendation_cooldown_min", "repeat_min_benefit_ml"],
-        "efficiency": ["min_return_next_5_min_ml", "max_temp_loss_next_5_min_c", "min_efficiency_ml_per_01c"],
-        "health_limits": ["surface_factor", "mould_warn_surface_rh", "mould_critical_surface_rh", "co2_warn", "co2_critical"],
-        "learning": ["learning_enabled", "learning_max_duration_min"],
+        "closing_limits": ["airing_min_room_temp_c", "min_duration_min", "max_duration_min"],
+        "ventilation_timing": ["post_ventilation_stabilization_min", "repeat_recommendation_cooldown_min", "repeat_min_benefit_ml"],
     },
+    "mould": {"mould_limits": ["mould_warn_surface_rh", "mould_critical_surface_rh"], "mould_estimate": ["surface_factor"]},
+    "learning": {"learning": ["learning_enabled", "learning_max_duration_min"]},
+    "model": {
+        "recommendation_thresholds": ["min_potential_room_ml"],
+        "efficiency": ["min_return_next_5_min_ml", "max_temp_loss_next_5_min_c", "min_efficiency_ml_per_01c"],
+    },
+    "air_quality": {"co2_limits": ["co2_warn", "co2_critical", "co2_release"]},
     "residents": {
         "residents": ["adult_occupants", "adult_resident_names", "adult_presence_entities", "child_occupants", "child_resident_names", "child_presence_entities", "pets_in_household"],
         "presence": ["presence_sensor_entities", "pet_safe_presence_entities", "untracked_follow_household"],

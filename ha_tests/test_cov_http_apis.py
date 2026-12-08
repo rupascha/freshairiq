@@ -7,6 +7,7 @@ the real Hub client (Hub mocked via ``aioclient_mock``) and the real store.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 from datetime import date, timedelta
 from io import BytesIO
@@ -18,6 +19,7 @@ import zipfile
 from aiohttp import ClientError
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -108,6 +110,68 @@ async def test_feedback_success_and_hub_cooldown(hass, api, aioclient_mock) -> N
     response = await api.post(f"/api/freshairiq/feedback/{entry.entry_id}", json={"type": "bug", "message": "again"})
     assert (await response.json())["error"] == "Feedback can be sent once every 15 minutes. Next feedback in 15 min."
     assert runtime.telemetry._state["feedback_cooldown_until"]
+
+
+async def test_parallel_feedback_reaches_the_hub_once(hass, api, aioclient_mock) -> None:
+    # 1.0.1: a second feedback of the same entry while one runs gets 409 before the Hub is asked; after the successful
+    # send the regular 15-minute cooldown answers 429; another entry has its own lock.
+    entry, runtime = _entry(hass)
+    release, hub_calls = asyncio.Event(), []
+
+    async def slow_hub(method, url, data):
+        hub_calls.append(str(url))
+        await release.wait()
+        return AiohttpClientMockResponse(method, url, status=201, json={"accepted": True, "feedback_id": "fb-1"})
+
+    aioclient_mock.post(f"{HUB}/v1/feedback", side_effect=slow_hub)
+    first = hass.async_create_task(api.post(f"/api/freshairiq/feedback/{entry.entry_id}", json={"type": "bug", "message": "Karte leer"}))
+    for _ in range(500):
+        if hub_calls:
+            break
+        await asyncio.sleep(0.01)
+    assert len(hub_calls) == 1 and runtime.telemetry._feedback_in_progress is True
+    second = await api.post(f"/api/freshairiq/feedback/{entry.entry_id}", json={"type": "bug", "message": "Karte leer"})
+    assert second.status == 409
+    assert await second.json() == {"accepted": False, "reason": "feedback_in_progress", "error": "Feedback wird bereits gesendet."}
+    assert "feedback_cooldown_until" not in runtime.telemetry._state
+    other, other_runtime = _entry(hass)
+    other_runtime.telemetry._state["feedback_cooldown_until"] = (dt_util.now() + timedelta(minutes=5)).isoformat()
+    response = await api.post(f"/api/freshairiq/feedback/{other.entry_id}", json={"type": "bug", "message": "Karte leer"})
+    assert response.status == 429 and other_runtime.telemetry._feedback_in_progress is False
+    release.set()
+    response = await first
+    assert response.status == 200 and (await response.json())["feedback_id"] == "fb-1"
+    assert len(hub_calls) == 1 and runtime.telemetry._feedback_in_progress is False
+    third = await api.post(f"/api/freshairiq/feedback/{entry.entry_id}", json={"type": "bug", "message": "Karte leer"})
+    assert third.status == 429 and (await third.json())["reason"] == "cooldown"
+    assert len(hub_calls) == 1
+
+
+async def test_feedback_lock_is_freed_after_failure_and_cancellation(hass, api, aioclient_mock) -> None:
+    entry, runtime = _entry(hass)
+    telemetry = runtime.telemetry
+    aioclient_mock.post(f"{HUB}/v1/feedback", status=500)
+    aioclient_mock.post(f"{HUB}/v1/client-errors", status=200, json={})
+    for _ in range(2):   # tried again, not 409
+        response = await api.post(f"/api/freshairiq/feedback/{entry.entry_id}", json={"type": "bug", "message": "Karte leer"})
+        assert response.status == 502 and telemetry._feedback_in_progress is False
+    assert "feedback_cooldown_until" not in telemetry._state
+
+    aioclient_mock.clear_requests()
+    entered = asyncio.Event()
+
+    async def hanging_hub(method, url, data):
+        entered.set()
+        await asyncio.Event().wait()
+
+    aioclient_mock.post(f"{HUB}/v1/feedback", side_effect=hanging_hub)
+    task = hass.async_create_task(telemetry.async_submit_feedback("bug", "Karte leer"))
+    await asyncio.wait_for(entered.wait(), 5)
+    assert await telemetry.async_submit_feedback("bug", "Karte leer") == {"accepted": False, "reason": "feedback_in_progress"}
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert telemetry._feedback_in_progress is False and "feedback_cooldown_until" not in telemetry._state
 
 
 async def test_feedback_validation_and_not_loaded_are_400(hass, api) -> None:
@@ -272,12 +336,12 @@ async def test_room_history_api(hass, api) -> None:
     response = await api.get(f"/api/freshairiq/room-history/{entry.entry_id}", params={"room": " bath "})
     # API contract (docs/INTERFACES.md, room_history_v1): the chart series and, since 0.26.7.3, the 14-day statistics
     assert await response.json() == {"api": "room_history_v1", "rooms": {"bath": {
-        "temperature_history_14d": [{"t": 1}], "humidity_history_14d": [{"h": 60}], "history_14d": [day]}}}
+        "temperature_history_14d": [{"t": 1}], "humidity_history_14d": [{"h": 60}], "surface_rh_history_14d": [], "history_14d": [day]}}}
     response = await api.get(f"/api/freshairiq/room-history/{entry.entry_id}")
     body = await response.json()
     assert set(body["rooms"]) == {"bath", "kitchen"}
     # missing statistics are null (unknown), never an empty list that would read as zero; missing series stay empty lists
-    assert body["rooms"]["kitchen"] == {"temperature_history_14d": [], "humidity_history_14d": [], "history_14d": None}
+    assert body["rooms"]["kitchen"] == {"temperature_history_14d": [], "humidity_history_14d": [], "surface_rh_history_14d": [], "history_14d": None}
 
     runtime.data = None  # coordinator without a first refresh yet
     response = await api.get(f"/api/freshairiq/room-history/{entry.entry_id}")
@@ -380,6 +444,70 @@ async def test_support_diagnostics_view(hass, api, aioclient_mock, monkeypatch) 
         assert (await response.json())["detail"] == detail
 
 
+async def test_parallel_support_sends_reach_the_hub_once(hass, api, aioclient_mock) -> None:
+    # 1.0.1: a second manual send while one runs (two windows, a double click) gets 409 before the Hub is asked; the
+    # cooldown starts with the successful send; a failed or cancelled send frees the lock again.
+    entry, runtime = _entry(hass)
+    release, hub_calls = asyncio.Event(), []
+
+    async def slow_hub(method, url, data):
+        hub_calls.append(str(url))
+        await release.wait()
+        return AiohttpClientMockResponse(method, url, status=200, json={"accepted": True})
+
+    aioclient_mock.post(f"{HUB}/v1/support/diagnostics", side_effect=slow_hub)
+    aioclient_mock.post(f"{HUB}/v1/client-errors", status=200, json={})
+    first = hass.async_create_task(api.post("/api/freshairiq/support-diagnostics", json={"message": "Bad bleibt nach dem Lüften rot"}))
+    for _ in range(500):
+        if hub_calls:
+            break
+        await asyncio.sleep(0.01)
+    assert len(hub_calls) == 1 and runtime.telemetry._support_in_progress is True
+    second = await api.post("/api/freshairiq/support-diagnostics", json={"message": "Bad bleibt nach dem Lüften rot"})
+    assert second.status == 409
+    assert await second.json() == {"accepted": False, "reason": "support_in_progress"}
+    assert "support_cooldown_until" not in runtime.telemetry._state      # the cooldown begins only after success
+    release.set()
+    response = await first
+    assert response.status == 200
+    body = await response.json()
+    assert body["accepted"] is True and body["support_case_id"] == runtime.telemetry._state["support_last_case_id"]
+    assert len(hub_calls) == 1 and runtime.telemetry._support_in_progress is False
+    third = await api.post("/api/freshairiq/support-diagnostics", json={"message": "Bad bleibt nach dem Lüften rot"})
+    assert third.status == 429 and (await third.json())["reason"] == "cooldown"
+    assert len(hub_calls) == 1
+
+
+async def test_support_lock_is_freed_after_failure_and_cancellation(hass, api, aioclient_mock) -> None:
+    entry, runtime = _entry(hass)
+    telemetry = runtime.telemetry
+    aioclient_mock.post(f"{HUB}/v1/support/diagnostics", status=503)
+    aioclient_mock.post(f"{HUB}/v1/client-errors", status=200, json={})
+    response = await api.post("/api/freshairiq/support-diagnostics", json={"message": "Fenster bleibt rot gemeldet"})
+    assert response.status == 502 and telemetry._support_in_progress is False
+    assert "support_cooldown_until" not in telemetry._state
+    response = await api.post("/api/freshairiq/support-diagnostics", json={"message": "Fenster bleibt rot gemeldet"})
+    assert response.status == 502                                           # tried again, not 409
+
+    aioclient_mock.clear_requests()
+    entered = asyncio.Event()
+
+    async def hanging_hub(method, url, data):
+        entered.set()
+        await asyncio.Event().wait()
+
+    aioclient_mock.post(f"{HUB}/v1/support/diagnostics", side_effect=hanging_hub)
+    aioclient_mock.post(f"{HUB}/v1/client-errors", status=200, json={})
+    task = hass.async_create_task(telemetry.async_submit_support_diagnostics("Fenster bleibt rot gemeldet"))
+    await asyncio.wait_for(entered.wait(), 5)
+    assert telemetry._support_in_progress is True
+    assert await telemetry.async_submit_support_diagnostics("Fenster bleibt rot gemeldet") == {"accepted": False, "reason": "support_in_progress"}
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert telemetry._support_in_progress is False and "support_cooldown_until" not in telemetry._state
+
+
 async def test_support_and_feedback_are_admin_only(hass, api, hass_client, hass_read_only_access_token, aioclient_mock, monkeypatch) -> None:
     # HACS review (hacs/default#14118): both endpoints send data to the hub, so only administrators may use them.
     entry, runtime = _entry(hass)
@@ -447,3 +575,36 @@ async def test_admin_support_package_reaches_the_hub_redacted(hass, api, aioclie
     assert envelope["support_case_id"] == body["support_case_id"]
     assert envelope["diagnostics"]["transport_privacy"]["local_redaction_before_upload"] is True
     assert isinstance(envelope["diagnostics"]["records"], list)
+
+
+async def test_mould_result_reaches_the_local_export_and_the_hub_compact_and_without_entity_ids(hass, api, aioclient_mock) -> None:
+    """1.1.0: source, value and risk level of the mould protection really used – in the full record, the compact history,
+    the local export and the support package sent to a (simulated) Hub; no entity id of a wall or surface sensor."""
+    import gzip
+
+    protection = {"source": "wall_sensor", "surface_rh": 93.0, "mould_level": "Very high", "data_quality": "measured", "governing_entity": "sensor.wand_ecke",
+                  "fallback": None, "points": [{"entity": "sensor.wand_ecke", "temperature_c": 12.1, "surface_rh": 93.0}], "exposure": {"observed_24h_min": 15, "above_24h_min": 15}}
+    room = {"key": "bad", "name": "Bad", "humidity": 70.0, "temperature": 21.0, "surface_rh": 71, "mould_level": "Elevated", "action": "Okay", "mould_protection": protection}
+    entry, runtime = _entry(hass, data={"status": "ok", "rooms": {"bad": room}})
+    now = dt_util.now()
+    assert await runtime.diagnostics.async_record(runtime.data, {}, now)                                    # first: a full record
+    assert await runtime.diagnostics.async_record(runtime.data, {}, now + timedelta(hours=1))               # then compact samples
+    response = await api.get("/api/freshairiq/diagnostics")
+    exported = await response.json()
+    records = exported["records"]
+    rooms = [r for rec in records for r in rec.get("rooms") or [] if isinstance(r, dict) and r.get("key") == "bad"]
+    assert any((r.get("mould_protection") or {}).get("source") == "wall_sensor" and r["mould_protection"]["surface_rh"] == 93.0 for r in rooms)
+    assert any(r.get("mould") == {"source": "wall_sensor", "surface_rh": 93.0, "mould_level": "Very high", "fallback": None} for r in rooms)
+    assert "sensor.wand_ecke" not in json.dumps(exported)
+    aioclient_mock.post(f"{HUB}/v1/support/diagnostics", status=200, json={"accepted": True})
+    aioclient_mock.post(f"{HUB}/v1/client-errors", status=200, json={})
+    response = await api.post("/api/freshairiq/support-diagnostics", json={"message": "Bad zeigt 93 % an der Wand"})
+    assert response.status == 200
+    sent = next(call for call in aioclient_mock.mock_calls if str(call[1]).endswith("/v1/support/diagnostics"))
+    raw = gzip.decompress(sent[2]).decode()
+    assert "sensor.wand_ecke" not in raw
+    package = json.loads(raw)["diagnostics"]["records"]
+    hub_rooms = [r for rec in package for r in rec.get("rooms") or [] if isinstance(r, dict)]   # room keys are pseudonymised for the Hub
+    assert all(r.get("key") != "bad" for r in hub_rooms)
+    assert any(r.get("mould") == {"source": "wall_sensor", "surface_rh": 93.0, "mould_level": "Very high", "fallback": None} for r in hub_rooms)
+    assert any((r.get("mould_protection") or {}).get("mould_level") == "Very high" for r in hub_rooms)

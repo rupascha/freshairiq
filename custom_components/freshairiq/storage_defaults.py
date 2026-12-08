@@ -179,6 +179,9 @@ def _room_model_defaults() -> dict[str, Any]:
         "history": {},
         "temperature_points": [],
         "humidity_points": [],
+        # 1.0.1 (#37): hourly surface humidity points and the compact mould exposure (14 days, 24 hours, cold points)
+        "surface_points": [],
+        "mould_exposure": {},
         "recommendation_opportunities": 0,
         "recommendation_followed": 0,
         "recommendation_missed": 0,

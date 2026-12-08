@@ -363,3 +363,83 @@ test('05b: the feedback ID is copied with a confirmation; entry B has no button,
   expect(await copy()).toBe(true);
   await expect.poll(() => card(page).evaluate(c => c.shadowRoot.querySelector('[data-feedback-copy]').textContent)).toBe('Bitte von Hand kopieren: FAIQ-FB-TEST01');
 });
+
+// ---- 1.0.1 (fix): the feedback lock counts down and frees itself – local and server end on one timer; ID, draft, focus
+// and scroll stay; a parallel send of the same entry (409) is named and the draft kept ----
+test('1.0.1: the feedback lock counts down and frees the button by itself; feedback ID, draft, focus and scroll stay', async ({ page }) => {
+  await page.clock.install();
+  const errors = await mount(page);
+  const button = () => card(page).evaluate(c => { const b = c.shadowRoot.getElementById('feedback-send'); return { disabled: b.disabled, text: b.textContent.replace(/\s+/g, ' ').trim() }; });
+  await typeIn(page, 'Erste Meldung');
+  await send(page);
+  await expect.poll(button).toEqual({ disabled: true, text: 'Noch 15 Min. gesperrt' });
+  expect(await result(page)).toContain('FAIQ-FB-TEST01');
+  // a new draft is typed while the lock runs: long enough to scroll, the focus stays in the field
+  await card(page).evaluate(c => { const t = c.shadowRoot.getElementById('feedback-message'); t.focus(); });
+  await page.keyboard.insertText(Array.from({ length: 30 }, (_, i) => `Zeile ${i}`).join('\n'));
+  const scroll = await card(page).evaluate(c => { const t = c.shadowRoot.getElementById('feedback-message'); t.scrollTop = 60; return t.scrollTop; });
+  expect(scroll).toBeGreaterThan(0);
+  await page.clock.runFor(10 * 60e3);
+  expect(await button()).toEqual({ disabled: true, text: 'Noch 5 Min. gesperrt' });
+  // the server reports a later end (another window of the installation): the button follows the later one
+  await page.evaluate(() => { const s = window.__status(1); s.attributes.diagnostics_upload = { feedback_cooldown_until: new Date(Date.now() + 8 * 60e3).toISOString() };
+    const c = document.getElementById('card'); c.hass = { ...c._hass, states: { 'sensor.freshairiq_status': s } }; });
+  await expect.poll(button).toEqual({ disabled: true, text: 'Noch 8 Min. gesperrt' });
+  await page.clock.runFor(7 * 60e3 + 1000);
+  expect(await button()).toEqual({ disabled: true, text: 'Noch 1 Min. gesperrt' });
+  await page.clock.runFor(60e3);
+  expect(await button()).toEqual({ disabled: false, text: 'Meldung senden' });
+  expect(await result(page)).toContain('FAIQ-FB-TEST01');
+  expect(await card(page).evaluate(c => { const t = c.shadowRoot.getElementById('feedback-message');
+    return { start: t.value.slice(0, 7), focused: c.shadowRoot.activeElement === t, scroll: t.scrollTop }; })).toEqual({ start: 'Zeile 0', focused: true, scroll });
+  expect(await sends(page)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('1.0.1: a feedback already on its way for this entry (409) is named; the draft stays and a later send works', async ({ page }) => {
+  const errors = await mount(page);
+  await typeIn(page, 'Doppelt gesendet');
+  await page.evaluate(() => { const e = new Error('409'); e.status_code = 409; e.body = JSON.stringify({ accepted: false, reason: 'feedback_in_progress', error: 'Feedback wird bereits gesendet.' }); window.__reply = e; });
+  await send(page);
+  await expect.poll(() => result(page)).toBe('Feedback wird bereits gesendet. Dein Text bleibt erhalten.');
+  expect(await box(page)).toBe('Doppelt gesendet');
+  expect(await card(page).evaluate(c => c.shadowRoot.getElementById('feedback-send').disabled)).toBe(false);
+  await page.evaluate(() => { window.__reply = { feedback_id: 'FAIQ-FB-OK', accepted: true }; });
+  await send(page);
+  await expect.poll(() => result(page)).toContain('FAIQ-FB-OK');
+  expect(await box(page)).toBe('');
+  expect(errors).toEqual([]);
+});
+
+// 1.0.1 (fix): the lock comes from a second window through the live update into the already open support window – it is
+// taken over, counts down on the shared timer and frees the button at the end; ID, draft, focus and scroll stay
+test('1.0.1: a feedback lock sent by a second window counts down in the open window and frees the button by itself', async ({ page }) => {
+  await page.clock.install();
+  const errors = await mount(page);
+  const button = () => card(page).evaluate(c => { const b = c.shadowRoot.getElementById('feedback-send'); return { disabled: b.disabled, text: b.textContent.replace(/\s+/g, ' ').trim() }; });
+  // an earlier feedback of this window: its ID stays, its lock has run out
+  await typeIn(page, 'Erste Meldung');
+  await send(page);
+  await expect.poll(() => result(page)).toContain('FAIQ-FB-TEST01');
+  await page.clock.runFor(15 * 60e3 + 1000);
+  expect(await button()).toEqual({ disabled: false, text: 'Meldung senden' });
+  await card(page).evaluate(c => c.shadowRoot.getElementById('feedback-message').focus());
+  await page.keyboard.insertText(Array.from({ length: 30 }, (_, i) => `Zeile ${i}`).join('\n'));
+  const scroll = await card(page).evaluate(c => { const t = c.shadowRoot.getElementById('feedback-message'); t.scrollTop = 60; return t.scrollTop; });
+  expect(scroll).toBeGreaterThan(0);
+  // the second window sends: the live update carries the server's lock – only the open views are patched
+  await page.evaluate(() => { window.__n += 1; const s = window.__status(window.__n); s.attributes.diagnostics_upload = { feedback_cooldown_until: new Date(Date.now() + 15 * 60e3).toISOString() };
+    const c = document.getElementById('card'); c._renderSpy = 0; const full = c._render.bind(c); c._render = (...a) => { c._renderSpy += 1; return full(...a); };
+    c.hass = { ...c._hass, states: { 'sensor.freshairiq_status': s } }; });
+  await expect.poll(button).toEqual({ disabled: true, text: 'Noch 15 Min. gesperrt' });
+  expect(await card(page).evaluate(c => c._renderSpy)).toBe(0);   // the live path, not a new drawing
+  await page.clock.runFor(14 * 60e3 + 1000);
+  expect(await button()).toEqual({ disabled: true, text: 'Noch 1 Min. gesperrt' });
+  await page.clock.runFor(60e3);
+  expect(await button()).toEqual({ disabled: false, text: 'Meldung senden' });
+  expect(await card(page).evaluate(c => { const t = c.shadowRoot.getElementById('feedback-message');
+    return { start: t.value.slice(0, 7), focused: c.shadowRoot.activeElement === t, scroll: t.scrollTop, id: c.shadowRoot.getElementById('feedback-result').textContent.includes('FAIQ-FB-TEST01') }; }))
+    .toEqual({ start: 'Zeile 0', focused: true, scroll, id: true });
+  expect(await sends(page)).toBe(1);
+  expect(errors).toEqual([]);
+});

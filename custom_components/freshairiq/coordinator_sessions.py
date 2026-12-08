@@ -423,7 +423,7 @@ class SessionFinishMixin:
         mem["session_result_ml"] = session_removed
         source_contaminated = bool(mem.get("session_moisture_source_detected"))
         reference_moisture_reversal = bool(mem.get("session_reference_moisture_reversal"))
-        cover_session = cover_guard.verdict(mem, float(self.options.get("cover_learning_max_closed_percent", 20.0) or 20.0))
+        cover_session = cover_guard.verdict(mem, cover_guard.learning_limit(self.options))
         cover_learning_blocked = bool(cover_session["blocked"])
         mem["session_cover_learning_blocked"] = cover_learning_blocked
         # issue #34: a dehumidifier run during the airing distorts its measured exchange

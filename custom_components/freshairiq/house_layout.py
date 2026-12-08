@@ -424,6 +424,21 @@ def migrate(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
     return normalise(raw), None
 
 
+def submission_error(raw: Any) -> str | None:
+    """Why a submitted document must not be normalised at all: an unknown schema version or a broken collection would
+    otherwise become an empty v1 layout and replace the stored rooms (a missing version is v1, as when stored)."""
+    if not isinstance(raw, dict):
+        return "E_SCHEMA"
+    if raw.get("schema_version", SCHEMA_VERSION) != SCHEMA_VERSION:
+        return "E_SCHEMA_VERSION"
+    if "building" in raw and not isinstance(raw["building"], dict):
+        return "E_SCHEMA_STRUCTURE"
+    for key in ("floors", "rooms", "openings", "connections", "shading"):
+        if key in raw and not (isinstance(raw[key], list) and all(isinstance(item, dict) for item in raw[key])):
+            return "E_SCHEMA_STRUCTURE"
+    return None
+
+
 def _issue(code: str, kind: str, ident: str, index: int | None = None) -> dict[str, Any]:
     issue: dict[str, Any] = {"code": code, "object": kind, "id": ident}
     if index is not None:

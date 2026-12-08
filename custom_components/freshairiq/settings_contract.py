@@ -60,6 +60,15 @@ NATIVE_OPTION_KEYS = frozenset({
 })
 
 
+# "Standardwerte wiederherstellen" resets model and comfort values only: what a user assigned (sensors, people, notification
+# targets, room links, the automation lock) and what a user decided (diagnostics consent) is no default value and stays.
+RESET_PROTECTED_OPTION_KEYS = frozenset({
+    "adult_presence_entities", "child_presence_entities", "presence_sensor_entities", "pet_safe_presence_entities",
+    "adult_occupants", "child_occupants", "adult_resident_names", "child_resident_names", "resident_room_profiles",
+    "notification_targets", "notification_room_keys", "automation_lock_entity", "cross_ventilation_pairs",
+    "cross_zone_connections", "diagnostics_consent", "diagnostics_reporting_mode", "diagnostics_include_client_context",
+})
+
 def native_option_key(key: str) -> str:
     """Return a canonical native option key or fail fast for drift/typos.
 

@@ -1,12 +1,17 @@
 """Options-flow settings steps: areas, thresholds, model, profile, residents, forecast, air quality, energy and notifications."""
 from __future__ import annotations
 
+from typing import Any
 
 import voluptuous as vol
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_LEVELS,
+    CONF_OUTDOOR_PM25_ENTITY,
+    CONF_POLLEN_ENTITY,
+    CONF_ROOM_MOLD_INDICATOR,
+    CONF_ROOM_WALL_TEMPERATURES,
     CONF_ROOM_DISABLED_GOALS,
     CONF_ROOM_FLOOR,
     CONF_ROOM_GOAL_PRIORITIES,
@@ -18,6 +23,7 @@ from .const import (
 )
 from .config_flow_fields import (
     _HEATING_LABELS_DE,
+    _degrees,
     _HEATING_LABELS_EN,
     _PROFILE_LABELS_DE,
     _PROFILE_LABELS_EN,
@@ -40,6 +46,7 @@ from .config_flow_goals import (
 from . import cross_pairs
 from .config_flow_rooms import _flatten_sections
 from .config_flow_schemas import (
+    AIR_QUALITY_SENSORS,
     _air_quality_schema,
     _building_schema,
     _cross_ventilation_schema,
@@ -47,7 +54,8 @@ from .config_flow_schemas import (
     _energy_details_schema,
     _energy_system_schema,
     _forecast_schema,
-    _model_schema,
+    _house_page_schema,
+    _shading_schema,
     _notification_schema,
     _profile_details_schema,
     _profile_schema,
@@ -60,7 +68,9 @@ from .config_flow_schemas import (
 from .notifications import _all_notification_targets, _send_targets
 from .actuator_control import AUTOMATION_LOCK_DOMAINS, lock_entities
 from .settings_contract import native_option_key
+from .climate_sources import entity_ids
 from .validation import option_relationship_error
+from .room_close_strategy import room_temperature_limit
 
 # v0.26.6.1 (#25): what is wrong with a cross-ventilation pair, in the user's language (shared with the repair notice)
 
@@ -147,9 +157,15 @@ class OptionsSettingsMixin:
         # therefore become the form keys, while stored level ids stay unchanged.
         keys = _level_form_keys(levels, _flow_language(self.hass))
         if user_input is not None:
-            self._working_data[CONF_LEVELS] = _reorder_levels(levels, keys, user_input)
+            # the positions belong to the areas the form showed (by their stored id, also when two show the same name);
+            # an area added meanwhile stays behind them
+            current = levels
+            keys = {level: key for level, key in (getattr(self, "_level_keys_shown", None) or keys).items() if level in current}
+            levels = list(keys)
+            self._working_data[CONF_LEVELS] = _reorder_levels(levels, keys, user_input) + [level for level in current if level not in keys]
             self._persist_working_state()
             return await self.async_step_levels()
+        self._level_keys_shown = keys
         fields = {
             vol.Required(keys[level], default=idx): _number(
                 1, max(len(levels), 1), 1
@@ -167,16 +183,24 @@ class OptionsSettingsMixin:
         levels = list(self._working_data.get(CONF_LEVELS, []))
         used = {str(r.get(CONF_ROOM_FLOOR, "")) for r in self._rooms()}
         removable = [x for x in levels if x not in used]
+        errors = {}
+        if user_input is not None and "name" not in user_input:
+            return await self.async_step_levels()
         if user_input is not None:
             name = user_input.get("name")
-            self._working_data[CONF_LEVELS] = [x for x in levels if x != name]
-            self._persist_working_state()
-            return await self.async_step_levels()
+            # checked against the stored state of now: a room assigned to the area meanwhile keeps it
+            if name in removable:
+                self._working_data[CONF_LEVELS] = [x for x in levels if x != name]
+                self._persist_working_state()
+                return await self.async_step_levels()
+            errors["base"] = "level_in_use" if name in levels else "level_missing"
         opts = [{"value": x, "label": _level_label(x, _flow_language(self.hass))} for x in removable]
+        if not opts and errors:   # refused while no area is free any more: the reason is shown, sending leads back
+            return self.async_show_form(step_id="level_remove", errors=errors, data_schema=vol.Schema({}))
         if not opts:
             return await self.async_step_levels()
         return self.async_show_form(
-            step_id="level_remove",
+            step_id="level_remove", errors=errors,
             data_schema=vol.Schema(
                 {
                     vol.Required("name"): selector.SelectSelector(
@@ -239,24 +263,47 @@ class OptionsSettingsMixin:
             }),
         )
 
-    async def async_step_model(self, user_input=None):
+    def _house_placeholders(self, page: str) -> dict[str, str]:
+        """What a house page needs to say beside its fields: rooms with their own value, sources, missing data."""
+        de = _is_de(_flow_language(self.hass))
+        if page == "closing":
+            own = [f"{room.get(CONF_ROOM_NAME, room['key'])} {_degrees(limit, de)}" for room in self._rooms() if (limit := room_temperature_limit(room)) is not None]
+            return {"room_overrides": ", ".join(own) if own else _txt(_flow_language(self.hass), "keiner", "none")}
+        if page == "mould":
+            walls = [room.get(CONF_ROOM_NAME, room["key"]) for room in self._rooms() if room.get(CONF_ROOM_WALL_TEMPERATURES)]
+            surface = [room.get(CONF_ROOM_NAME, room["key"]) for room in self._rooms() if room.get(CONF_ROOM_MOLD_INDICATOR) and not room.get(CONF_ROOM_WALL_TEMPERATURES)]
+            none = _txt(_flow_language(self.hass), "keiner", "none")
+            return {"wall_rooms": ", ".join(walls) or none, "surface_rooms": ", ".join(surface) or none}
+        return {}
+
+    async def _async_house_page(self, page: str, user_input: Any, back: Any):
+        """One house page: its groups are validated with every other stored value and saved on their own."""
         self._ensure_working_copy()
+        shown, errors = self._working_options, {}
         if user_input is not None:
             submitted = _flatten_sections(user_input)
             candidate = {**self._working_options, **submitted}
             relation_error = option_relationship_error(candidate)
-            if relation_error:
-                return self.async_show_form(
-                    step_id="model",
-                    data_schema=_model_schema(candidate),
-                    errors={"base": relation_error},
-                )
-            self._working_options.update(submitted)
-            self._persist_working_state()
-            return await self.async_step_ventilation_settings()
-        return self.async_show_form(
-            step_id="model", data_schema=_model_schema(self._working_options)
-        )
+            if not relation_error:
+                self._working_options.update(submitted)
+                self._persist_working_state()
+                return await back()
+            shown, errors = candidate, {"base": relation_error}
+        return self.async_show_form(step_id=page, data_schema=_house_page_schema(page, shown), errors=errors,
+                                    description_placeholders=self._house_placeholders(page))
+
+    async def async_step_closing(self, user_input=None):
+        """Lüften & Schließen · house standard: humidity goals, the temperature limit, durations and repeats."""
+        return await self._async_house_page("closing", user_input, self.async_step_ventilation_settings)
+
+    async def async_step_mould(self, user_input=None):
+        return await self._async_house_page("mould", user_input, self.async_step_init)
+
+    async def async_step_learning(self, user_input=None):
+        return await self._async_house_page("learning", user_input, self.async_step_data_learning_settings)
+
+    async def async_step_model(self, user_input=None):
+        return await self._async_house_page("model", user_input, self.async_step_init)
 
     async def async_step_recommendation_priorities(self, user_input=None):
         """Choose a room and edit its recommendation-goal ranking centrally."""
@@ -321,7 +368,7 @@ class OptionsSettingsMixin:
                 self._working_options.update(dict(user_input))
                 self._working_options.update(values)
                 self._persist_working_state()
-                return await self.async_step_ventilation_settings()
+                return await self.async_step_air_quality_settings()
         room_keys = ", ".join(
             f"{room.get(CONF_ROOM_NAME, room['key'])} = {room['key']}"
             for room in self._rooms()
@@ -356,7 +403,7 @@ class OptionsSettingsMixin:
             return await self.async_step_ventilation_settings()
         if user_input is not None:
             self._working_options.update(dict(user_input))
-            self._persist_working_state()
+            self._persist_working_state(depends=("operating_profile",))
             return await self.async_step_ventilation_settings()
         return self.async_show_form(
             step_id="profile_details",
@@ -470,16 +517,50 @@ class OptionsSettingsMixin:
             step_id="forecast", data_schema=_forecast_schema(self._working_options)
         )
 
+    def _air_quality_missing(self, options: dict[str, Any], data: dict[str, Any]) -> str:
+        """Enabled outdoor checks without their sensor (chosen on the same page, right above the block)."""
+        de = _is_de(_flow_language(self.hass))
+        missing = []
+        if options.get("outdoor_pm25_enabled", True) and not data.get(CONF_OUTDOOR_PM25_ENTITY):
+            missing.append("Feinstaub-Sperre ohne Außen-PM2,5-Sensor" if de else "fine dust block without an outdoor PM2.5 sensor")
+        if options.get("pollen_enabled") and not data.get(CONF_POLLEN_ENTITY):
+            missing.append("Pollen-Sperre ohne Pollen-Sensor" if de else "pollen block without a pollen sensor")
+        if not missing:
+            return ""
+        return ("Fehlt: " if de else "Missing: ") + "; ".join(missing) + (" – den Sensor unter „Außenluft“ wählen." if de else " – choose the sensor under “Outdoor air”.")
+
     async def async_step_air_quality(self, user_input=None):
+        self._ensure_working_copy()
+        shown, shown_data, errors = self._working_options, self._working_data, {}
+        if user_input is not None:
+            submitted = _flatten_sections(user_input)
+            sensors = {key: submitted.pop(key) for key in AIR_QUALITY_SENSORS if key in submitted}
+            candidate = {**self._working_options, **submitted}
+            relation_error = option_relationship_error(candidate)
+            if not relation_error:
+                self._working_options.update(submitted)
+                for key, value in sensors.items():   # entry data, as before; an emptied picker removes the sensor
+                    if entity_ids(value):
+                        self._working_data[key] = value
+                    else:
+                        self._working_data.pop(key, None)
+                self._persist_working_state()
+                return await self.async_step_air_quality_settings()
+            shown, shown_data, errors = candidate, {**self._working_data, **sensors}, {"base": relation_error}
+        return self.async_show_form(
+            step_id="air_quality",
+            data_schema=_air_quality_schema(shown, shown_data), errors=errors,
+            description_placeholders={"missing": self._air_quality_missing(shown, shown_data)},
+        )
+
+    async def async_step_shading(self, user_input=None):
+        """Sun protection with covers (Geräte & Automationen)."""
         self._ensure_working_copy()
         if user_input is not None:
             self._working_options.update(dict(user_input))
             self._persist_working_state()
-            return await self.async_step_ventilation_settings()
-        return self.async_show_form(
-            step_id="air_quality",
-            data_schema=_air_quality_schema(self._working_options),
-        )
+            return await self.async_step_devices_settings()
+        return self.async_show_form(step_id="shading", data_schema=_shading_schema(self._working_options))
 
     async def async_step_energy(self, user_input=None):
         self._ensure_working_copy()
@@ -494,8 +575,8 @@ class OptionsSettingsMixin:
     async def async_step_energy_details(self, user_input=None):
         if user_input is not None:
             self._working_options.update(dict(user_input))
-            self._persist_working_state()
-            return await self.async_step_notification_energy_settings()
+            self._persist_working_state(depends=("heating_system",))
+            return await self.async_step_init()
         return self.async_show_form(
             step_id="energy_details",
             data_schema=_energy_details_schema(self._working_options),
@@ -532,13 +613,22 @@ class OptionsSettingsMixin:
                 return self.async_show_form(
                     step_id="notifications",
                     data_schema=_notification_schema(self.hass, self._working_options, self._rooms()),
-                    errors=errors,
+                    errors=errors, description_placeholders={"missing": self._notification_missing()},
                 )
-            return await self.async_step_notification_energy_settings()
+            return await self.async_step_init()
         return self.async_show_form(
             step_id="notifications",
             data_schema=_notification_schema(self.hass, self._working_options, self._rooms()),
+            description_placeholders={"missing": self._notification_missing()},
         )
+
+    def _notification_missing(self) -> str:
+        """Notifications switched on without any target to reach."""
+        options = {**DEFAULT_OPTIONS, **self._working_options}
+        if not options.get("notifications_enabled") or _all_notification_targets(options):
+            return ""
+        return _txt(_flow_language(self.hass), "Fehlt: Benachrichtigungen sind an, aber es ist noch kein Ziel gewählt.",
+                    "Missing: notifications are on, but no target is selected yet.")
 
     async def async_step_automation_lock(self, user_input=None):
         """0.26.7.0: optional entities that pause every automatic device action (e.g. holidays).
@@ -554,7 +644,7 @@ class OptionsSettingsMixin:
             self._working_options[key] = lock_entities(user_input.get(key)) or None
             self._working_options[pause] = bool(user_input.get(pause, False))
             self._persist_working_state()
-            return await self.async_step_notification_energy_settings()
+            return await self.async_step_devices_settings()
         current = lock_entities(self._working_options.get(key))
         return self.async_show_form(
             step_id="automation_lock",

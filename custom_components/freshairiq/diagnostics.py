@@ -28,6 +28,7 @@ from .const import DIAGNOSTICS_SCHEMA_VERSION
 from .diagnostic_transport import normalise_resident_names
 from .export_zip import export_filename, zip_json_document
 from .support_incident import build_support_incident
+from .surface_source import diagnostic_summary as mould_diagnostics
 # The recorder is split into the diagnostics_* modules; every name that used to live here
 # stays importable from this module.
 from .diagnostics_limits import DIAGNOSTICS_IDENTITY_SCHEMA_VERSION, DIAGNOSTICS_IDENTITY_FILENAME, DIAGNOSTICS_CLIENTS_FILENAME, DIAGNOSTICS_MAX_CLIENTS, DIAGNOSTICS_RETENTION_DAYS, DIAGNOSTICS_INTERVAL_SECONDS, DIAGNOSTICS_IDLE_INTERVAL_SECONDS, DIAGNOSTICS_ACTIVE_INTERVAL_SECONDS, DIAGNOSTICS_MAX_EXPORT_RECORDS, DIAGNOSTICS_MAX_EXPORT_BYTES, DIAGNOSTICS_MAX_TOTAL_BYTES  # noqa: F401 - re-exported
@@ -562,7 +563,7 @@ class FreshAirIQSupportDiagnosticsView(HomeAssistantView):
             else:
                 detail = type(err).__name__
             return self.json({"error": "support_upload_failed", "detail": detail, "error_code": "FAIQ-SUPPORT-UPLOAD-001"}, status_code=502)
-        status = 429 if result.get("reason") == "cooldown" else 200
+        status = {"cooldown": 429, "support_in_progress": 409}.get(result.get("reason"), 200)
         return self.json(result, status_code=status)
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
@@ -584,7 +585,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Any) ->
             "co2", "co2_available", "surface_rh", "mould_level", "action", "active",
             "ventilation_type", "mechanical_exhaust_active", "goal_state", "comfort_target_c",
             "comfort_target_source", "learning_status", "learning_samples",
-        )} | {"surface_rh_source": room.get("surface_rh_source") or "internal_estimate"})
+        )} | {"surface_rh_source": room.get("surface_rh_source") or "internal_estimate",
+              # 1.0.1 (#37): value, level and source of the mould protection really used (no entity ids)
+              "mould_protection": mould_diagnostics(room["mould_protection"]) if isinstance(room.get("mould_protection"), dict) else None})
     return {
         "freshairiq_version": getattr(coordinator, "version", None) or getattr(coordinator, "integration_version", None),
         "diagnostics_schema_version": DIAGNOSTICS_SCHEMA_VERSION,

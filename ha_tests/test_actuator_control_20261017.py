@@ -9,6 +9,8 @@ door is open. Rooms without these options are never touched.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+
+import pytest
 from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import async_mock_service
@@ -78,7 +80,7 @@ def test_room_form_keeps_and_validates_the_control_settings() -> None:
 async def test_edit_room_saves_the_automation_section(hass) -> None:
     entry = opt._entry(rooms=[opt._room(contacts=[WINDOW])])
     entry.add_to_hass(hass)
-    result = await opt._open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await opt._open(hass, entry, "rooms", "edit_room_select")
     result = await opt._submit(hass, result, {"room": "wohnzimmer"})
     assert result["step_id"] == "edit_room"
     assert "automation" in {str(k) for k in result["data_schema"].schema}
@@ -235,3 +237,90 @@ async def test_unavailable_devices_and_failing_services(hass) -> None:
     assert controller._memory["covers"][COVER]["follow_active"] is True
     assert controller._cover_view("cover.missing", False).available is False
     await _unload(hass, entry)
+
+
+# ---- 1.1.0: an inherited cover direction stays inherited when another page of the room is saved ----
+@pytest.mark.parametrize(("house", "position"), [("open", 100), ("closed", 0)])   # both directions: the cover is closed
+async def test_a_saved_wall_sensor_keeps_the_inherited_cover_direction(hass, house, position) -> None:
+    calls = _services(hass)
+    _set_sources(hass, "wohnzimmer")
+    hass.states.async_set(DOOR, "closed")
+    hass.states.async_set("sensor.wz_wand", "16", {"unit_of_measurement": "°C"})
+    hass.states.async_set(COVER, "open" if house == "open" else "closed", {"current_position": position, "supported_features": 15})
+    hass.states.async_set(DOOR_COVER, "open", {"current_position": 100 if house == "closed" else 0, "supported_features": 15})
+    entry = await _setup(hass, _entry(rooms=[_cover_room()], options={**DEFAULT_OPTIONS, "cover_position_zero_means": house}))
+    page = await opt._submit(hass, await opt._open(hass, entry, "rooms", "room_select"), {"room": "wohnzimmer"})
+    page = await opt._submit(hass, page, {"next_step_id": "room_mould"})
+    await opt._submit(hass, page, {"mould": {"wall_temperature_sensors": ["sensor.wz_wand"]}})
+    await hass.async_block_till_done()
+    assert "cover_position_zero_means" not in entry.data["rooms"][0]
+    await _state(hass, WINDOW, "on")
+    assert _calls(calls["open_cover"]) == [(COVER, None)]                             # the closed cover opens with the window
+    await _unload(hass, entry)
+
+
+# ---- 1.1.0: a fan FreshAirIQ switched on itself is released when its room goes – also across a reload or a restart ----
+async def _running_fan_room(hass, *, extra_rooms=(), shared=False):
+    calls = _services(hass)
+    _set_sources(hass, "wohnzimmer", "bad")
+    hass.states.async_set(FAN, "off")
+    bath = {**_room("bad", "Bad"), CONF_ROOM_EXHAUST_FAN: [FAN], CONF_ROOM_EXHAUST_FAN_CONTROL: "moisture_source", CONF_ROOM_EXHAUST_FAN_FOLLOW_UP: 0}
+    rooms = [bath, *extra_rooms]
+    entry = await _setup(hass, _entry(rooms=rooms))
+    coordinator = entry.runtime_data
+    coordinator.data["rooms"]["bad"]["moisture_source_active"] = True
+    if shared:
+        coordinator.data["rooms"]["wohnzimmer"]["moisture_source_active"] = True
+    coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+    assert _calls(calls["turn_on"])[-1] == ([FAN], None)
+    hass.states.async_set(FAN, "on")
+    await hass.async_block_till_done()
+    return calls, entry
+
+
+async def test_removing_the_room_in_the_options_switches_its_own_fan_off(hass, hass_storage) -> None:
+    calls, entry = await _running_fan_room(hass, extra_rooms=[_room()])
+    result = await opt._open(hass, entry, "rooms", "remove_room")
+    await opt._submit(hass, result, {"room": "bad", "confirm": True})
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert ([FAN], None) in _calls(calls["turn_off"])
+    await _unload(hass, entry)
+    assert hass_storage[f"freshairiq.actuators.{entry.entry_id}"]["data"]["fans"]["bad"]["owned"] is False
+
+
+async def test_removing_the_room_sub_entry_switches_its_own_fan_off(hass) -> None:
+    calls, entry = await _running_fan_room(hass, extra_rooms=[_room()])
+    subentry = next(s for s in entry.subentries.values() if s.unique_id == "room:bad")
+    hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert ([FAN], None) in _calls(calls["turn_off"])
+    await _unload(hass, entry)
+
+
+async def test_after_a_restart_only_the_fans_freshairiq_started_are_released(hass, hass_storage) -> None:
+    calls = _services(hass)
+    _set_sources(hass, "wohnzimmer")
+    for fan in (FAN, "switch.kueche_luefter", "switch.wc_luefter"):
+        hass.states.async_set(fan, "on")
+    lock = "input_boolean.wz_sperre"
+    hass.states.async_set(lock, "on")
+    shared = {**_room(), CONF_ROOM_EXHAUST_FAN: ["switch.wc_luefter"], CONF_ROOM_EXHAUST_FAN_CONTROL: "moisture_source", "exhaust_fan_external_lock": lock}
+    entry = _entry(rooms=[shared])
+    hass_storage[f"freshairiq.actuators.{entry.entry_id}"] = {"version": 1, "key": f"freshairiq.actuators.{entry.entry_id}", "data": {"covers": {}, "fans": {
+        "bad": {"owned": True, "owned_fans": [FAN], "command": "on"},                  # removed while FreshAirIQ ran it
+        "kueche": {"owned": False, "command": "off"},                                   # switched on by hand
+        "wc": {"owned": True, "owned_fans": ["switch.wc_luefter"], "command": "on"},    # still used by a locked room
+    }}}
+    entry = await _setup(hass, entry)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    off = [entity for call in calls["turn_off"] for entity in call.data["entity_id"]]
+    assert FAN in off and "switch.kueche_luefter" not in off and "switch.wc_luefter" not in off
+    await _unload(hass, entry)
+    fans = hass_storage[f"freshairiq.actuators.{entry.entry_id}"]["data"]["fans"]
+    assert fans["bad"]["owned"] is False and fans["wc"]["deferred_off"] == ["switch.wc_luefter"] and fans["kueche"]["owned"] is False

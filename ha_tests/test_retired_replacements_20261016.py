@@ -134,26 +134,39 @@ async def _all_native_forms(hass) -> dict[str, list]:
         forms[name] = result
         return result
 
-    for leaf in ("outdoor", "building", "residents", "levels"):
+    # 1.1.0: every page in its place of the reorganised settings
+    await render("outdoor", "outdoor")
+    for leaf in ("building", "residents", "levels"):
         await render(leaf, "home_setup", leaf)
-    for leaf in ("profile", "forecast", "air_quality", "cross_ventilation", "recommendation_priorities", "threshold", "model"):
+    for leaf in ("closing", "profile", "forecast", "recommendation_priorities", "threshold"):
         await render(leaf, "ventilation_settings", leaf)
+    for leaf in ("mould", "model"):
+        await render(leaf, leaf)
+    for leaf in ("air_quality", "cross_ventilation"):
+        await render(leaf, "air_quality_settings", leaf)
+    for leaf in ("shading", "automation_lock"):
+        await render(leaf, "devices_settings", leaf)
     await render("profile_details", "ventilation_settings", "profile", submit={"operating_profile": "summer_cooling"})
     await render("threshold_percent", "ventilation_settings", "threshold", submit={"threshold_mode": "percent_total_water"})
     await render("threshold_fixed", "ventilation_settings", "threshold", submit={"threshold_mode": "fixed_ml"})
     # The ranking page is reached by choosing the room on the priorities page.
     result = await _open(hass, entry, "ventilation_settings", "recommendation_priorities")
     forms["recommendation_priority_order"] = await _submit(hass, result, {"room": "wohnzimmer"})
-    # Test note (0.26.7.0, owner request: optional global automation lock): its own page in this menu
-    for leaf in ("notifications", "energy", "automation_lock"):
-        await render(leaf, "notification_energy_settings", leaf)
+    for leaf in ("notifications", "energy"):
+        await render(leaf, leaf)
     for system in ("heat_pump", "gas", "oil", "district_heating", "electric"):
-        await render(f"energy_details:{system}", "notification_energy_settings", "energy", submit={"heating_system": system})
-    for leaf in ("statistics", "diagnostics_sharing"):
+        await render(f"energy_details:{system}", "energy", submit={"heating_system": system})
+    for leaf in ("statistics", "learning", "diagnostics_sharing"):
         await render(leaf, "data_learning_settings", leaf)
-    await render("add_room", "home_setup", "rooms", "add_room")
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    await render("add_room", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     forms["edit_room"] = await _submit(hass, result, {"room": "wohnzimmer"})
+    # the room pages, each opened directly from the room's menu
+    for page in ("room_basics", "room_ventilation", "room_mould", "room_openings", "room_devices"):
+        result = await _open(hass, entry, "rooms", "room_select")
+        result = await _submit(hass, result, {"room": "wohnzimmer"})
+        assert result["step_id"] == "room_menu"
+        forms[page] = await _submit(hass, result, {"next_step_id": page})
     return forms
 
 
@@ -250,12 +263,12 @@ async def test_only_room_topology_changes_reload_the_entry(hass) -> None:
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
         # existing-room edit (key kept): no reload
-        result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+        result = await _open(hass, entry, "rooms", "edit_room_select")
         result = await _submit(hass, result, {"room": "a"})
         result = await _submit(hass, result, _room_input("A", "a", volume=60.0))
         assert result["step_id"] == "rooms"
         # reorder: no reload
-        result = await _open(hass, entry, "home_setup", "rooms", "sort_rooms")
+        result = await _open(hass, entry, "rooms", "sort_rooms")
         await _submit(hass, result, {"room_position_1": "b", "room_position_2": "a"})
         # plain option page: no reload
         result = await _open(hass, entry, "ventilation_settings", "forecast")
@@ -266,14 +279,14 @@ async def test_only_room_topology_changes_reload_the_entry(hass) -> None:
         assert entry.data["rooms"][1]["volume"] == 60.0
 
         # add room: structural, reload once at the end of the wizard
-        result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+        result = await _open(hass, entry, "rooms", "add_room")
         result = await _submit(hass, result, _room_input("C", "c"))
         assert result["step_id"] == "rooms"
         reload.assert_called_once_with(entry.entry_id)
 
         # delete room: structural, reload
         reload.reset_mock()
-        result = await _open(hass, entry, "home_setup", "rooms", "remove_room")
+        result = await _open(hass, entry, "rooms", "remove_room")
         await _submit(hass, result, {"room": "c", "confirm": True})
         reload.assert_called_once_with(entry.entry_id)
 
@@ -320,7 +333,7 @@ async def test_existing_room_edit_is_applied_live_without_reload(hass) -> None:
     assert DOOR not in coordinator._contact_entities
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
-        result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+        result = await _open(hass, entry, "rooms", "edit_room_select")
         result = await _submit(hass, result, {"room": "wohnzimmer"})
         assert result["step_id"] == "edit_room"
         result = await _submit(hass, result, {
@@ -373,11 +386,11 @@ async def test_saving_native_pages_writes_only_contract_option_keys(hass) -> Non
 
     for path, data in (
         (("ventilation_settings", "forecast"), {"forecast_horizon_min": 10}),
-        (("ventilation_settings", "air_quality"), {}),
-        (("ventilation_settings", "cross_ventilation"), {}),
+        (("air_quality_settings", "air_quality"), {"outdoor_air": {}, "co2_limits": {}, "indoor_air": {}}),
+        (("air_quality_settings", "cross_ventilation"), {}),
         (("home_setup", "building"), {}),
         (("data_learning_settings", "diagnostics_sharing"), {}),
-        (("notification_energy_settings", "notifications"), {"test_notification_now": False}),
+        (("notifications",), {"test_notification_now": False}),
     ):
         result = await _open(hass, entry, *path)
         await _submit(hass, result, data)
@@ -414,16 +427,18 @@ async def test_outdoor_base_data_is_edited_natively_and_stored_in_entry_data(has
     """Replaces test_base_data_surface_parity."""
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "outdoor")
-    assert set(_keys(result)) == {
-        CONF_OUTDOOR_WEATHER, CONF_OUTDOOR_TEMPERATURE, CONF_OUTDOOR_HUMIDITY, CONF_POLLEN_ENTITY, CONF_OUTDOOR_PM25_ENTITY,
-    }
-    result = await _submit(hass, result, {
-        CONF_OUTDOOR_WEATHER: "weather.other",
-        CONF_POLLEN_ENTITY: ["sensor.pollen_birch", "sensor.pollen_grass"],
-        CONF_OUTDOOR_PM25_ENTITY: ["sensor.outdoor_pm25"],
-    })
-    assert result["step_id"] == "home_setup"
+    result = await _open(hass, entry, "outdoor")
+    # 1.1.0: the PM2.5 and pollen sensors are chosen beside their blocks and limits (air quality), still as entry data
+    assert set(_keys(result)) == {CONF_OUTDOOR_WEATHER, CONF_OUTDOOR_TEMPERATURE, CONF_OUTDOOR_HUMIDITY}
+    result = await _submit(hass, result, {CONF_OUTDOOR_WEATHER: "weather.other"})
+    assert result["step_id"] == "init"
+    assert entry.data[CONF_OUTDOOR_WEATHER] == "weather.other"
+    result = await _open(hass, entry, "air_quality_settings", "air_quality")
+    sections = {str(k): v for k, v in result["data_schema"].schema.items()}
+    assert [str(k) for k in sections["outdoor_air"].schema.schema][:4] == [CONF_OUTDOOR_PM25_ENTITY, "outdoor_pm25_enabled", "outdoor_pm25_max", CONF_POLLEN_ENTITY]
+    result = await _submit(hass, result, {"outdoor_air": {CONF_POLLEN_ENTITY: ["sensor.pollen_birch", "sensor.pollen_grass"], CONF_OUTDOOR_PM25_ENTITY: ["sensor.outdoor_pm25"]},
+                                          "co2_limits": {}, "indoor_air": {}})
+    assert result["step_id"] == "air_quality_settings"
     assert entry.data[CONF_OUTDOOR_WEATHER] == "weather.other"
     assert entry.data[CONF_POLLEN_ENTITY] == ["sensor.pollen_birch", "sensor.pollen_grass"]
     assert entry.data[CONF_OUTDOOR_PM25_ENTITY] == ["sensor.outdoor_pm25"]
@@ -443,8 +458,8 @@ async def test_room_forms_expose_every_core_room_field(hass, fast_commit_sleep) 
     """Replaces test_room_core_fields_exist_on_both_surfaces."""
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    add = await _open(hass, entry, "home_setup", "rooms", "add_room")
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    add = await _open(hass, entry, "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     edit = await _submit(hass, result, {"room": "wohnzimmer"})
     create = await _start(hass, entry, "create_room")  # native room subentry
     for form in (add, edit, create):
@@ -459,12 +474,12 @@ async def test_native_room_features_are_all_reachable(hass) -> None:
     """Replaces test_settings_ui_exposes_native_room_features."""
     entry = _entry(rooms=[_room(contacts=[WINDOW])])
     entry.add_to_hass(hass)
-    rooms_menu = await _open(hass, entry, "home_setup", "rooms")
+    rooms_menu = await _open(hass, entry, "rooms")
     assert {"add_room", "edit_room_select", "sort_rooms", "remove_room"} <= set(rooms_menu["menu_options"])
     levels = await _open(hass, entry, "home_setup", "levels")
     assert levels["step_id"] == "levels"
 
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     edit = await _submit(hass, result, {"room": "wohnzimmer"})
     assert {"temperature", "humidity", "contacts", "contact_mode", "volume", "length", "width", "height", "co2",
             CONF_ROOM_MOISTURE_SOURCES} <= set(_keys(edit))
@@ -479,7 +494,7 @@ async def test_room_form_offers_every_moisture_source_with_translated_labels(has
     """Replaces test_all_requested_moisture_sources_are_offered."""
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    form = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    form = await _open(hass, entry, "rooms", "add_room")
     picker = _field(form, CONF_ROOM_MOISTURE_SOURCES)
     assert isinstance(picker, selector.SelectSelector)
     assert picker.config["multiple"] is True
@@ -508,7 +523,7 @@ async def test_unit_based_climate_sensors_are_accepted_by_room_flow_and_runtime(
     hass.states.async_set("sensor.bad_t", "22.5", {"unit_of_measurement": "°C"})
     hass.states.async_set("sensor.bad_rh", "71", {"unit_of_measurement": "%"})
     entry = await _setup(hass, _setup_entry())
-    result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "add_room")
     result = await _submit(hass, result, {
         "identity": {CONF_ROOM_NAME: "Bad", "floor": "EG", CONF_ROOM_INCLUDE_CALCULATIONS: True},
         "sensors": {CONF_ROOM_TEMPERATURE: ["sensor.bad_t"], CONF_ROOM_HUMIDITY: ["sensor.bad_rh"],
@@ -529,7 +544,7 @@ async def test_passage_door_belongs_to_each_single_opening(hass) -> None:
     """Replaces test_dashboard_passage_setting_is_inside_each_contact_card."""
     entry = _entry(rooms=[_room(contacts=[])])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     result = await _submit(hass, result, {"room": "wohnzimmer"})
     first = await _submit(hass, result, _room_input("Wohnzimmer", "wohnzimmer", contacts=[WINDOW, DOOR]))
     assert first["step_id"] == "contact_references"
@@ -553,7 +568,7 @@ async def test_room_editors_never_write_legacy_room_wide_reference_air(hass, fas
     entry = _entry(rooms=[legacy])
     entry.add_to_hass(hass)
 
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     result = await _submit(hass, result, {"room": "wohnzimmer"})
     result = await _submit(hass, result, _room_input("Wohnzimmer", "wohnzimmer", contacts=[WINDOW]))
     result = await _submit(hass, result, {"delay_seconds": 0, "orientation": "s",
@@ -561,7 +576,8 @@ async def test_room_editors_never_write_legacy_room_wide_reference_air(hass, fas
                                           "reference_humidity": "sensor.flur_humidity"})
     assert result["step_id"] == "rooms"
     room = entry.data["rooms"][0]
-    assert CONF_ROOM_REFERENCE_TEMPERATURE not in room and CONF_ROOM_REFERENCE_HUMIDITY not in room
+    # 1.1.0: a stored legacy pair stays the room's fallback (the reference while no opening is open); nothing new is written
+    assert (room[CONF_ROOM_REFERENCE_TEMPERATURE], room[CONF_ROOM_REFERENCE_HUMIDITY]) == ("sensor.flur_temperature", "sensor.flur_humidity")
     assert room["contact_reference_temperatures"] == {WINDOW: "sensor.flur_temperature"}
 
     # the native room subentry editor follows the same contract
@@ -579,7 +595,7 @@ async def test_changed_contacts_drive_the_following_opening_pages(hass) -> None:
     room["contact_delays"] = {WINDOW: 30}
     entry = _entry(rooms=[room])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     result = await _submit(hass, result, {"room": "wohnzimmer"})
     # replace the window by a door in the same submission: the per-opening pages
     # follow the new selection at once, no separate save is needed first
@@ -600,7 +616,7 @@ async def test_legacy_scalar_sensor_is_preselected_in_the_multi_select(hass) -> 
     assert isinstance(legacy[CONF_ROOM_TEMPERATURE], str)
     entry = _entry(rooms=[legacy])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     edit = await _submit(hass, result, {"room": "wohnzimmer"})
     picker = _field(edit, CONF_ROOM_TEMPERATURE)
     assert picker.config["multiple"] is True
@@ -616,7 +632,7 @@ async def test_contact_picker_offers_real_and_helper_three_state_sources(hass) -
     test_real_and_helper_three_state_are_selectable_on_both_surfaces."""
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    add = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    add = await _open(hass, entry, "rooms", "add_room")
     create_flow = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "room"), context={"source": config_entries.SOURCE_USER}
     )
@@ -634,7 +650,7 @@ async def test_every_room_entity_field_uses_the_ha_entity_picker(hass) -> None:
     """Replaces test_dashboard_entity_selection_uses_integrated_ha_search_picker."""
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    form = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    form = await _open(hass, entry, "rooms", "add_room")
     entity_fields = {"temperature", "humidity", "contacts", "co2", "voc", "pm25", "illuminance", "climate",
                      "exhaust_fan", "supply_fan", "ventilation_device", "dehumidifier", "humidifier", "air_purifier"}
     for key in entity_fields:
@@ -648,7 +664,7 @@ async def test_room_form_has_goal_ranking_target_temperature_and_mechanical_vent
     """Replaces test_dashboard_has_goal_tracker_and_all_room_edit_fields (room-edit half)."""
     entry = _entry(rooms=[_rich_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     edit = await _submit(hass, result, {"room": "wohnzimmer"})
     for key in ("target_temperature_mode", "target_temperature", "target_temperature_fallback", "exhaust_fan"):
         assert key in _keys(edit), key
@@ -695,7 +711,7 @@ async def test_notification_targets_and_test_send_cover_services_and_notify_enti
     hass.states.async_set("notify.kitchen_display", "unknown")
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    form = await _open(hass, entry, "notification_energy_settings", "notifications")
+    form = await _open(hass, entry, "notifications")
     values = {o["value"] for o in _field(form, "notification_targets").config["options"]}
     assert "phone" in values  # legacy notify service
     assert "entity:notify.kitchen_display" in values  # modern notify entity

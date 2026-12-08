@@ -11,42 +11,42 @@ from homeassistant.data_entry_flow import FlowResultType
 from ha_tests.test_cov_options_flow import _entry, _open, _room, _submit
 
 KEYS = ("mould_slight_surface_rh", "mould_elevated_surface_rh", "mould_warn_surface_rh", "mould_critical_surface_rh")
-SECTIONS = ("humidity_thresholds", "recommendation_thresholds", "ventilation_timing", "efficiency", "health_limits", "learning")
+SECTIONS = ("mould_limits", "mould_estimate")   # 1.1.0: the mould protection page of the settings
 
 
 def _defaults(result) -> dict:
     schema = result["data_schema"].schema
-    section = next(value for key, value in schema.items() if str(key) == "health_limits")
+    section = next(value for key, value in schema.items() if str(key) == "mould_limits")
     return {str(k): k.default() for k in section.schema.schema if str(k) in KEYS}
 
 
 def _input(**health) -> dict:
-    return {**{name: {} for name in SECTIONS}, "health_limits": health}
+    return {**{name: {} for name in SECTIONS}, "mould_limits": health}
 
 
 async def test_the_form_shows_four_limits_saves_them_and_rejects_a_wrong_order(hass) -> None:
     entry = _entry(rooms=[_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "ventilation_settings", "model")
+    result = await _open(hass, entry, "mould")
     assert result["type"] is FlowResultType.FORM
     assert _defaults(result) == dict(zip(KEYS, (60, 70, 80, 90)))
     result = await _submit(hass, result, _input(**dict(zip(KEYS, (65, 65, 80, 90)))))
     assert result["errors"] == {"base": "invalid_mould_order"}
     assert all(key not in entry.options for key in KEYS[:2])                # nothing saved
     result = await _submit(hass, result, _input(**dict(zip(KEYS, (55, 62, 75, 85)))))
-    assert result["step_id"] == "ventilation_settings"
+    assert result["step_id"] == "init"
     assert [entry.options[k] for k in KEYS] == [55, 62, 75, 85]
-    result = await _open(hass, entry, "ventilation_settings", "model")
+    result = await _open(hass, entry, "mould")
     assert _defaults(result) == dict(zip(KEYS, (55, 62, 75, 85)))            # shown again as saved
 
 
 async def test_an_older_setup_keeps_its_limits_and_gets_lower_ones_below_them(hass) -> None:
     entry = _entry(rooms=[_room()], options={"mould_warn_surface_rh": 65, "mould_critical_surface_rh": 75})
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "ventilation_settings", "model")
+    result = await _open(hass, entry, "mould")
     assert _defaults(result) == dict(zip(KEYS, (60, 64, 65, 75)))
     result = await _submit(hass, result, _input())                            # saved unchanged
-    assert result["step_id"] == "ventilation_settings"
+    assert result["step_id"] == "init"
     assert [entry.options[k] for k in KEYS] == [60, 64, 65, 75]
 
 

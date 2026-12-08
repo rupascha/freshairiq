@@ -16,11 +16,11 @@ class OptionsConnectionsMixin:
         rooms = self._rooms()
         if user_input is not None:
             if bool(user_input.get("wizard_back")) or "room" not in user_input:
-                return await self.async_step_home_setup()
+                return await self.async_step_air_quality_settings()
             self._selected_room_key = str(user_input["room"])
             return await self.async_step_open_connection_rooms()
         if len(rooms) < 2:
-            return await self.async_step_home_setup()
+            return await self.async_step_air_quality_settings()
         names = {r["key"]: r.get(CONF_ROOM_NAME, r["key"]) for r in rooms}
         connections = connection_map(self._working_options, names)
         options = [{"value": key, "label": name} for key, name in names.items()]

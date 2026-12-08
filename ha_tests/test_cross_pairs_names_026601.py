@@ -21,7 +21,7 @@ def _rooms():
 
 async def _flow(hass, entry, pairs, zones=""):
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    for step in ("ventilation_settings", "cross_ventilation"):
+    for step in ("air_quality_settings", "cross_ventilation"):
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": step})
     return await hass.config_entries.options.async_configure(result["flow_id"], {"cross_ventilation_pairs": pairs, "cross_zone_connections": zones})
 
@@ -46,7 +46,7 @@ async def test_names_in_the_options_flow_are_stored_as_keys_and_drive_cross_vent
     # the reported input: names, case and umlauts -> keys
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"cross_ventilation_pairs": "Schlafzimmer+Wohnzimmer,Esszimmer+Küche", "cross_zone_connections": ""})
     await hass.async_block_till_done()
-    assert result["step_id"] == "ventilation_settings"
+    assert result["step_id"] == "air_quality_settings"
     entry = hass.config_entries.async_get_entry(entry.entry_id)
     assert entry.options["cross_ventilation_pairs"] == "schlafzimmer+wohnzimmer,esszimmer+kuche"
     # same floor: on only while both rooms are open

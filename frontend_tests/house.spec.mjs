@@ -49,12 +49,12 @@ const HOUSE = {
   },
 };
 
-async function mount(page, { config = {}, stored = true, admin = true, saveError = null, reducedMotion = 'no-preference', layout = LAYOUT, rooms = ROOMS, seed = null } = {}) {
+async function mount(page, { config = {}, stored = true, admin = true, saveError = null, reducedMotion = 'no-preference', layout = LAYOUT, rooms = ROOMS, seed = null, states = {} } = {}) {
   const errors = [];
   page.on('pageerror', err => errors.push(String(err)));
   await page.emulateMedia({ reducedMotion });
   await loadModule(page, '<!doctype html><html><body><main id="m"></main></body></html>', 'freshairiq-loader.js', 'freshairiq-house-card');
-  await page.evaluate(async ({ config, stored, admin, saveError, LAYOUT, ROOMS, HOUSE, seed }) => {
+  await page.evaluate(async ({ config, stored, admin, saveError, LAYOUT, ROOMS, HOUSE, seed, states }) => {
     for (const [key, value] of Object.entries(seed || {})) localStorage.setItem(key, value);
     window.__subs = {}; window.__calls = [];
     window.__ROOMS = ROOMS; window.__HOUSE = HOUSE; window.__LAYOUT = LAYOUT;
@@ -72,9 +72,9 @@ async function mount(page, { config = {}, stored = true, admin = true, saveError
     card.id = 'card';
     card.setConfig(config);
     document.getElementById('m').appendChild(card);
-    card.hass = { connection, callWS, language: 'de', locale: { language: 'de' }, user: { is_admin: admin } };
+    card.hass = { connection, callWS, language: 'de', locale: { language: 'de' }, user: { is_admin: admin }, states };
     await customElements.whenDefined('freshairiq-house-card-impl');
-  }, { config, stored, admin, saveError, LAYOUT: layout, ROOMS: rooms, HOUSE, seed });
+  }, { config, stored, admin, saveError, LAYOUT: layout, ROOMS: rooms, HOUSE, seed, states });
   await page.waitForFunction(() => window.__subs['freshairiq/house_map/subscribe']);
   await page.evaluate(() => { window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: 'de' }); window.__subs['freshairiq/house_map/subscribe'](window.__HOUSE); });
   await settle(page, 120);
@@ -763,7 +763,7 @@ for (const [language, held, monitored] of [['de', '⏳ Lüften möglich · noch 
     for (const r of rooms) expect(r.label).not.toMatch(/Unbekannt|Unknown/);
     await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].find(n => n.dataset.room === 'r_bad').dispatchEvent(new MouseEvent('click', { bubbles: true })));
     await settle(page, 50);
-    expect(await shadowText(page)).toContain(monitored.slice(3));  // the room window says the same
+    expect(await shadowText(page)).toContain(monitored.slice(3).trim());  // the room window says the same (1.0.1: not the plan's label, which may be compact)
     // a normal close and a protection close keep the close colour and word
     for (const scenario of ['close', 'protection_close']) {
       await feed(page, scenario, language);
@@ -1568,49 +1568,232 @@ for (const [w, h] of [[320, 568], [375, 667], [390, 844], [820, 1180]]) {
   });
 }
 
-test('UI hotfix 6/7: the support buttons stand side by side, readable; export and sending still work; the window scrolls and closes on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 520 });
-  await mount(page);
-  await page.evaluate(() => { window.__api = []; window.__alerts = []; window.alert = m => window.__alerts.push(String(m)); window.__downloads = [];
-    const el = document.querySelector('freshairiq-house-card-impl');
-    URL.createObjectURL = () => 'blob:x'; URL.revokeObjectURL = () => {};
-    const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__downloads.push(this.download); };
-    el._hass = { ...el._hass,
-      callApi: (method, path, body) => { window.__api.push([method, path, body]); return Promise.resolve(path === 'freshairiq/support-diagnostics' ? { accepted: true, cooldown_until: new Date(Date.now() + 3600e3).toISOString(), support_case_id: 'FAIQ-7' } : path === 'freshairiq/diagnostics' && method === 'GET' ? { ok: 1 } : { registered: true }); },
-      callApiRaw: () => Promise.resolve({ ok: true, headers: { get: () => 'application/zip' }, blob: () => Promise.resolve(new Blob(['zip'])) }) }; });
-  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
-  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-support]').click());
-  await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] #diagnostics-send'))).toBe(true);
-  const look = await impl(page).evaluate(el => {
-    const a = el.shadowRoot.getElementById('diagnostics-export'), b = el.shadowRoot.getElementById('diagnostics-send'), ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-    const clipped = n => [...n.querySelectorAll('b, span')].some(x => x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 1);   // text and icon
-    const body = el.shadowRoot.querySelector('dialog.roomdlg .body');
-    return { row: Math.abs(ra.top - rb.top) < 1 && rb.left >= ra.right + 6, sameW: Math.abs(ra.width - rb.width) <= 1, sameH: Math.abs(ra.height - rb.height) <= 1,
-      style: ['fontSize', 'borderRadius', 'paddingTop'].every(k => getComputedStyle(a)[k] === getComputedStyle(b)[k]), centred: getComputedStyle(a).textAlign === 'center',
-      clipped: clipped(a) || clipped(b), overflow: body.scrollWidth - body.clientWidth, scrolls: getComputedStyle(body).overflowY === 'auto' };   // scrolls when it is longer than the window
+// 1.0.1 (replaces "UI hotfix 6/7: side by side"): the house map's support window has the dashboard card's sections – the note
+// on personal handling first, then the download (no description, never sent), then sending with the required description,
+// each with its own button; complete texts at 320 px, also with the keyboard open; the window scrolls and closes.
+for (const [language, words] of [
+  ['de', { note: 'Der FreshAirIQ-Support prüft deine Meldung persönlich. Über dieses Fenster können wir dir nicht antworten. Wenn du eine Frage hast oder eine Antwort möchtest, schreib an support@freshairiq.com.',
+    export: ['Diagnosedatei herunterladen', 'Du kannst die Datei ohne Beschreibung herunterladen. Die Datei wird nicht an den Support gesendet.'],
+    send: ['Diagnosedaten an den Support senden', 'Fehlerbeschreibung (für den Versand erforderlich)', 'Diagnosedaten an Support senden'], required: 'Bitte beschreibe den Fehler' }],
+  ['en', { note: 'FreshAirIQ support reviews your report personally. We cannot reply to you through this window. If you have a question or would like an answer, write to support@freshairiq.com.',
+    export: ['Download diagnostics file', 'You can download the file without a description. The file is not sent to support.'],
+    send: ['Send diagnostic data to support', 'Problem description (required for sending)', 'Send diagnostics to support'], required: 'Please describe the problem' }],
+]) {
+  test(`1.0.1 (${language}): the support window – note, download, then sending with the required description; complete at 320 px, scrolls and closes`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const errors = await mount(page);
+    await page.evaluate(language => { window.__api = []; window.__alerts = []; window.alert = m => window.__alerts.push(String(m)); window.__downloads = [];
+      const el = document.querySelector('freshairiq-house-card-impl');
+      URL.createObjectURL = () => 'blob:x'; URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = function () { window.__downloads.push(this.download); };
+      el._hass = { ...el._hass, language, locale: { language },
+        callApi: (method, path, body) => { window.__api.push([method, path, body]); return Promise.resolve(path === 'freshairiq/support-diagnostics' ? { accepted: true, cooldown_until: new Date(Date.now() + 3600e3).toISOString(), support_case_id: 'FAIQ-7' } : path === 'freshairiq/diagnostics' && method === 'GET' ? { ok: 1 } : { registered: true }); },
+        callApiRaw: () => Promise.resolve({ ok: true, headers: { get: () => 'application/zip' }, blob: () => Promise.resolve(new Blob(['zip'])) }) };
+      window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language }); }, language);
+    await settle(page, 60);
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-support]').click());
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] #diagnostics-send'))).toBe(true);
+    const look = await impl(page).evaluate(el => {
+      const d = el.shadowRoot.querySelector('dialog.roomdlg'), note = d.querySelector('.support-note'), sections = [...d.querySelectorAll('[data-support]')];
+      const text = n => n.textContent.replace(/\s+/g, ' ').trim(), has = (sec, id) => !!sec.querySelector(`#${id}`);
+      const cut = [...d.querySelectorAll('.support-note, [data-support] h4, [data-support] b, [data-support] p, [data-support] .hint2')].filter(n => n.scrollWidth > n.clientWidth + 1).map(text);
+      const body = d.querySelector('.body');
+      return { note: text(note), mail: note.querySelector('a').getAttribute('href'), order: sections.map(x => x.dataset.support),
+        noteFirst: sections.every(x => note.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING),
+        export: text(sections[0]), send: text(sections[1]), exportIds: ['diagnostics-export', 'diagnostics-message', 'diagnostics-send'].map(id => has(sections[0], id)),
+        sendIds: ['diagnostics-export', 'diagnostics-message', 'diagnostics-send'].map(id => has(sections[1], id)), feedback: has(sections[2], 'feedback-message'),
+        stacked: d.querySelector('#diagnostics-send').getBoundingClientRect().top > d.querySelector('#diagnostics-export').getBoundingClientRect().bottom,
+        cut, overflow: body.scrollWidth - body.clientWidth, scrolls: getComputedStyle(body).overflowY };
+    });
+    expect(look.note).toBe(words.note);
+    expect(look.mail).toBe('mailto:support@freshairiq.com');
+    expect(look.order).toEqual(['export', 'send', 'feedback']);
+    expect(look.noteFirst).toBe(true);
+    for (const w of words.export) expect(look.export).toContain(w);
+    for (const w of words.send) expect(look.send).toContain(w);
+    expect(look.exportIds).toEqual([true, false, false]);
+    expect(look.sendIds).toEqual([false, true, true]);
+    expect(look.feedback).toBe(true);
+    expect(look.stacked).toBe(true);
+    expect(look.cut).toEqual([]);
+    expect(look.overflow).toBeLessThanOrEqual(0);
+    expect(look.scrolls).toBe('auto');
+    // the close button stays reachable while the content scrolls (also with the keyboard open: a smaller visible area)
+    for (const height of [640, 360, 300]) {
+      await page.setViewportSize({ width: 320, height });
+      await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-message').focus());
+      const state = await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg'), b = d.querySelector('.body'); b.scrollTop = b.scrollHeight;
+        const r = d.querySelector('[data-close-detail]').getBoundingClientRect(); return { close: r.top >= 0 && r.bottom <= window.innerHeight, end: Math.abs(b.scrollTop + b.clientHeight - b.scrollHeight) <= 2 }; });
+      expect(state, `height ${height}`).toEqual({ close: true, end: true });
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    // download without a description; sending: description required, then sent
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-export').click());
+    await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(1);
+    expect(await page.evaluate(() => window.__downloads[0])).toMatch(/^FreshAirIQ-diagnostics-.*\.zip$/);
+    expect(await page.evaluate(() => window.__alerts)).toEqual([]);
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-send').click());
+    await expect.poll(() => page.evaluate(() => window.__alerts.length)).toBe(1);
+    expect(await page.evaluate(() => window.__alerts[0])).toContain(words.required);
+    await impl(page).evaluate(el => { el.shadowRoot.getElementById('diagnostics-message').value = 'Etagenknöpfe liegen über dem Bad'; el.shadowRoot.getElementById('diagnostics-send').click(); });
+    await expect.poll(() => page.evaluate(() => window.__api.filter(c => c[1] === 'freshairiq/support-diagnostics').length)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__alerts.join(' '))).toContain('Support-ID: FAIQ-7');
+    // during the sending lock the download stays possible
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-export').click());
+    await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(2);
+    // back (Escape) and close
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.roomdlg [data-close-detail]').click());
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg'))).toBe(false);
+    expect(errors).toEqual([]);
   });
-  expect(look, JSON.stringify(look)).toEqual({ row: true, sameW: true, sameH: true, style: true, centred: true, clipped: false, overflow: 0, scrolls: true });
-  // the close button stays reachable while the content scrolls (also with a smaller visible area, e.g. the keyboard)
-  for (const height of [520, 360]) {
-    await page.setViewportSize({ width: 320, height });
-    const foot = await impl(page).evaluate(el => { const r = el.shadowRoot.querySelector('dialog.roomdlg [data-close-detail]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
-    expect(foot, `height ${height}`).toBe(true);
-  }
-  await page.setViewportSize({ width: 320, height: 520 });
-  // export: the dashboard card's export (zip through Home Assistant), sending: description required, then sent
-  await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-export').click());
-  await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(1);
-  expect(await page.evaluate(() => window.__downloads[0])).toMatch(/^FreshAirIQ-diagnostics-.*\.zip$/);
-  await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-send').click());
-  await expect.poll(() => page.evaluate(() => window.__alerts.length)).toBe(1);
-  expect(await page.evaluate(() => window.__alerts[0])).toContain('Bitte beschreibe den Fehler');
-  await impl(page).evaluate(el => { el.shadowRoot.getElementById('diagnostics-message').value = 'Etagenknöpfe liegen über dem Bad'; el.shadowRoot.getElementById('diagnostics-send').click(); });
-  await expect.poll(() => page.evaluate(() => window.__api.filter(c => c[1] === 'freshairiq/support-diagnostics').length)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__alerts.join(' '))).toContain('Support-ID: FAIQ-7');
-  // while sending the button shows its state (dashboard card logic) and is the same size as before
-  const busy = await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-send').textContent);
-  expect(busy).toMatch(/Erfolgreich gesendet|Diagnosedaten/);
-});
+}
+
+// 1.0.1 (fix): the house map's support window follows the same sending lock and form state as the dashboard card – an
+// active lock from the live data shows its remaining time at once and sends nothing; a send in flight stays one request
+// through redraws; a parallel send of the installation (409) is named; the description survives closing and reopening.
+for (const [language, words] of [['de', { locked: 'Noch 20 Min. gesperrt', sending: 'Diagnose wird gesendet', busy: 'Diagnose wird bereits gesendet', ready: 'Diagnosedaten an Support senden' }],
+  ['en', { locked: 'Locked for 20 more min', sending: 'Sending diagnostic report', busy: 'Diagnostics are already being sent', ready: 'Send diagnostics to support' }]]) {
+  test(`1.0.1 (${language}): the house support window – sending lock, one send in flight, a parallel send, the description kept`, async ({ page }) => {
+    await page.clock.install();
+    const errors = await mount(page);
+    await page.evaluate(language => { window.__api = []; window.__alerts = []; window.alert = m => window.__alerts.push(String(m)); window.__downloads = []; window.__hub = 'wait';
+      const el = document.querySelector('freshairiq-house-card-impl');
+      URL.createObjectURL = () => 'blob:x'; URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = function () { window.__downloads.push(this.download); };
+      el._hass = { ...el._hass, language, locale: { language },
+        callApi: (method, path, body) => { window.__api.push([method, path, body]); if (path !== 'freshairiq/support-diagnostics') return Promise.resolve(method === 'GET' ? { ok: 1 } : { registered: true });
+          if (window.__hub === 'busy') { const e = new Error('409'); e.body = JSON.stringify({ accepted: false, reason: 'support_in_progress' }); return Promise.reject(e); }
+          return new Promise(done => { window.__answer = () => done({ accepted: true, support_case_id: 'FAIQ-9', cooldown_until: new Date(Date.now() + 3600e3).toISOString() }); }); },
+        callApiRaw: () => Promise.resolve({ ok: true, headers: { get: () => 'application/zip' }, blob: () => Promise.resolve(new Blob(['zip'])) }) };
+      window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language,
+        diagnostics_upload: { support_cooldown_until: new Date(Date.now() + 20 * 60e3).toISOString() } }); }, language);
+    await settle(page, 60);
+    const open = async () => { await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+      await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-support]').click());
+      await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] #diagnostics-send'))).toBe(true); };
+    const send = () => impl(page).evaluate(el => { const b = el.shadowRoot.getElementById('diagnostics-send'); return { disabled: b.disabled, text: b.textContent.trim() }; });
+    const posts = () => page.evaluate(() => window.__api.filter(c => c[1] === 'freshairiq/support-diagnostics').length);
+    await open();
+    expect(await send()).toEqual({ disabled: true, text: expect.stringContaining(words.locked) });
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-message').focus());
+    await page.keyboard.type('Etagenknöpfe liegen über dem Bad');
+    await impl(page).evaluate(el => { el.shadowRoot.getElementById('diagnostics-send').click(); el._support._sendDiagnosticsToDeveloper(); el.shadowRoot.getElementById('diagnostics-export').click(); });
+    await expect.poll(() => page.evaluate(() => window.__downloads.length)).toBe(1);
+    expect(await posts()).toBe(0);
+    // closed and opened again: the description is still there
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.roomdlg [data-close-detail]').click());
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg'))).toBe(false);
+    await open();
+    expect(await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-message').value)).toBe('Etagenknöpfe liegen über dem Bad');
+    // the lock runs out: the button is free without a reload
+    await page.clock.runFor(20 * 60e3 + 1000);
+    expect(await send()).toEqual({ disabled: false, text: expect.stringContaining(words.ready) });
+    // one send in flight: redraws and a second click send nothing more
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-send').click());
+    await expect.poll(posts).toBe(1);
+    expect(await send()).toEqual({ disabled: true, text: expect.stringContaining(words.sending) });
+    await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: document.querySelector('freshairiq-house-card-impl')._lang(), diagnostics_upload: {} }));
+    await settle(page, 30);
+    await impl(page).evaluate(el => { el.shadowRoot.getElementById('diagnostics-send').click(); el._support._sendDiagnosticsToDeveloper(); });
+    expect(await posts()).toBe(1);
+    expect((await send()).disabled).toBe(true);
+    await page.evaluate(() => window.__answer());
+    await expect.poll(() => page.evaluate(() => window.__alerts.join(' '))).toContain('FAIQ-9');
+    expect(await send()).toEqual({ disabled: true, text: expect.stringContaining(language === 'de' ? 'Noch 60 Min. gesperrt' : 'Locked for 60 more min') });
+    expect(await posts()).toBe(1);
+    // a send of the installation already running elsewhere (409): named, the description kept
+    await page.clock.runFor(60 * 60e3 + 1000);
+    await page.evaluate(() => { window.__hub = 'busy'; });
+    await impl(page).evaluate(el => { el.shadowRoot.getElementById('diagnostics-message').value = 'Noch einmal'; el.shadowRoot.getElementById('diagnostics-send').click(); });
+    await expect.poll(() => page.evaluate(() => window.__alerts.length)).toBe(2);
+    expect(await page.evaluate(() => window.__alerts[1])).toBe(words.busy);
+    expect(await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-message').value)).toBe('Noch einmal');
+    expect(errors).toEqual([]);
+  });
+}
+
+// 1.0.1 (fix): a sending lock that arrives while the house support window is open and a description is being typed –
+// the button takes it over at once (remaining time, disabled, nothing sent), the draft, focus and scroll stay; then free.
+for (const [language, words] of [['de', { locked: 'Noch 20 Min. gesperrt', ready: 'Diagnosedaten an Support senden' }], ['en', { locked: 'Locked for 20 more min', ready: 'Send diagnostics to support' }]]) {
+  test(`1.0.1 (fix, ${language}): the open house support window takes over a sending lock from the live data at once and keeps the draft`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 360 });   // 1.0.1: the shorter support window still scrolls here
+    await page.clock.install();
+    const errors = await mount(page);
+    await page.evaluate(language => { window.__api = [];
+      const el = document.querySelector('freshairiq-house-card-impl');
+      el._hass = { ...el._hass, language, locale: { language }, callApi: (method, path, body) => { window.__api.push([method, path, body]); return Promise.resolve({ accepted: true, support_case_id: 'FAIQ-1' }); } };
+      window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language, diagnostics_upload: {} }); }, language);
+    await settle(page, 60);
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-support]').click());
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] #diagnostics-send'))).toBe(true);
+    const send = () => impl(page).evaluate(el => { const b = el.shadowRoot.getElementById('diagnostics-send'); return { disabled: b.disabled, text: b.textContent.trim() }; });
+    const posts = () => page.evaluate(() => window.__api.filter(c => c[1] === 'freshairiq/support-diagnostics').length);
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-message').focus());
+    await page.keyboard.type('Bad bleibt feucht');
+    expect((await send()).disabled).toBe(false);
+    const before = await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg'), b = d.querySelector('.body'); b.scrollTop = 40; return { scroll: b.scrollTop }; });
+    expect(before.scroll).toBeGreaterThan(0);
+    // the lock arrives through the dashboard subscription while typing – no click
+    await page.evaluate(language => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language,
+      diagnostics_upload: { support_cooldown_until: new Date(Date.now() + 20 * 60e3).toISOString() } }), language);
+    await settle(page, 30);
+    expect(await send()).toEqual({ disabled: true, text: expect.stringContaining(words.locked) });
+    expect(await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg'), box = el.shadowRoot.getElementById('diagnostics-message');
+      return { value: box.value, focused: el.shadowRoot.activeElement === box, scroll: d.querySelector('.body').scrollTop, open: d.open }; }))
+      .toEqual({ value: 'Bad bleibt feucht', focused: true, scroll: before.scroll, open: true });
+    await page.keyboard.type(' und kalt');
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-send').click());
+    expect(await posts()).toBe(0);
+    expect(await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-message').value)).toBe('Bad bleibt feucht und kalt');
+    // the lock runs out: the button frees itself
+    await page.clock.runFor(20 * 60e3 + 1000);
+    expect(await send()).toEqual({ disabled: false, text: expect.stringContaining(words.ready) });
+    expect(await posts()).toBe(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+// 1.0.1 (fix): the feedback lock in the house support window counts down and frees the button by itself; the window is
+// updated in place – the feedback ID, the new draft, the focus and the scroll position stay
+for (const [language, words] of [['de', { m15: 'Noch 15 Min. gesperrt', m1: 'Noch 1 Min. gesperrt', ready: 'Meldung senden' }], ['en', { m15: 'Locked for 15 more min', m1: 'Locked for 1 more min', ready: 'Send report' }]]) {
+  test(`1.0.1 (fix, ${language}): the house support window frees the feedback button when its lock runs out; ID, draft, focus and scroll stay`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 360 });   // 1.0.1: the shorter support window still scrolls here
+    await page.clock.install();
+    const errors = await mount(page);
+    await page.evaluate(language => { window.__api = [];
+      const el = document.querySelector('freshairiq-house-card-impl');
+      el._hass = { ...el._hass, language, locale: { language }, callApi: (method, path, body) => { window.__api.push([method, path, body]);
+        return Promise.resolve(path.startsWith('freshairiq/feedback/') ? { accepted: true, feedback_id: 'FAIQ-FB-H1', cooldown_until: new Date(Date.now() + 15 * 60e3).toISOString() } : { ok: 1 }); } };
+      window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language, diagnostics_upload: {} }); }, language);
+    await settle(page, 60);
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-support]').click());
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] #feedback-send'))).toBe(true);
+    const button = () => impl(page).evaluate(el => { const b = el.shadowRoot.getElementById('feedback-send'); return { disabled: b.disabled, text: b.textContent.trim() }; });
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('feedback-message').focus());
+    await page.keyboard.insertText('Etagenknopf verdeckt das Bad');
+    await impl(page).evaluate(el => { el.shadowRoot.querySelector('dialog.roomdlg').__marked = true; el.shadowRoot.getElementById('feedback-send').click(); });
+    await expect.poll(button).toEqual({ disabled: true, text: words.m15 });
+    await expect.poll(() => impl(page).evaluate(el => el.shadowRoot.getElementById('feedback-result').textContent)).toContain('FAIQ-FB-H1');
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('feedback-message').focus());
+    await page.keyboard.insertText('Neuer Entwurf');
+    const scroll = await impl(page).evaluate(el => { const b = el.shadowRoot.querySelector('dialog.roomdlg .body'); b.scrollTop = 60; return b.scrollTop; });
+    expect(scroll).toBeGreaterThan(0);
+    // live data while the lock runs: the window is updated in place
+    await page.evaluate(language => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language, diagnostics_upload: {} }), language);
+    await page.clock.runFor(14 * 60e3 + 1000);
+    expect(await button()).toEqual({ disabled: true, text: words.m1 });
+    await page.clock.runFor(60e3);
+    expect(await button()).toEqual({ disabled: false, text: `✉️ ${words.ready}` });
+    expect(await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg'), t = el.shadowRoot.getElementById('feedback-message');
+      return { same: d.__marked === true, id: el.shadowRoot.getElementById('feedback-result').textContent.includes('FAIQ-FB-H1'), draft: t.value, focused: el.shadowRoot.activeElement === t, scroll: d.querySelector('.body').scrollTop }; }))
+      .toEqual({ same: true, id: true, draft: 'Neuer Entwurf', focused: true, scroll });
+    expect(await page.evaluate(() => window.__api.filter(c => c[1].startsWith('freshairiq/feedback/')).length)).toBe(1);
+    expect(errors).toEqual([]);
+  });
+}
 
 test('UI hotfix 8 (F01): an interior door is not moved onto an outside wall – while dragging, in the panel, on save and reload', async ({ page }) => {
   const editor = await openEditor(page);
@@ -1796,17 +1979,19 @@ test('0.26.6.0(6) 4–8: no white boxes; labels readable and inside the room; si
     const tag = [...el.shadowRoot.querySelectorAll('.tag')].find(t => { const b = t.getBoundingClientRect(); return b.left >= rb.left - 1 && b.right <= rb.right + 1 && b.top >= rb.top - 1 && b.bottom <= rb.bottom + 1; });
     const lines = el._roomLines(el._rooms[r.room_key], r), icon = String(lines.action).trim().split(' ')[0];
     const names = tag ? [...tag.querySelectorAll('text.n')].map(t => t.textContent) : [], pill = tag && tag.querySelector('text.pill-t');
-    return [r.id, { icon, name: String(lines.name), names, pill: pill ? pill.textContent : null, values: tag ? tag.querySelectorAll('text.c').length : 0 }];
+    return [r.id, { icon, show: lines.status.show, name: String(lines.name), names, pill: pill ? pill.textContent : null, values: tag ? tag.querySelectorAll('text.c').length : 0 }];
   })));
   for (const id of ['r_bad', 'r_flur', 'r_wohnen']) {
     const m = meaning[id], shown = m.names.join(' ').replace(`${m.icon} `, '');
-    expect(m.pill ? m.pill.startsWith(m.icon) : (m.names[0] || '').startsWith(`${m.icon} `), `${id} state`).toBe(true);
+    // 1.0.1 (owner): the state only where something is to do – a calm room (the hall: all good) shows name and readings
+    expect(m.pill ? m.pill.startsWith(m.icon) : (m.names[0] || '').startsWith(`${m.icon} `), `${id} state`).toBe(m.show);
     expect(m.names.length, `${id} name`).toBeGreaterThan(0);
     expect(m.name.replace(/-/g, '').includes(shown.replace(/-| /g, '')) || m.name.includes(shown), `${id} name ${shown}`).toBe(true);
   }
   // with room for it the state keeps its own capsule: the large rooms
-  for (const id of ['r_flur', 'r_wohnen']) expect(s[id].rows.slice(0, 2), id).toEqual(['n', 'a pill-t']);
-  expect(s.r_flur.rows).toEqual(['n', 'a pill-t', 'c']);
+  // 1.0.1 (owner): name first, the readings below, the state word last – only in the room with something to do
+  expect(s.r_wohnen.rows).toEqual(['n', 'c', 'a pill-t k-air']);
+  expect(s.r_flur.rows).toEqual(['n', 'c']);
   expect(meaning.r_flur.values).toBeGreaterThan(0);
   // 7: the surface follows the state – close (rim), act (rim), ok (calm, no rim)
   expect([s.r_bad.fill, s.r_wohnen.fill, s.r_flur.fill]).toEqual(['url(#rf-close)', 'url(#rf-act)', 'url(#rf-ok)']);
@@ -2181,8 +2366,9 @@ for (const width of [360, 390, 430, 820]) {
       expect(rows[key].names.join(' '), `${key} @${width}`).not.toContain('…');
     }
     const full = n => n.join('').replace(/^\S+\s/, '').replace('-', '');   // without the state symbol, rows joined
-    expect(full(rows.arbeit.names)).toBe('Arbeitszimmer');
-    expect(full(rows.badz.names)).toBe('Badezimmer');
+    // 1.0.1 (owner): the full name, or its readable short form – never split in two
+    expect(['Arbeitszimmer', 'Büro']).toContain(full(rows.arbeit.names));
+    expect(['Badezimmer', 'Bad']).toContain(full(rows.badz.names));
     expect((await labelsOutside(page)).bad).toEqual([]);
   });
 }
@@ -3618,7 +3804,7 @@ test('0.26.7.0 room information on the plan: any combination, per room, the clas
   expect(classic.r_bad.pill).toBe(true); expect(classic.r_bad.text.join(' ')).toContain('Bad');
   await impl(page).evaluate(el => { el.setConfig({ ...el._config, room_info: ['temperature'] }); el._render(); });
   const temp = await tags();
-  expect(temp.r_bad).toEqual({ text: ['21.4 °C'], pill: false });
+  expect(temp.r_bad).toEqual({ text: ['21,4 °C'], pill: false });   // 1.0.1: German number format
   await impl(page).evaluate(el => { el.setConfig({ ...el._config, room_info: 'temperature, absolute_humidity, action', room_overrides: { flur: ['name', 'mould'] } }); el._render(); });
   const mix = await tags();
   expect(mix.r_bad.pill).toBe(true); expect(mix.r_bad.text.join(' ')).toMatch(/°C.*g\/m³/); expect(mix.r_bad.text.join(' ')).not.toContain('Bad');
@@ -4100,6 +4286,22 @@ test('0.26.7.0 CI fix: the plan keeps the same rendering layer in every weather 
   if (cdp) for (const s of seen) expect(s.own, `${s.fx} ${s.state}: the plan on its own layer`).toBe(true);   // Chromium: the layer tree itself
 });
 
+// 1.1.0 (Firefox, noon at "Wohnen": 84 > 40 at the top edge of the box, on the room surface – the bright text pixels were
+// identical): the check compares what makes up the label – its glyphs with their contour – not the room surface that shows
+// between and around the letters, which the light of the world may tint. A label pixel is one the text itself paints strongly
+// (the plain picture with and without the text, at least three quarters of the label's strongest contrast), so the background
+// can shine through it by a quarter at most; anything drawn over the text changes exactly these pixels (counter case below).
+const labelDiff = (page, plain, world, bare) => page.evaluate(async ([a, b, n]) => {
+  const load = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+  const [ia, ib, ic] = await Promise.all([load(a), load(b), load(n)]), c = document.createElement('canvas'); c.width = ia.width; c.height = ia.height;
+  const x = c.getContext('2d'), px = img => { x.clearRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; };
+  const da = px(ia), db = px(ib), dn = px(ic), d = (p, q, k) => Math.max(Math.abs(p[k] - q[k]), Math.abs(p[k + 1] - q[k + 1]), Math.abs(p[k + 2] - q[k + 2]));
+  let strongest = 0; for (let k = 0; k < da.length; k += 4) strongest = Math.max(strongest, d(da, dn, k));
+  let worst = 0, pixels = 0; for (let k = 0; k < da.length; k += 4) if (strongest > 0 && d(da, dn, k) >= 0.75 * strongest) { pixels++; worst = Math.max(worst, d(da, db, k)); }
+  return { worst, pixels };
+}, [`data:image/png;base64,${plain.toString('base64')}`, `data:image/png;base64,${world.toString('base64')}`, `data:image/png;base64,${bare.toString('base64')}`]);
+const textHidden = (page, hidden) => impl(page).evaluate((el, h) => el.shadowRoot.querySelectorAll('g.tag text').forEach(t => { t.style.visibility = h ? 'hidden' : ''; }), hidden);
+
 const SITUATIONS = [
   ['sunny morning', 'sunny', 8, 100, { cloud_coverage: 5 }, 2], ['noon', 'sunny', 45, 180, { cloud_coverage: 0 }, 2], ['sunset', 'sunny', 1.5, 262, { cloud_coverage: 5 }, 3],
   ['rain', 'rainy', 20, 200, {}, 5], ['storm', 'pouring', 20, 220, { wind_speed: 95, wind_gust_speed: 125, wind_bearing: 'W' }, 25], ['snow', 'snowy', 12, 170, {}, 3],
@@ -4128,6 +4330,9 @@ test('0.26.7.0 visual acceptance: sun, rain, storm, snow, thunder, day and night
     const beside = await impl(page).evaluate(el => { const s = el.shadowRoot.querySelector('svg.plan').getBoundingClientRect(), c = el.getBoundingClientRect(); return s.left - c.left > 30 ? { x: Math.ceil(c.left) + 2, y: Math.ceil(s.top) + 2, width: Math.floor(s.left - c.left) - 6, height: Math.floor(s.height) - 4 } : null; });
     const besidePlain = beside ? await page.screenshot({ clip: beside, fullPage: true }) : null;
     const plain = await Promise.all(boxes.map(clip => page.screenshot({ clip, fullPage: true })));
+    await textHidden(page, true); await settle(page, 60);
+    const bare = await Promise.all(boxes.map(clip => page.screenshot({ clip, fullPage: true })));
+    await textHidden(page, false);
     await setup('full'); await settle(page, 120);
     const world = await Promise.all(boxes.map(clip => page.screenshot({ clip, fullPage: true })));
     if (beside) expect(Buffer.compare(besidePlain, await page.screenshot({ clip: beside, fullPage: true })), `${name}: nothing drawn beside the plan`).toBe(0);
@@ -4142,26 +4347,22 @@ test('0.26.7.0 visual acceptance: sun, rain, storm, snow, thunder, day and night
     expect(unbounded, name).toEqual([]);
     const changed = boxes.filter((b, i) => Buffer.compare(plain[i], world[i]) !== 0);
     // the light of the world may tint the room surface under a label only where no label pixel is (labels sit above it)
-    if (changed.length) {
-      const diff = await page.evaluate(async ([a, b]) => {
-        const load = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; });
-        const [ia, ib] = await Promise.all([load(a), load(b)]), c = document.createElement('canvas'); c.width = ia.width; c.height = ia.height;
-        const x = c.getContext('2d'); x.drawImage(ia, 0, 0); const da = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(ib, 0, 0); const db = x.getImageData(0, 0, c.width, c.height).data;
-        let worst = 0; for (let k = 0; k < da.length; k += 4) worst = Math.max(worst, Math.abs(da[k] - db[k]), Math.abs(da[k + 1] - db[k + 1]), Math.abs(da[k + 2] - db[k + 2])); return worst;
-      }, [`data:image/png;base64,${plain[boxes.indexOf(changed[0])].toString('base64')}`, `data:image/png;base64,${world[boxes.indexOf(changed[0])].toString('base64')}`]);
+    for (const box of changed) {
+      const i = boxes.indexOf(box), { worst: diff, pixels } = await labelDiff(page, plain[i], world[i], bare[i]);
+      expect(pixels, `${name}: label pixels found`).toBeGreaterThan(10);
       if (diff > 40) {
         // 0.26.7.0 CI fix: evidence for the analysis (uploaded by the workflow when a test fails) – both pictures of the label,
-        // the whole screen and what lies under the most changed pixel; the check below is unchanged
-        const i = boxes.indexOf(changed[0]), box = boxes[i];
+        // the label without its text, the whole screen and what lies under the label; the check below is unchanged
         fs.writeFileSync(testInfo.outputPath(`${name}-label-plain.png`), plain[i]);
         fs.writeFileSync(testInfo.outputPath(`${name}-label-world.png`), world[i]);
+        fs.writeFileSync(testInfo.outputPath(`${name}-label-bare.png`), bare[i]);
         fs.writeFileSync(testInfo.outputPath(`${name}-screen.png`), await page.screenshot({ fullPage: true }));
         const where = await impl(page).evaluate((el, b) => {
           const pts = [[b.x + b.width / 2, b.y + b.height / 2], [b.x + 1, b.y + 1], [b.x + b.width - 1, b.y + b.height - 1]];
           return { box: b, dpr: devicePixelRatio, scroll: [scrollX, scrollY], at: pts.map(([x, y]) => ({ x, y, stack: el.shadowRoot.elementsFromPoint(x - scrollX, y - scrollY).slice(0, 8).map(n => `${n.tagName}.${n.getAttribute('class') || ''}`) })),
             text: [...el.shadowRoot.querySelectorAll('g.tag text')].map(t => { const r = t.getBoundingClientRect(); return { t: t.textContent, x: Math.floor(r.x), y: Math.floor(r.y), w: Math.ceil(r.width), h: Math.ceil(r.height), font: getComputedStyle(t).fontFamily }; }) };
         }, box);
-        fs.writeFileSync(testInfo.outputPath(`${name}-where.json`), JSON.stringify({ diff, ...where }, null, 1));
+        fs.writeFileSync(testInfo.outputPath(`${name}-where.json`), JSON.stringify({ diff, pixels, ...where }, null, 1));
       }
       expect(diff, `${name}: label pixels changed`).toBeLessThanOrEqual(40);   // a shade of the shadow below, never an effect over the text
     }
@@ -4169,6 +4370,30 @@ test('0.26.7.0 visual acceptance: sun, rain, storm, snow, thunder, day and night
     // Test note 0.26.7.0(2): the smoothness of the running animation (95th percentile frame time < 50 ms, same situations,
     // same windows) is measured in house_frames.spec.mjs – in its own Playwright project that runs alone after every other
     // browser test; next to busy parallel workers this machine-bound measurement failed without any change of the drawing
+  }
+});
+
+test('1.1.0 counter case: anything drawn over a label is still found by the label check', async ({ page }, testInfo) => {
+  if (!testInfo.project.use.isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+  await mount(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await settle(page, 120);
+  const box = await impl(page).evaluate(el => { const b = [...el.shadowRoot.querySelectorAll('g.tag text')].map(t => t.getBoundingClientRect()).find(r => r.width > 4);
+    return { x: Math.floor(b.x), y: Math.floor(b.y), width: Math.ceil(b.width), height: Math.ceil(b.height) }; });
+  const shot = () => page.screenshot({ clip: box, fullPage: true });
+  const plain = await shot();
+  await textHidden(page, true); await settle(page, 60);
+  const bare = await shot();
+  await textHidden(page, false); await settle(page, 60);
+  expect((await labelDiff(page, plain, await shot(), bare)).worst).toBeLessThanOrEqual(40);   // the same picture passes
+  for (const opacity of [0.35, 1]) {   // a veil and a solid layer over the text (what rain or snow over the labels would be)
+    await impl(page).evaluate((el, [b, o]) => { const svg = el.shadowRoot.querySelector('svg.plan'), m = svg.getScreenCTM().inverse(), p = new DOMPoint(b.x - scrollX, b.y - scrollY).matrixTransform(m), q = new DOMPoint(b.x + b.width - scrollX, b.y + b.height - scrollY).matrixTransform(m);
+      const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.setAttribute('class', 'cover-test'); r.setAttribute('fill', '#3a5f9e'); r.setAttribute('opacity', String(o));
+      Object.entries({ x: p.x, y: p.y, width: q.x - p.x, height: q.y - p.y }).forEach(([k, v]) => r.setAttribute(k, String(v))); svg.appendChild(r); }, [box, opacity]);
+    await settle(page, 60);
+    const covered = await labelDiff(page, plain, await shot(), bare);
+    expect(covered.worst, `overlay ${opacity}`).toBeGreaterThan(40);
+    await impl(page).evaluate(el => el.shadowRoot.querySelectorAll('rect.cover-test').forEach(r => r.remove()));
   }
 });
 
@@ -5563,3 +5788,596 @@ test('a viewport that only changes its height redraws: the drawn sky covers the 
   expect(covers(await look())).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// ---- 1.0.1: automation lock in the status bar, what runs in a room on the plan ----------------------------------------------
+const LOCK = (state, attributes = {}, entry = 'e1') => ({ entity_id: 'binary_sensor.freshairiq_automationssperre', state,
+  attributes: { freshairiq_entity_key: 'automation_lock', freshairiq_entry_id: entry, configured: true, ...attributes } });
+const SOURCES = { 'input_boolean.urlaub': { entity_id: 'input_boolean.urlaub', state: 'on', attributes: { friendly_name: 'Urlaub' } },
+  'timer.putzen': { entity_id: 'timer.putzen', state: 'active', attributes: {} } };
+
+test('1.0.1: the automation lock and its sources show live in the status bar; off, unavailable, missing or another entry show nothing', async ({ page }) => {
+  const errors = await mount(page, { states: { ...SOURCES, 'binary_sensor.freshairiq_automationssperre': LOCK('off', { lock_entity: 'input_boolean.urlaub' }) } });
+  const chip = () => impl(page).evaluate(el => { const n = el.shadowRoot.querySelector('.topbar .notice.lock'); return n ? n.textContent.trim() : null; });
+  const set = lock => impl(page).evaluate((el, lock) => { const states = { ...el._hass.states }; if (lock) states['binary_sensor.freshairiq_automationssperre'] = lock; else delete states['binary_sensor.freshairiq_automationssperre'];
+    el.hass = { ...el._hass, states }; }, lock);
+  expect(await chip()).toBe(null);
+  await set(LOCK('on', { lock_entity: 'input_boolean.urlaub' }));   // no airing runs: the hint follows at once
+  await expect.poll(chip).toBe('🔒 Automationssperre aktiv · Urlaub');
+  expect(await impl(page).evaluate(el => el.shadowRoot.querySelector('.topbar .notice.lock').getAttribute('role'))).toBe('status');
+  await set(LOCK('on', { lock_entity: 'input_boolean.urlaub', lock_entities: ['input_boolean.urlaub', 'timer.putzen'], active_lock_entities: ['input_boolean.urlaub', 'timer.putzen'] }));
+  await expect.poll(chip).toBe('🔒 Automationssperre aktiv · Urlaub, timer.putzen');
+  await set(LOCK('on', { lock_entity: 'input_boolean.urlaub', lock_entities: ['input_boolean.urlaub', 'timer.putzen'], active_lock_entities: ['timer.putzen'] }));
+  await expect.poll(chip).toBe('🔒 Automationssperre aktiv · timer.putzen');
+  await set(LOCK('off', { lock_entity: 'input_boolean.urlaub' }));
+  await expect.poll(chip).toBe(null);
+  await set(LOCK('on', { lock_entity: 'input_boolean.urlaub' }));
+  await expect.poll(chip).toBe('🔒 Automationssperre aktiv · Urlaub');
+  await set(LOCK('unavailable', { lock_entity: 'input_boolean.urlaub' }));
+  await expect.poll(chip).toBe(null);
+  await set(LOCK('on', { lock_entity: 'input_boolean.urlaub' }, 'e2'));                             // another FreshAirIQ entry
+  await settle(page, 60);
+  expect(await chip()).toBe(null);
+  await set(null);
+  await settle(page, 60);
+  expect(await chip()).toBe(null);
+  // English
+  await set(LOCK('on', { lock_entity: 'input_boolean.urlaub' }));
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: 'en' }));
+  await expect.poll(chip).toBe('🔒 Automation lock active · Urlaub');
+  expect(errors).toEqual([]);
+});
+
+test('1.0.1 (fix): a lock entity that appears later, is renamed, or whose sources are renamed shows at once; long names wrap at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const errors = await mount(page, { states: { ...SOURCES } });
+  const chip = () => impl(page).evaluate(el => { const n = el.shadowRoot.querySelector('.topbar .notice.lock'); return n ? n.textContent.trim() : null; });
+  const states = fn => impl(page).evaluate((el, fn) => { const states = { ...el._hass.states }; new Function('states', fn)(states); el.hass = { ...el._hass, states }; }, fn);
+  expect(await chip()).toBe(null);
+  // created after the card (first lock source saved): with that HA update, no waiting
+  await states(`states['binary_sensor.sperre_neu'] = { entity_id: 'binary_sensor.sperre_neu', state: 'on', attributes: { freshairiq_entity_key: 'automation_lock', freshairiq_entry_id: 'e1', lock_entity: 'input_boolean.urlaub' } };`);
+  await expect.poll(chip, { timeout: 1500 }).toBe('🔒 Automationssperre aktiv · Urlaub');
+  await states(`const lock = states['binary_sensor.sperre_neu']; delete states['binary_sensor.sperre_neu']; states['binary_sensor.sperre'] = { ...lock, entity_id: 'binary_sensor.sperre' };
+    states['input_boolean.urlaub'] = { ...states['input_boolean.urlaub'], attributes: { friendly_name: 'Urlaubsmodus' } };`);
+  await expect.poll(chip, { timeout: 1500 }).toBe('🔒 Automationssperre aktiv · Urlaubsmodus');
+  const long = 'input_boolean.sehr_lange_sperrquelle_fuer_den_urlaub_und_die_ferienwohnung_im_obergeschoss';
+  await states(`states['${long}'] = { entity_id: '${long}', state: 'on', attributes: {} };
+    states['binary_sensor.sperre'] = { ...states['binary_sensor.sperre'], attributes: { ...states['binary_sensor.sperre'].attributes, lock_entities: ['${long}', 'input_boolean.urlaub'], active_lock_entities: ['${long}', 'input_boolean.urlaub'] } };`);
+  await expect.poll(chip, { timeout: 1500 }).toBe(`🔒 Automationssperre aktiv · ${long}, Urlaubsmodus`);
+  const look = await impl(page).evaluate(el => { const n = el.shadowRoot.querySelector('.topbar .notice.lock'), card = el.getBoundingClientRect(), r = n.getBoundingClientRect();
+    return { inside: r.left >= card.left - 0.5 && r.right <= card.right + 0.5, overflow: n.scrollWidth - n.clientWidth, tall: r.height > 40 }; });
+  expect(look).toEqual({ inside: true, overflow: 0, tall: true });
+  expect(errors).toEqual([]);
+});
+
+const ACTIVE = { moisture_source_active: true, moisture_source_label: 'Dusche', dehumidifier_running: true, configured_actuators: { mechanical_exhaust_active: true } };
+const marksOnPlan = page => impl(page).evaluate(async el => {
+  const G = await import('/freshairiq-house-geometry.js?v=t');
+  const sr = el.shadowRoot, svg = sr.querySelector('svg.plan'), plan = window.__LAYOUT.rooms;
+  const centre = g => { const c = g.querySelector(':scope > circle'); if (g.matches('.source')) return [Number(c.getAttribute('cx')), -Number(c.getAttribute('cy'))];
+    const m = /translate\(([-\d.e]+)[ ,]([-\d.e]+)\)/.exec(g.getAttribute('transform')); return [Number(m[1]), -Number(m[2])]; };
+  const box = n => n.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const tags = [...svg.querySelectorAll('.tag text, .tag rect')].map(box);
+  const symbols = [...svg.querySelectorAll('g.symbol')].map(box);
+  const marks = [...svg.querySelectorAll('g.source, g.dehum, g.fan')].map(g => {
+    const at = centre(g), room = plan.find(r => r.floor_id === 'f_eg' && G.pointInPolygon(at, r.polygon) === 'inside');
+    const r = box(g);
+    return { kind: g.getAttribute('class').split(' ')[0], room: room ? room.room_key : null, label: g.getAttribute('aria-label'), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+      overLabel: tags.some(t => hit(r, t)), overOpening: symbols.some(t => hit(r, t)), animation: getComputedStyle(g).animationName, events: getComputedStyle(g).pointerEvents };
+  });
+  for (const m of marks) m.overMark = marks.some(o => o !== m && hit(m.rect, o.rect));
+  return marks;
+});
+
+test('1.0.1: moisture source, dehumidifier and exhaust fan switch on and off live in their room, all three at once', async ({ page }) => {
+  const errors = await mount(page);
+  expect(await marksOnPlan(page)).toEqual([]);
+  const send = rooms => page.evaluate(rooms => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, ...rooms }, output_language: 'de' }), rooms);
+  const kinds = async () => (await marksOnPlan(page)).map(m => `${m.room}:${m.kind}`).sort();
+  await send({ bad: { ...ROOMS.bad, dehumidifier_running: true } });
+  await expect.poll(kinds).toEqual(['bad:dehum']);
+  await send({ bad: { ...ROOMS.bad, dehumidifier_running: true }, wohnen: { ...ROOMS.wohnen, configured_actuators: { mechanical_exhaust_active: true } } });
+  await expect.poll(kinds).toEqual(['bad:dehum', 'wohnen:fan']);
+  await send({ bad: { ...ROOMS.bad, ...ACTIVE }, wohnen: { ...ROOMS.wohnen, ...ACTIVE } });
+  await expect.poll(kinds).toEqual(['bad:dehum', 'bad:fan', 'bad:source', 'wohnen:dehum', 'wohnen:fan', 'wohnen:source']);
+  const all = await marksOnPlan(page);
+  expect(all.find(m => m.room === 'bad' && m.kind === 'source').label).toBe('Dusche');
+  expect(all.find(m => m.kind === 'dehum').label).toBe('Entfeuchter läuft');
+  expect(all.find(m => m.kind === 'fan').label).toBe('Ablüfter läuft');
+  // a symbol that stops is gone at the next update: false and a missing state alike
+  await send({ bad: { ...ROOMS.bad, ...ACTIVE, dehumidifier_running: false }, wohnen: { ...ROOMS.wohnen, ...ACTIVE, configured_actuators: {} } });
+  await expect.poll(kinds).toEqual(['bad:fan', 'bad:source', 'wohnen:dehum', 'wohnen:source']);
+  const { dehumidifier_running, moisture_source_active, ...rest } = { ...ROOMS.wohnen, ...ACTIVE };
+  await send({ bad: { ...ROOMS.bad, moisture_source_active: 'yes' }, wohnen: rest });
+  await expect.poll(kinds).toEqual(['wohnen:fan']);
+  await send({});
+  await expect.poll(kinds).toEqual([]);
+  // English names
+  await page.evaluate(rooms => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, ...rooms }, output_language: 'en' }), { bad: { ...ROOMS.bad, ...ACTIVE, moisture_source_label: '' } });
+  await expect.poll(async () => (await marksOnPlan(page)).map(m => m.label).sort()).toEqual(['Dehumidifier running', 'Exhaust fan running', 'Moisture source active']);
+  expect(errors).toEqual([]);
+});
+
+for (const width of [320, 412, 1000]) {
+  test(`1.0.1: at ${width} px the symbols stay in the small bath and the L-shaped living room, clear of labels, openings and each other; taps reach the room`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const errors = await mount(page);
+    await page.evaluate(rooms => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, ...rooms }, output_language: 'de' }),
+      { bad: { ...ROOMS.bad, ...ACTIVE }, wohnen: { ...ROOMS.wohnen, ...ACTIVE } });
+    await settle(page, 120);
+    const marks = await marksOnPlan(page);
+    expect(marks.map(m => `${m.room}:${m.kind}`).sort()).toEqual(['bad:dehum', 'bad:fan', 'bad:source', 'wohnen:dehum', 'wohnen:fan', 'wohnen:source']);
+    for (const m of marks) expect({ ...m, rect: null }, `${m.room}:${m.kind}`).toMatchObject({ overLabel: false, overMark: false, overOpening: false, events: 'none' });
+    // the names and readings stay readable and the room opens with a tap on its symbol
+    const fan = marks.find(m => m.room === 'wohnen' && m.kind === 'fan').rect;
+    await page.mouse.click((fan.left + fan.right) / 2, (fan.top + fan.bottom) / 2);
+    await expect.poll(() => impl(page).evaluate(el => (el.shadowRoot.querySelector('dialog.roomdlg[open]') || {}).dataset?.key)).toBe('room:r_wohnen');
+    expect(errors).toEqual([]);
+  });
+}
+
+// 1.0.1 (fix): a 1 × 1.5 m room at 320 px – all three symbols stay inside the room (also the last resort), smaller and
+// around its state dot, clear of each other, its window and door; the L-shaped room alongside; reduced motion keeps them still.
+const TINY = { ...LAYOUT, rooms: [...LAYOUT.rooms, { id: 'r_wc', room_key: 'wc', floor_id: 'f_eg', polygon: [[8, 0], [9, 0], [9, 1.5], [8, 1.5]], provenance: 'user' }],
+  openings: [...LAYOUT.openings, { id: 'o_wc', room_id: 'r_wc', edge: 1, offset: 0.5, width_m: null, kind: 'window', mechanics: 'unknown', contacts: [] },
+    { id: 'd_wc', room_id: 'r_wc', edge: 3, offset: 0.5, width_m: null, kind: 'door', mechanics: 'door', contacts: [] }] };
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  test(`1.0.1 (fix): all three symbols in a 1 × 1.5 m room and the L-shaped room at 320 px stay inside, readable and tappable (${reducedMotion})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    const errors = await mount(page, { layout: TINY, reducedMotion, rooms: { ...ROOMS, wc: { ...room('wc', 'WC', 'Okay'), ...ACTIVE }, wohnen: { ...ROOMS.wohnen, ...ACTIVE } } });
+    const marks = await marksOnPlan(page);
+    expect(marks.map(m => `${m.room}:${m.kind}`).sort()).toEqual(['wc:dehum', 'wc:fan', 'wc:source', 'wohnen:dehum', 'wohnen:fan', 'wohnen:source']);
+    const geo = await impl(page).evaluate(el => {
+      const svg = el.shadowRoot.querySelector('svg.plan'), box = n => { const r = n.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const rooms = [...svg.querySelectorAll('polygon.room')].map(box).sort((a, b) => (a.right - a.left) * (a.bottom - a.top) - (b.right - b.left) * (b.bottom - b.top));
+      const wc = rooms[0], inWc = r => r.left >= wc.left - 0.5 && r.right <= wc.right + 0.5 && r.top >= wc.top - 0.5 && r.bottom <= wc.bottom + 0.5;
+      const label = [...svg.querySelectorAll('.tag')].map(box).find(inWc);
+      return { wc, label };
+    });
+    const tiny = geo.wc.right - geo.wc.left < 30;   // 320 px desktop: a state dot instead of the name
+    for (const m of marks) {
+      expect({ ...m, rect: null }, `${m.room}:${m.kind}`).toMatchObject({ overMark: false, overOpening: false, events: 'none', animation: reducedMotion === 'reduce' ? 'none' : 'markpulse' });
+      if (m.room === 'wohnen' || !tiny) expect(m.overLabel, `${m.room}:${m.kind} over the label`).toBe(false);
+    }
+    // the tiny room: inside its outline (also the last resort); its label – where it has one – stays visible in the middle
+    // (1.0.1 owner: a calm room too small for its name shows its surface and its symbols, the name stays its accessible name)
+    const mid = geo.label ? { x: (geo.label.left + geo.label.right) / 2, y: (geo.label.top + geo.label.bottom) / 2, r: Math.min(geo.label.right - geo.label.left, geo.label.bottom - geo.label.top) / 2 } : { x: -1e3, y: -1e3, r: 0 };
+    for (const m of marks.filter(x => x.room === 'wc')) {
+      expect(m.rect.left >= geo.wc.left - 0.5 && m.rect.right <= geo.wc.right + 0.5 && m.rect.top >= geo.wc.top - 0.5 && m.rect.bottom <= geo.wc.bottom + 0.5, `wc:${m.kind} inside`).toBe(true);
+      const cx = Math.max(m.rect.left, Math.min(mid.x, m.rect.right)), cy = Math.max(m.rect.top, Math.min(mid.y, m.rect.bottom));
+      expect(Math.hypot(cx - mid.x, cy - mid.y), `wc:${m.kind} clear of the label's middle`).toBeGreaterThanOrEqual(mid.r * 0.6);
+      expect(m.rect.right - m.rect.left).toBeGreaterThanOrEqual(5);   // smaller, still a symbol
+    }
+    const size = room => Math.max(...marks.filter(m => m.room === room).map(m => m.rect.right - m.rect.left));
+    if (tiny) expect(size('wc')).toBeLessThan(size('wohnen') * 0.6);   // smaller around the dot
+    // a tap on a tiny symbol reaches the room
+    const fan = marks.find(m => m.room === 'wc' && m.kind === 'fan').rect;
+    await page.mouse.click((fan.left + fan.right) / 2, (fan.top + fan.bottom) / 2);
+    await expect.poll(() => impl(page).evaluate(el => (el.shadowRoot.querySelector('dialog.roomdlg[open]') || {}).dataset?.key)).toBe('room:r_wc');
+    expect(errors).toEqual([]);
+  });
+}
+
+// 1.0.1 (fix): no symbol is ever put down unchecked – in a room too small for all of them, what is drawn stays inside
+// the outline, clear of the state dot, of the window and door (closed, without a sensor) and of each other; nothing at the centre
+test('1.0.1 (fix): active symbols in a room too small for them are only placed where they fit', async ({ page }) => {
+  await mount(page);
+  const out = await page.evaluate(async () => {
+    const G = await import('/freshairiq-house-geometry.js?v=t'), V = await import('/freshairiq-house-view.js?v=t');
+    const live = { moisture_source_active: true, dehumidifier_running: true, configured_actuators: { mechanical_exhaust_active: true } };
+    return [0.6, 0.8, 1.2].map(side => {
+      const room = { id: 'r', polygon: [[0, 0], [side, 0], [side, side], [0, side]] }, px = n => G.round3(n * 0.04), c = side / 2, dot = px(10);
+      const openings = [{ id: 'w', room_id: 'r', edge: 1, offset: 0.5, width_m: null, kind: 'window', contacts: [] }, { id: 'd', room_id: 'r', edge: 3, offset: 0.5, width_m: null, kind: 'door', contacts: [] }];
+      const drawn = V.symbolBoxes(G, [room], openings, {}, px), marks = V.activeMarks(room, live, G, px, [{ minX: c - dot, maxX: c + dot, minY: c - dot, maxY: c + dot, round: true }, ...drawn]);
+      return marks.map(m => { const r = px(15 * m.scale);
+        return { inside: [0, 1, 2, 3, 4, 5, 6, 7].every(i => G.pointInPolygon([m.at[0] + Math.cos(i * Math.PI / 4) * r, m.at[1] + Math.sin(i * Math.PI / 4) * r], room.polygon) === 'inside'),
+          dot: Math.hypot(m.at[0] - c, m.at[1] - c) >= dot + r, openings: drawn.every(k => m.at[0] + r <= k.minX || m.at[0] - r >= k.maxX || m.at[1] + r <= k.minY || m.at[1] - r >= k.maxY),
+          apart: marks.every(o => o === m || Math.hypot(o.at[0] - m.at[0], o.at[1] - m.at[1]) >= r + px(15 * o.scale)) }; });
+    });
+  });
+  expect(out[2].length).toBe(3);
+  for (const marks of out) for (const m of marks) expect(m).toEqual({ inside: true, dot: true, openings: true, apart: true });
+});
+
+// 1.0.1 (simon42): a 4 m study to the right of the WC makes the floor 14 m wide – at 320 px even the single dehumidifier of the
+// 1 × 1.5 m WC vanished. Label and symbols now share the room: the label becomes more compact first, then the symbols are placed
+// again – inside the room, clear of the door, the window and every label, also with all three at once.
+const WIDE = { ...TINY, rooms: [...TINY.rooms, { id: 'r_arbeit', room_key: 'arbeit', floor_id: 'f_eg', polygon: [[10, 0], [14, 0], [14, 4], [10, 4]], provenance: 'user' }] };
+for (const width of [320, 412]) {
+  for (const [label, live, kinds] of [['one symbol', { dehumidifier_running: true }, ['dehum']], ['all three', ACTIVE, ['dehum', 'fan', 'source']]]) {
+    test(`1.0.1 (fix): a 14 m floor at ${width} px – ${label} in the 1 × 1.5 m WC stays visible, inside and clear of door, window and labels`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      const errors = await mount(page, { layout: WIDE, rooms: { ...ROOMS, wc: { ...room('wc', 'WC', 'Okay'), ...live }, arbeit: room('arbeit', 'Arbeitszimmer', 'Okay'), wohnen: { ...ROOMS.wohnen, ...ACTIVE } } });
+      const marks = await marksOnPlan(page);
+      expect(marks.filter(m => m.room === 'wc').map(m => m.kind).sort()).toEqual(kinds);
+      expect(marks.filter(m => m.room === 'wohnen').length).toBe(3);
+      const wc = await impl(page).evaluate(el => {
+        const rooms = [...el.shadowRoot.querySelectorAll('svg.plan polygon.room')].map(n => n.getBoundingClientRect());
+        const r = rooms.sort((a, b) => a.width * a.height - b.width * b.height)[0];
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      });
+      for (const m of marks) {
+        expect({ ...m, rect: null }, `${m.room}:${m.kind}`).toMatchObject({ overLabel: false, overMark: false, overOpening: false, events: 'none' });
+        expect(m.rect.right - m.rect.left, `${m.room}:${m.kind} size`).toBeGreaterThanOrEqual(5);
+      }
+      for (const m of marks.filter(x => x.room === 'wc')) {
+        expect(m.rect.left >= wc.left - 0.5 && m.rect.right <= wc.right + 0.5 && m.rect.top >= wc.top - 0.5 && m.rect.bottom <= wc.bottom + 0.5, `wc:${m.kind} inside`).toBe(true);
+      }
+      // the WC still opens with a tap on its symbol
+      const mark = marks.find(m => m.room === 'wc').rect;
+      await page.mouse.click((mark.left + mark.right) / 2, (mark.top + mark.bottom) / 2);
+      await expect.poll(() => impl(page).evaluate(el => (el.shadowRoot.querySelector('dialog.roomdlg[open]') || {}).dataset?.key)).toBe('room:r_wc');
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+// 1.0.1 (simon42): the plan's text in the drawing's real scale – a single boiler room at 1920 × 1080 (a plan limited by the
+// screen height) drew its readings at about 7 px; "Standard" draws them at 12.5 px again, "Larger" a quarter larger, per card.
+const CELLAR = { ...LAYOUT, floors: [{ id: 'f_kg', name: 'KG', level_key: 'basement', order: 0 }],
+  rooms: [{ id: 'r_keller', room_key: 'keller', floor_id: 'f_kg', polygon: [[0, 0], [4, 0], [4, 5], [0, 5]], provenance: 'user' }], openings: [], connections: [] };
+const CELLAR_ROOMS = { keller: room('keller', 'Heizungskeller', 'Okay') };
+const textPx = page => impl(page).evaluate(el => {
+  const svg = el.shadowRoot.querySelector('svg.plan'), r = svg.getBoundingClientRect(), b = svg.viewBox.baseVal, k = Math.max(b.width / r.width, b.height / r.height);
+  const size = sel => { const t = svg.querySelector(`.tag text.${sel}`); return t ? Math.round(Number(t.getAttribute('font-size')) / k * 10) / 10 : null; };
+  return { name: size('n'), metric: size('c') };
+});
+test('1.0.1 (fix): a single boiler room at 1920 × 1080 shows its readings at 12.5 px again – also after a resize and on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const errors = await mount(page, { layout: CELLAR, rooms: CELLAR_ROOMS });
+  // limited by the screen height: the 4 m wide room takes far less than the width of the drawing
+  expect(await impl(page).evaluate(el => { const s = el.shadowRoot.querySelector('svg.plan'); return s.querySelector('polygon.room').getBoundingClientRect().width < s.getBoundingClientRect().width * 0.4; })).toBe(true);
+  await expect.poll(() => textPx(page)).toMatchObject({ metric: 12.5 });
+  expect((await textPx(page)).name).toBeGreaterThanOrEqual(12);
+  for (const [w, h] of [[1280, 720], [390, 844], [1920, 1080]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect.poll(() => textPx(page), { message: `${w} × ${h}` }).toMatchObject({ metric: 12.5 });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('1.0.1 (fix): "Floor plan text size" – Standard or Larger per card in the card editor; larger text uses the compact labels when short of room', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await mount(page, { layout: CELLAR, rooms: CELLAR_ROOMS, config: { label_size: 'large' } });
+  await expect.poll(() => textPx(page)).toMatchObject({ metric: 15.6 });
+  expect((await textPx(page)).name).toBeGreaterThanOrEqual(15);
+  // a phone and a narrow room: the larger text still fits – with the compact labels where needed, never outside the room
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => impl(page).evaluate(el => { const svg = el.shadowRoot.querySelector('svg.plan'), room = svg.querySelector('polygon.room').getBoundingClientRect(), tag = svg.querySelector('.tag').getBoundingClientRect();
+    return tag.width > 0 && tag.left >= room.left - 0.5 && tag.right <= room.right + 0.5 && tag.top >= room.top - 0.5 && tag.bottom <= room.bottom + 0.5; })).toBe(true);
+  // the card editor: the choice is stored per card (Standard = no key), and shown again
+  const editor = await page.evaluate(async () => {
+    const make = config => { const ed = document.createElement('freshairiq-house-card-editor-impl'), seen = []; ed.hass = { language: 'de', locale: { language: 'de' }, states: {} };
+      ed.addEventListener('config-changed', e => seen.push(e.detail.config)); ed.setConfig(config); document.body.appendChild(ed); return { ed, seen }; };
+    const pick = (ed, v) => { const s = ed.querySelector('[data-k="label_size"]'); s.value = v; s.dispatchEvent(new Event('change')); };
+    const a = make({ title: 'Haus' }); const before = a.ed.querySelector('[data-k="label_size"]').value; pick(a.ed, 'large');
+    const b = make({ title: 'Haus', label_size: 'large' }); const shown = b.ed.querySelector('[data-k="label_size"]').value; pick(b.ed, '');
+    const text = [...a.ed.querySelectorAll('[data-k="label_size"] option')].map(o => o.textContent);
+    return { before, saved: a.seen.at(-1), shown, reset: b.seen.at(-1), text, label: a.ed.querySelector('[data-k="label_size"]').closest('label').firstChild.textContent.trim() };
+  });
+  expect(editor).toEqual({ before: '', saved: { title: 'Haus', label_size: 'large' }, shown: 'large', reset: { title: 'Haus' }, text: ['Standard', 'Größer'], label: 'Schriftgröße im Grundriss' });
+});
+
+// ---- 1.0.1 (owner): a calm, clear floor plan – the name carries the most weight, the chosen readings follow in one calm row
+// (numbers as the language writes them), a short state word only where something is to do, the surface colour as part
+// of the information (calm / orange airing / red close or warning); short names instead of words split in two ----
+const MOODS = {
+  calm: { schlaf: ['Okay'], kind: ['Wait'], badz: ['Wait', { potential_ml: 320 }], arbeit: ['Okay'], flureg: ['Wait'], wc: ['Okay'], wohnkueche: ['Wait'] },
+  mixed: { schlaf: ['Okay'], kind: ['Close', { house_aligned_action: 'close' }], badz: ['Ventilate', { house_aligned_action: 'ventilate' }], arbeit: ['Wait', { house_aligned_action: 'ventilate_later' }],
+    flureg: ['Check sensor', { house_aligned_action: 'check_sensor', data_quality: 'error' }], wc: ['Okay', { mould_level: 'Very high' }], wohnkueche: ['Continue ventilating', { house_aligned_action: 'continue_ventilating' }] },
+};
+const MOOD_NAMES = { schlaf: 'Schlafzimmer', kind: 'Kinderzimmer', badz: 'Badezimmer', arbeit: 'Arbeitszimmer', flureg: 'Flur EG', wc: 'Gäste WC', wohnkueche: 'Wohnküche' };
+const useMood = (page, mood, config = null) => impl(page).evaluate((el, [real, states, names, config]) => {
+  const lay = el._layoutInfo.layout; lay.rooms = [...real.rooms, lay.rooms.find(r => r.floor_id === 'f_og')]; lay.openings = []; lay.connections = [];
+  if (config) el._config = { ...el._config, ...config };
+  for (const [k, [action, extra]] of Object.entries(states)) el._rooms[k] = { ...el._rooms.flur, key: k, name: names[k], action, house_aligned_action: action.toLowerCase().replace(/ /g, '_'),
+    temperature: 20.5 + k.length / 10, humidity: 55 + k.length, absolute_humidity: 8.8, ...(extra || {}) };
+  el._render();
+}, [LSHAPES, MOODS[mood], MOOD_NAMES, config]);
+const planLook = page => impl(page).evaluate(el => {
+  const svg = el.shadowRoot.querySelector('svg.plan'), rooms = el._layoutInfo.layout.rooms.filter(r => r.floor_id === el._floor), tags = [...svg.querySelectorAll('g.tag')];
+  const box = n => { const r = n.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  const hit = (a, b) => a.l < b.r - 0.5 && a.r > b.l + 0.5 && a.t < b.b - 0.5 && a.b > b.t + 0.5;
+  const out = Object.fromEntries(rooms.map((r, i) => { const t = tags[i], poly = svg.querySelector(`polygon.room[data-room="${r.id}"]`);
+    return [r.room_key, { fill: poly.getAttribute('fill'), label: poly.getAttribute('aria-label'), title: (t.querySelector('title') || {}).textContent,
+      names: [...t.querySelectorAll('text.n')].map(n => ({ text: n.textContent, size: Number(n.getAttribute('font-size')) })),
+      values: [...t.querySelectorAll('text.c')].map(n => ({ text: n.textContent, size: Number(n.getAttribute('font-size')) })),
+      chip: t.querySelector('rect.pill') ? { look: t.querySelector('rect.pill').getAttribute('class'), text: t.querySelector('text.pill-t').textContent } : null,
+      dot: t.querySelector('circle.dot') ? (t.querySelector('text.a') || {}).textContent || '' : null }]; }));
+  const texts = [...svg.querySelectorAll('g.tag text, g.tag rect, g.tag circle')].map(box), symbols = [...svg.querySelectorAll('g.symbol')].map(box);
+  const marks = [...svg.querySelectorAll('g.source, g.dehum, g.fan')].map(box);
+  const tagBoxes = tags.map(t => t.getBoundingClientRect()).filter(r => r.width).map(r => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
+  out.overlaps = { tags: tagBoxes.filter((a, i) => tagBoxes.some((b, j) => j > i && hit(a, b))).length, symbols: texts.filter(a => symbols.some(b => hit(a, b))).length, marks: texts.filter(a => marks.some(b => hit(a, b))).length };
+  return out;
+});
+for (const [w, h] of [[320, 760], [412, 900], [820, 1180], [1920, 1080]]) for (const size of ['standard', 'large']) {
+  test(`1.0.1 (owner): a calm and a mixed floor at ${w} px (${size}) – names first, no word split, state words only where to act, nothing overlaps`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const errors = await mount(page, { reducedMotion: 'reduce', config: size === 'large' ? { label_size: 'large' } : {} });
+    await useMood(page, 'calm');
+    await settle(page, 80);
+    let s = await planLook(page);
+    for (const key of Object.keys(MOOD_NAMES)) {
+      expect(s[key].chip, `calm ${key}`).toBeNull();                       // a calm room says nothing about its state …
+      expect(s[key].dot, `calm ${key}`).toBeNull();
+      expect(s[key].names.every(n => !/^\p{Extended_Pictographic}/u.test(n.text)), `calm ${key}`).toBe(true);
+      expect(s[key].fill, `calm ${key}`).toMatch(/rf-(wait|ok)/);           // … its surface is calm, a moisture potential alone changes nothing
+      expect(s[key].title).toBe(MOOD_NAMES[key]);                          // the full name is always there
+      expect(s[key].label.startsWith(MOOD_NAMES[key]), `aria ${key}`).toBe(true);
+      expect(s[key].names.filter(n => n.text.endsWith('-')), `split ${key}`).toEqual([]);
+      for (const v of s[key].values) { expect(v.text, key).toMatch(/^\d+,\d °C · \d+ %$|^\d+,\d °C$|^\d+ %$/); expect(v.size).toBeLessThanOrEqual(Math.max(...s[key].names.map(n => n.size)) + 1e-9); }
+    }
+    expect(s.overlaps).toEqual({ tags: 0, symbols: 0, marks: 0 });
+    expect((await labelsOutside(page)).bad).toEqual([]);
+    await useMood(page, 'mixed');
+    await settle(page, 80);
+    s = await planLook(page);
+    // the state as surface, symbol and (where there is room) short word – "air", "keep airing", "close" and the warnings told apart
+    const state = key => s[key].chip ? s[key].chip.text : s[key].dot !== null ? s[key].dot : (s[key].names[0] || { text: '' }).text.split(' ')[0];
+    expect([s.badz.fill, s.wohnkueche.fill, s.kind.fill, s.wc.fill, s.flureg.fill, s.schlaf.fill]).toEqual(['url(#rf-act)', 'url(#rf-run)', 'url(#rf-close)', 'url(#rf-critical)', 'url(#rf-sensor)', 'url(#rf-ok)']);
+    expect([state('badz'), state('wohnkueche'), state('kind'), state('wc'), state('flureg'), state('arbeit')].map(t => t.split(' ')[0]))
+      .toEqual(['💨', '🌬️', '🪟', '⚠️', '🔧', '⏳']);
+    for (const [key, look] of [['badz', 'k-air'], ['wohnkueche', 'k-air'], ['kind', 'k-urgent'], ['arbeit', 'k-soon']]) if (s[key].chip) expect(s[key].chip.look, key).toContain(look);
+    expect(s.schlaf.chip).toBeNull();
+    expect(s.overlaps).toEqual({ tags: 0, symbols: 0, marks: 0 });
+    expect((await labelsOutside(page)).bad).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('1.0.1 (owner): readings in the language\'s number format; small rooms take a readable short name; the tightest room keeps its name for screen readers and stays tappable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await mount(page, { reducedMotion: 'reduce' });
+  const short = await page.evaluate(async () => { const V = await import('/freshairiq-house-view.js?v=t'); return ['Badezimmer', 'Gäste WC', 'Flur EG', 'Wohnküche', 'Bathroom', 'Küche'].map(V.roomAbbr); });
+  expect(short).toEqual(['Bad', 'WC', 'Flur', 'Küche', 'Bath', null]);
+  await useMood(page, 'calm');
+  await settle(page, 80);
+  let s = await planLook(page);
+  expect(s.schlaf.values[0].text).toMatch(/^21,1 °C/);
+  await mount(page, { reducedMotion: 'reduce' });
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: 'en' }));
+  await settle(page, 80);
+  expect(await impl(page).evaluate(el => el.shadowRoot.querySelector('polygon.room[data-room="r_bad"]').getAttribute('aria-label'))).toContain('21.4 °C');
+  // the 1 × 1.5 m WC of the 14 m floor at 320 px: no text, its name and values in the accessible name, a tap opens it
+  await mount(page, { reducedMotion: 'reduce', layout: { ...TINY, rooms: [...TINY.rooms, { id: 'r_arbeit', room_key: 'arbeit', floor_id: 'f_eg', polygon: [[10, 0], [14, 0], [14, 4], [10, 4]], provenance: 'user' }] },
+    rooms: { ...ROOMS, wc: room('wc', 'WC', 'Okay'), arbeit: room('arbeit', 'Arbeitszimmer', 'Okay') } });
+  const wc = await impl(page).evaluate(el => { const p = el.shadowRoot.querySelector('polygon.room[data-room="r_wc"]'), r = p.getBoundingClientRect(); return { label: p.getAttribute('aria-label'), role: p.getAttribute('role'), x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  expect(wc.label).toMatch(/^WC, .*°C/);
+  expect(wc.role).toBe('button');
+  await page.mouse.click(wc.x, wc.y);
+  await expect.poll(() => impl(page).evaluate(el => (el.shadowRoot.querySelector('dialog.roomdlg[open]') || {}).dataset?.key)).toBe('room:r_wc');
+});
+
+test('1.0.1 (fix): a monitor-only room shows its running dehumidifier and exhaust fan', async ({ page }) => {
+  const watch = { calculation_enabled: false, monitor_only: true, data_quality: 'monitor_only', action: 'Monitor only', house_aligned_action: 'monitor_only', active: false };
+  const errors = await mount(page, { rooms: { ...ROOMS, wohnen: { ...ROOMS.wohnen, ...watch, dehumidifier_running: true, configured_actuators: { mechanical_exhaust_active: true } } } });
+  expect((await marksOnPlan(page)).map(m => `${m.room}:${m.kind}`).sort()).toEqual(['wohnen:dehum', 'wohnen:fan']);
+  await page.evaluate(watch => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, wohnen: { ...window.__ROOMS.wohnen, ...watch, dehumidifier_running: false, configured_actuators: { mechanical_exhaust_active: false } } }, output_language: 'de' }), watch);
+  await expect.poll(async () => (await marksOnPlan(page)).length).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+// 1.0.1 (simon42): a running dehumidifier shows in the house map's room list – in a calculated and in a monitor-only room;
+// it is gone once it stops or its plug is unavailable (false); the detected laundry moisture source stays on the plan
+test('1.0.1 (fix): the room list of the house map shows a running dehumidifier, also in a monitor-only room', async ({ page }) => {
+  const watch = { calculation_enabled: false, monitor_only: true, data_quality: 'monitor_only', action: 'Monitor only', house_aligned_action: 'monitor_only', active: false };
+  const errors = await mount(page, { rooms: { ...ROOMS, bad: { ...ROOMS.bad, dehumidifier_running: true, moisture_source_active: true, moisture_source_label: 'Wäsche trocknet' },
+    wohnen: { ...ROOMS.wohnen, ...watch, dehumidifier_running: true } } });
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-rooms]').click());
+  const devices = () => impl(page).evaluate(el => Object.fromEntries([...el.shadowRoot.querySelectorAll('dialog.roomdlg[open] button.rcard')]
+    .map(b => [b.dataset.roomOpen, (b.querySelector('[data-device="dehumidifier"]') || {}).textContent || null])));
+  await expect.poll(devices).toMatchObject({ r_bad: 'Entfeuchter läuft', r_wohnen: 'Entfeuchter läuft' });
+  expect((await marksOnPlan(page)).filter(m => m.kind === 'source').map(m => m.label)).toEqual(['Wäsche trocknet']);
+  for (const [state, shown] of [[false, null], [undefined, null], [true, 'Entfeuchter läuft']]) {
+    await page.evaluate(([watch, state]) => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS,
+      bad: { ...window.__ROOMS.bad, dehumidifier_running: state, moisture_source_active: true, moisture_source_label: 'Wäsche trocknet' }, wohnen: { ...window.__ROOMS.wohnen, ...watch, dehumidifier_running: state } }, output_language: 'de' }), [watch, state]);
+    await expect.poll(devices).toMatchObject({ r_bad: shown, r_wohnen: shown });
+  }
+  await page.evaluate(([watch]) => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, dehumidifier_running: false }, wohnen: { ...window.__ROOMS.wohnen, ...watch, dehumidifier_running: true } }, output_language: 'en' }), [watch]);
+  await expect.poll(devices).toMatchObject({ r_bad: null, r_wohnen: 'Dehumidifier running' });
+  expect(errors).toEqual([]);
+});
+
+test('1.0.1: active symbols pulse gently; reduced motion and a card without animation keep them still and visible', async ({ page }) => {
+  const rooms = { ...ROOMS, bad: { ...ROOMS.bad, ...ACTIVE } };
+  await mount(page, { rooms });
+  expect([...new Set((await marksOnPlan(page)).map(m => m.animation))]).toEqual(['markpulse']);
+  await mount(page, { rooms, reducedMotion: 'reduce' });
+  let still = await marksOnPlan(page);
+  expect(still.length).toBe(3);
+  expect([...new Set(still.map(m => m.animation))]).toEqual(['none']);
+  expect(await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('g.source, g.dehum, g.fan')].every(g => getComputedStyle(g).opacity === '1' && getComputedStyle(g).visibility === 'visible'))).toBe(true);
+  await mount(page, { rooms, config: { animation: false } });
+  still = await marksOnPlan(page);
+  expect(still.length).toBe(3);
+  expect([...new Set(still.map(m => m.animation))]).toEqual(['none']);
+});
+
+// ---- 1.0.1 (fix): the warning of the 1 × 1.5 m WC of the 14 m floor stays clear of its door and window (real objects), with
+// none, one and all three active symbols, at 320 and 412 px; the room stays tappable, the warning readable for screen readers ----
+for (const width of [320, 412]) for (const [label, live] of [['no symbol', {}], ['one symbol', { dehumidifier_running: true }], ['all three', ACTIVE]]) {
+  test(`1.0.1 (fix): the WC warning at ${width} px (${label}) stays clear of door and window and inside the room`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 760 });
+    const errors = await mount(page, { layout: WIDE, rooms: { ...ROOMS, wc: { ...room('wc', 'WC', 'Okay'), mould_level: 'Very high', ...live }, arbeit: room('arbeit', 'Arbeitszimmer', 'Okay') } });
+    const geo = await impl(page).evaluate(el => {
+      const svg = el.shadowRoot.querySelector('svg.plan'), box = n => { const r = n.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+      const wc = svg.querySelector('polygon.room[data-room="r_wc"]'), w = box(wc);
+      const inWc = b => b.l >= w.l - 0.5 && b.r <= w.r + 0.5 && b.t >= w.t - 0.5 && b.b <= w.b + 0.5;
+      const tag = [...svg.querySelectorAll('g.tag')].find(t => t.querySelector('title') && t.querySelector('title').textContent === 'WC');
+      const warn = tag && tag.querySelector('circle.dot, text');
+      // the drawn openings of the WC as painted – every line of the state bands and door/window symbols with its stroke width
+      // (a bounding box of the geometry alone would miss the stroke); the warning with its rim
+      const near = b => b.r > w.l - 6 && b.l < w.r + 6 && b.b > w.t - 6 && b.t < w.b + 6;
+      const painted = n => { const m = n.getScreenCTM(), sw = Number(n.getAttribute('stroke-width') || parseFloat(getComputedStyle(n).strokeWidth) || 0) / 2;
+        const pt = (x, y) => new DOMPoint(x, y).matrixTransform(m);
+        const pts = n.tagName === 'circle' ? [[+n.getAttribute('cx') - +n.getAttribute('r') - sw, +n.getAttribute('cy') - +n.getAttribute('r') - sw], [+n.getAttribute('cx') + +n.getAttribute('r') + sw, +n.getAttribute('cy') + +n.getAttribute('r') + sw]]
+          : (() => { const x1 = +n.getAttribute('x1'), y1 = +n.getAttribute('y1'), x2 = +n.getAttribute('x2'), y2 = +n.getAttribute('y2'), l = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / l * sw, ny = (x2 - x1) / l * sw;
+              return [[x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x2 + nx, y2 + ny], [x2 - nx, y2 - ny]]; })();
+        const q = pts.map(([x, y]) => pt(x, y)); return { l: Math.min(...q.map(p => p.x)), r: Math.max(...q.map(p => p.x)), t: Math.min(...q.map(p => p.y)), b: Math.max(...q.map(p => p.y)) }; };
+      const openings = [...svg.querySelectorAll('line.op, g.symbol line')].map(painted).filter(near);
+      const drawn = tag ? [...tag.querySelectorAll('circle')].map(painted).concat([...tag.querySelectorAll('text, rect')].map(box)) : [];
+      const hit = (a, b) => a.l < b.r - 0.25 && a.r > b.l + 0.25 && a.t < b.b - 0.25 && a.b > b.t + 0.25;
+      return { label: wc.getAttribute('aria-label'), warn: !!warn, inside: drawn.every(inWc), overlap: drawn.filter(d => openings.some(o => hit(d, o))).length, openings: openings.length,
+        text: [...svg.querySelectorAll('g.tag text')].map(t => t.textContent).join(' | '), centre: { x: (w.l + w.r) / 2, y: (w.t + w.b) / 2 } };
+    });
+    expect(geo.openings).toBeGreaterThanOrEqual(2);                         // the WC's door and window are really drawn
+    expect(geo).toMatchObject({ inside: true, overlap: 0 });
+    // a warning sign where one fits clear of them (412 px); else the red, hatched surface of the room carries the warning
+    if (!geo.warn) expect(await impl(page).evaluate(el => [el.shadowRoot.querySelector('polygon.room[data-room="r_wc"]').getAttribute('fill'), !!el.shadowRoot.querySelector('polygon.hatch')])).toEqual(['url(#rf-critical)', true]);
+    if (width === 412 && !live.dehumidifier_running) expect(geo.warn).toBe(true);
+    expect(geo.label).toMatch(/^WC, ⚠️ Schimmelrisiko sehr hoch, In Ordnung, /);   // the warning and, apart from it, the airing advice
+    expect(geo.text).not.toContain('⚠️ In Ordnung');
+    const marks = (await marksOnPlan(page)).filter(m => m.room === 'wc');
+    for (const m of marks) expect({ ...m, rect: null }).toMatchObject({ overOpening: false, overMark: false });
+    await page.mouse.click(geo.centre.x, geo.centre.y);
+    await expect.poll(() => impl(page).evaluate(el => (el.shadowRoot.querySelector('dialog.roomdlg[open]') || {}).dataset?.key)).toBe('room:r_wc');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('1.0.1 (fix): a very high mould level is its own warning in German and English – never "⚠️ In Ordnung"; "Nicht lüften" has its block symbol', async ({ page }) => {
+  const errors = await mount(page, { rooms: { ...ROOMS, flur: { ...ROOMS.flur, mould_level: 'Very high' }, wohnen: { ...ROOMS.wohnen, action: 'Do not ventilate', house_aligned_action: 'do_not_ventilate' },
+    schlaf: { ...ROOMS.schlaf, action: 'Wait', house_aligned_action: 'wait' } } });
+  const look = () => impl(page).evaluate(el => Object.fromEntries([...el.shadowRoot.querySelectorAll('polygon.room')].map((p, i) => {
+    const tag = [...el.shadowRoot.querySelectorAll('g.tag')][i];
+    return [p.dataset.room, { label: p.getAttribute('aria-label'), chip: tag.querySelector('rect.pill') ? [tag.querySelector('rect.pill').getAttribute('class'), tag.querySelector('text.pill-t').textContent] : null,
+      text: [...tag.querySelectorAll('text')].map(t => t.textContent).join(' ') }];
+  })));
+  let s = await look();
+  expect(s.r_flur.label).toMatch(/^Flur, ⚠️ Schimmelrisiko sehr hoch, In Ordnung, /);
+  expect(s.r_flur.text).not.toContain('In Ordnung');
+  expect(s.r_flur.text).toMatch(/⚠️/);
+  expect(s.r_wohnen.chip || s.r_wohnen.text).toBeTruthy();
+  expect(s.r_wohnen.chip ? s.r_wohnen.chip : [null, s.r_wohnen.text.split(' ')[0]]).toEqual(s.r_wohnen.chip ? ['pill k-block', '🚫 Nicht lüften'] : [null, '🚫']);
+  expect(s.r_wohnen.label).toContain('🚫 Nicht lüften');
+  // the room list names them the same way, the airing advice of the warned room stays in its room window
+  expect(await impl(page).evaluate(el => [el._actionWord(el._rooms.flur), el._actionWord(el._rooms.wohnen), el._actionWord(el._rooms.schlaf)])).toEqual(['⚠️ Schimmelrisiko sehr hoch', '🚫 Nicht lüften', '⏳ Warten']);
+  // condensation at a measured surface reads as such
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, flur: { ...window.__ROOMS.flur, mould_level: 'Very high', mould_protection: { condensation: true, mould_level: 'Very high', source: 'wall_sensor', surface_rh: 100 } } }, output_language: 'en' }));
+  await settle(page, 80);
+  s = await look();
+  expect(s.r_flur.label).toMatch(/^Flur, ⚠️ Condensation risk, All good, /);
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, flur: { ...window.__ROOMS.flur, mould_level: 'Very high' } }, output_language: 'en' }));
+  await settle(page, 80);
+  expect((await look()).r_flur.label).toMatch(/^Flur, ⚠️ Mould risk very high, All good, /);
+  expect(errors).toEqual([]);
+});
+
+for (const width of [390, 760]) {
+  test(`1.0.1 (fix): at ${width} px no plan text is below 12 px (Standard) or below 15 px (Larger) – also the single boiler room`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const [config, floor] of [[{}, 12], [{ label_size: 'large' }, 15]]) for (const layout of [undefined, CELLAR]) {
+      await mount(page, { config, ...(layout ? { layout, rooms: CELLAR_ROOMS } : {}) });
+      await settle(page, 150);
+      await impl(page).evaluate(el => el._render());
+      const smallest = await impl(page).evaluate(el => {
+        const svg = el.shadowRoot.querySelector('svg.plan'), scale = svg.getBoundingClientRect().width / Number(svg.getAttribute('viewBox').split(' ')[2]);
+        return Math.min(...[...svg.querySelectorAll('.tag text:not(.a)')].map(t => Number(t.getAttribute('font-size')) * scale));
+      });
+      expect(smallest, `${width} ${JSON.stringify(config)} ${layout ? 'cellar' : 'plan'}`).toBeGreaterThanOrEqual(floor);
+    }
+  });
+}
+
+// 1.0.1 (fix): the house map's support window ends with the feedback (German and English); note, export, send and feedback work
+for (const [language, gone] of [['de', ['Support per E-Mail', 'Automatische Diagnoseübertragung']], ['en', ['Support by e-mail', 'Automatic diagnostics upload']]]) {
+  test(`1.0.1 (fix, ${language}): the house support window ends with the feedback – the repeated contact block is gone`, async ({ page }) => {
+    const errors = await mount(page);
+    await page.evaluate(language => { window.__api = []; window.__alerts = []; window.alert = m => window.__alerts.push(String(m));
+      const el = document.querySelector('freshairiq-house-card-impl');
+      el._hass = { ...el._hass, language, locale: { language }, callApi: (method, path, body) => { window.__api.push([method, path, body]); return Promise.resolve({ accepted: true, feedback_id: 'FB-1' }); } };
+      window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language, diagnostics_upload: { configured_reporting_mode: 'daily', next_scheduled_upload: '2026-12-07T03:00:00Z' } }); }, language);
+    await settle(page, 60);
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-support]').click());
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] #feedback-send'))).toBe(true);
+    const look = await impl(page).evaluate(el => {
+      const body = el.shadowRoot.querySelector('dialog.roomdlg[open] .body'), feedback = body.querySelector('[data-support="feedback"]');
+      return { text: body.textContent, afterFeedback: !!feedback.nextElementSibling, mail: body.querySelector('.support-note a').getAttribute('href'), mails: (body.textContent.match(/support@freshairiq\.com/g) || []).length };
+    });
+    expect(look).toMatchObject({ afterFeedback: false, mail: 'mailto:support@freshairiq.com', mails: 1 });
+    for (const word of gone) expect(look.text).not.toContain(word);
+    await impl(page).evaluate(el => el.shadowRoot.getElementById('diagnostics-send').click());
+    await expect.poll(() => page.evaluate(() => window.__alerts.length)).toBe(1);
+    await impl(page).evaluate(el => { const t = el.shadowRoot.getElementById('feedback-message'); t.value = 'Grundriss-Fehler'; t.dispatchEvent(new Event('input')); el.shadowRoot.getElementById('feedback-send').click(); });
+    await expect.poll(() => page.evaluate(() => window.__api.filter(c => c[1].startsWith('freshairiq/feedback/')).length)).toBe(1);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('1.0.1 (#37): the house map room window shows the mould protection; the plan keeps a compact warning', async ({ page }) => {
+  const errors = await mount(page, { rooms: { ...ROOMS, flur: { ...ROOMS.flur, surface_rh: 86, mould_level: 'Very high', mould_protection: { source: 'wall_sensor', data_quality: 'measured', surface_rh: 86.1,
+    surface_temperature_c: 14, surface_temperature_kind: 'measured', governing_entity: 'sensor.wand', target_rh: 47.9, target_kind: 'measured', condensation: false, dew_point_c: 12.9, points: [{ entity: 'sensor.wand', temperature_c: 14, surface_rh: 86.1 }],
+    mould_level: 'Very high', exposure: { above_24h_min: 90, observed_24h_min: 1440, events_24h: 1, above_14d_min: 300, observed_14d_min: 9000, days_above_14d: 3, gaps_14d: 0, trend: 'steady' }, thermal_bridge_hint: false,
+    advice: { code: 'air_out', action: 'ventilate', hold: null, reason: 'above_target', extra: [] } } } } });
+  await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].find(n => n.dataset.room === 'r_flur').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await expect.poll(() => impl(page).evaluate(el => { const b = el.shadowRoot.querySelector('dialog.roomdlg[open] .mould-protection'); return b ? b.textContent.replace(/\s+/g, ' ') : ''; }))
+    .toContain('Raumfeuchte-Ziel: höchstens 48 %');
+  const text = await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.roomdlg[open]').textContent.replace(/\s+/g, ' '));
+  for (const w of ['Schimmelschutz', 'aus gemessener Wandtemperatur', 'Oberflächenfeuchte: 86 % · Wandfühler', 'Letzte 24 h: 1 h 30 min über 75 %', 'Trend gleichbleibend', 'Stoßlüften', 'kein Nachweis von Schimmel'])
+    expect(text, w).toContain(w);
+  expect(errors).toEqual([]);
+});
+
+// 1.0.1 (#37 fix): the plan, the room window and the dashboard name one mould result – value, level and source of the mould
+// protection really used – and the wall advice follows the final action (no airing advice beside "close")
+for (const [language, words, never] of [
+  ['de', ['Oberflächenfeuchte (Wand)86 %', 'Schimmelrisikosehr hoch', 'Schimmelrisiko: sehr hoch', 'Jetzt schließen: Die Mindesttemperatur ist erreicht. Die Wand bleibt feucht.', 'Moderat temperieren', 'Entfeuchten senkt die Feuchte an der Wand.'], ['62 %', 'Stoßlüften', 'leicht']],
+  ['en', ['Surface humidity (wall)86 %', 'Mould riskvery high', 'Mould risk: very high', 'Close now: The minimum temperature is reached. The wall stays damp.', 'Temper moderately', 'Dehumidifying lowers the humidity at the wall.'], ['62 %', 'Air out briefly', 'slight']],
+]) {
+  test(`1.0.1 (#37 fix, ${language}): plan and room window show the mould protection result and an advice that fits the close`, async ({ page }) => {
+    const flur = { ...ROOMS.flur, action: 'Close', house_aligned_action: 'close', surface_rh: 62, mould_level: 'Slightly elevated', mould_protection: { source: 'wall_sensor', data_quality: 'measured', surface_rh: 86.1, mould_level: 'Very high',
+      surface_temperature_c: 11, surface_temperature_kind: 'measured', governing_entity: 'sensor.wand', target_rh: 41.2, target_kind: 'measured', condensation: false, dew_point_c: 9.9, points: [{ entity: 'sensor.wand', temperature_c: 11, surface_rh: 86.1 }],
+      exposure: { above_24h_min: 0, observed_24h_min: 0, events_24h: 0, above_14d_min: 0, observed_14d_min: 0, days_above_14d: 0, gaps_14d: 0, trend: 'insufficient_history' }, thermal_bridge_hint: false,
+      advice: { code: 'warm', action: 'close', hold: 'temperature_limit', reason: 'above_target', extra: ['dehumidify'] } } };
+    const errors = await mount(page, { rooms: { ...ROOMS, flur } });
+    await page.evaluate(language => { const el = document.querySelector('freshairiq-house-card-impl'); el._hass = { ...el._hass, language, locale: { language } };
+      window.__subs['freshairiq/dashboard/subscribe']({ rooms: window.__ROOMS, output_language: language }); }, language);
+    await page.evaluate(([flur, language]) => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, flur }, output_language: language }), [flur, language]);
+    await settle(page, 80);
+    const label = await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].find(n => n.dataset.room === 'r_flur').getAttribute('aria-label'));
+    expect(label).toMatch(language === 'de' ? /^Flur, ⚠️ Schimmelrisiko sehr hoch, / : /^Flur, ⚠️ Mould risk very high, /);
+    await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].find(n => n.dataset.room === 'r_flur').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] .mould-protection'))).toBe(true);
+    const text = await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.roomdlg[open]').textContent.replace(/\s+/g, ' '));
+    const tight = text.replace(/ /g, '');
+    for (const w of words) expect(text.includes(w) || tight.includes(w.replace(/ /g, '')), w).toBe(true);
+    expect(text).not.toContain('(Schätzung)');
+    for (const w of never) expect(text, w).not.toContain(w);
+    // no measured history yet: named as such, never as "0 min above 75 %"
+    expect(text).toContain(language === 'de' ? 'Letzte 24 h: noch keine Messhistorie' : 'Last 24 h: no measured history yet');
+    expect(text).not.toMatch(/0 min (über|above) 75/);
+    expect(errors).toEqual([]);
+  });
+}
+
+// 1.1.0: the room window of the house map names the real cause of "do not air" and the airing path and reference air used
+for (const [language, humid, fan, never] of [
+  ['de', 'Nicht lüften: Die Außenluft ist nicht trockener als die Raumluft.', 'Ablüfter laufen lassen – die Nebenraumluft ist trockener', ['Feinstaub', 'Pollen', 'Stoßlüften']],
+  ['en', 'Do not air: The outdoor air is not drier than the room air.', 'Let the exhaust fan run – the air of the neighbouring room is drier', ['fine dust', 'pollen', 'Air out briefly']],
+]) {
+  test(`1.1.0 (${language}): the house map room window explains humid reference air and the exhaust fan path`, async ({ page }) => {
+    const protection = advice => ({ source: 'wall_sensor', data_quality: 'measured', surface_rh: 86.1, mould_level: 'Very high', surface_temperature_c: 14, surface_temperature_kind: 'measured',
+      governing_entity: 'sensor.wand', target_rh: 47.9, target_kind: 'measured', condensation: false, dew_point_c: 12.9, points: [{ entity: 'sensor.wand', temperature_c: 14, surface_rh: 86.1 }],
+      exposure: { above_24h_min: 0, observed_24h_min: 0, events_24h: 0, above_14d_min: 0, observed_14d_min: 0, days_above_14d: 0, gaps_14d: 0, trend: 'insufficient_history' }, thermal_bridge_hint: false, advice });
+    const errors = await mount(page, { rooms: ROOMS });
+    const shown = async (flur) => {
+      await page.evaluate(([flur, language]) => { const el = document.querySelector('freshairiq-house-card-impl'); el._hass = { ...el._hass, language, locale: { language } };
+        window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, flur }, output_language: language }); }, [flur, language]);
+      await settle(page, 80);
+      await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg[open]'); if (d) d.close(); });
+      await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].find(n => n.dataset.room === 'r_flur').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      await expect.poll(() => impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open] .mould-protection'))).toBe(true);
+      return impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.roomdlg[open] .mould-protection').textContent.replace(/\s+/g, ' '));
+    };
+    const blocked = await shown({ ...ROOMS.flur, action: 'Do not ventilate', house_aligned_action: 'do_not_ventilate',
+      mould_protection: protection({ code: 'dehumidify', action: 'do_not_ventilate', hold: 'outdoor_humid', reason: 'above_target', extra: [], reference: 'outdoor', path: 'window' }) });
+    expect(blocked).toContain(humid);
+    for (const w of never) expect(blocked).not.toContain(w);
+    const fanText = await shown({ ...ROOMS.flur, action: 'Ventilate indirectly', house_aligned_action: 'ventilate_indirectly',
+      mould_protection: protection({ code: 'air_out', action: 'ventilate_indirectly', hold: null, reason: 'above_target', extra: [], reference: 'neighbour', path: 'fan' }) });
+    expect(fanText).toContain(fan);
+    expect(fanText).not.toContain(never[2]);
+    expect(errors).toEqual([]);
+  });
+}

@@ -50,8 +50,8 @@ def test_coordinator_listener_expands_exhaust_lists_instead_of_adding_list_objec
 
 
 def test_room_icon_is_present_once_in_quick_schema_and_in_central_schema():
-    quick = FLOW.split('def _room_schema', 1)[1].split('def _room_section_schema', 1)[0]
-    central = FLOW.split('def _room_section_schema', 1)[1].split('def _contact_reference_field', 1)[0]
+    quick = FLOW.split('def _room_schema', 1)[1].split('def _room_sections', 1)[0]
+    central = FLOW.split('def _room_sections', 1)[1].split('def _contact_reference_field', 1)[0]   # 1.1.0: the sections behind every room form
     assert quick.count('selector.IconSelector()') == 1
     assert central.count('selector.IconSelector()') >= 1
     assert 'selector.IconSelector()' in quick

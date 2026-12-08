@@ -16,11 +16,24 @@ def _co2_band_reason(co2: float, co2_warn: float, options: dict[str, Any]) -> st
     return f"CO₂ {round(co2)} ppm liegt knapp unter der Warnschwelle {round(co2_warn)} ppm; die Empfehlung endet erst {round(CO2_HYSTERESIS_PPM)} ppm darunter"
 
 
-def _close_reason(result: Any, options: dict[str, Any]) -> str:
+# 1.1.0: the reference air a room really compared with, named by its origin ("Referenzluft" when it cannot be named)
+REFERENCE_AIR = {"outdoor": "Die Außenluft", "neighbour": "Die Nebenraumluft", "reference": "Die Referenzluft"}
+
+
+def reference_kind(path: Any, room_reference: Any) -> str:
+    """Origin of the reference air used: outdoor air, the neighbouring room of an exhaust fan, otherwise unnamed."""
+    if path == "neighbour_room":
+        return "neighbour"
+    return "outdoor" if path == "default" and not room_reference else "reference"
+
+
+def _close_reason(result: Any, options: dict[str, Any], reference: str = "outdoor") -> str:
     """0.26.7.0 (F11): why a running airing closes – the physical situation or the user's temperature limit, never a time."""
     reason = getattr(result, "reason", "")
+    air = REFERENCE_AIR.get(reference, REFERENCE_AIR["reference"])
+    inner = "d" + air[1:]
     if reason == SUMMER_WARMING_CLOSE_REASON:
-        return "Die Außenluft ist nicht mehr kühler als der Raum; Schließen hält die Kühle im Raum"
+        return f"{air} ist nicht mehr kühler als der Raum; Schließen hält die Kühle im Raum"
     if reason == TEMPERATURE_LIMIT_CLOSE_REASON:
         limit = float(options.get("airing_min_room_temp_c") or 0.0)
         return (f"Deine Temperaturgrenze beim Lüften ({limit:.1f} °C) ist erreicht – Schließen wegen der Temperatur, "
@@ -31,10 +44,10 @@ def _close_reason(result: Any, options: dict[str, Any]) -> str:
         target = float(options.get("target_rh", 55.0))
         return (f"Die Ziele dieses Raums wurden in dieser Lüftung erreicht; die Schließempfehlung bleibt bestehen, bis die "
                 f"Luftfeuchte über {target + VENTILATION_HYSTERESIS_RH:.0f} % steigt (jetzt {round(float(getattr(result, 'humidity', 0) or 0))} %, "
-                f"Ziel {target:.0f} %) – die Außenluft könnte noch Feuchte abführen")
+                f"Ziel {target:.0f} %) – {inner} könnte noch Feuchte abführen")
     if reason == GOALS_REACHED_CLOSE_REASON:
         return (f"Die Ziele dieses Raums sind erreicht (Luftfeuchte höchstens {float(options.get('target_rh', 55.0)):.0f} %) – "
-                "für diesen Raum ist „Schließen, wenn die Ziele erreicht sind“ eingestellt; die Außenluft könnte noch Feuchte abführen")
+                f"für diesen Raum ist „Schließen, wenn die Ziele erreicht sind“ eingestellt; {inner} könnte noch Feuchte abführen")
     if reason == BENEFIT_EXHAUSTED_CLOSE_REASON:
         return (f"Weiteres Lüften entfernt kaum noch Feuchtigkeit – Schließen, obwohl das Feuchteziel von "
                 f"{float(options.get('target_rh', 55.0)):.0f} % noch nicht erreicht ist")
@@ -46,8 +59,8 @@ def _close_reason(result: Any, options: dict[str, Any]) -> str:
         return (f"Die Raumluft ist bereits trocken (höchstens {float(options.get('humidify_below_rh', 35.0) or 0.0):.0f} % rF); "
                 "weiteres Lüften würde sie zu stark austrocknen")
     if float(getattr(result, "delta_g_m3", 0.0) or 0.0) < 0.0:
-        return "Die Außenluft ist jetzt feuchter als die Raumluft; weiteres Lüften würde Feuchtigkeit hereinbringen"
-    return (f"Die Außenluft ist kaum noch trockener als die Raumluft (höchstens {float(options.get('close_delta', 0.4)):.1f} g/m³); "
+        return f"{air} ist jetzt feuchter als die Raumluft; weiteres Lüften würde Feuchtigkeit hereinbringen"
+    return (f"{air} ist kaum noch trockener als die Raumluft (höchstens {float(options.get('close_delta', 0.4)):.1f} g/m³); "
             "weiteres Lüften entfernt keine nennenswerte Feuchtigkeit mehr")
 
 def benefit_close_text(benefit_ml: float, threshold_ml: float, humidity: Any, options: dict[str, Any]) -> str:
@@ -103,16 +116,25 @@ def _dryness_reason(result: Any, options: dict[str, Any], latched: bool) -> str 
     return None
 
 
-def _recommendation(result: Any, options: dict[str, Any], *, pollen: float, co2: float | None, airflow: float, wind_bearing: float | None, wind_speed: float | None, outdoor_pm25: float | None = None, ventilation_latched: bool = False, co2_latched: bool = False) -> tuple[str, str, list[str]]:
+def _recommendation(*args: Any, **kwargs: Any) -> tuple[str, str, list[str]]:
+    """The room's recommendation: action, reason text and reasons (see ``recommendation_with_cause``)."""
+    return recommendation_with_cause(*args, **kwargs)[:3]
+
+
+def recommendation_with_cause(result: Any, options: dict[str, Any], *, pollen: float, co2: float | None, airflow: float, wind_bearing: float | None, wind_speed: float | None, outdoor_pm25: float | None = None, ventilation_latched: bool = False, co2_latched: bool = False, reference: str = "outdoor") -> tuple[str, str, list[str], str | None]:
     """Build a room-specific recommendation with an explicit trigger and suitability reason.
 
     The house threshold is intentionally *not* used here. A room can therefore
     require ventilation because of its own RH / surface-RH / CO2 even when the
     summed house potential is still below the house-wide threshold.
+
+    1.1.0: the fourth value names the branch that chose "Do not ventilate" – "air_quality" (pollen or PM2.5 block
+    applied) or "reference_humid" (reference air as humid or more humid) – and is None for every other action.
     """
     reasons: list[str] = []
+    cause: str | None = None
     if result.data_quality != "ok":
-        return "Check sensor", "Messwerte fehlen oder sind unplausibel", ["Messwerte fehlen oder sind unplausibel; Sensoren prüfen"]
+        return "Check sensor", "Messwerte fehlen oder sind unplausibel", ["Messwerte fehlen oder sind unplausibel; Sensoren prüfen"], None
 
     start_rh = float(options.get("start_rh", 62.0))
     high_rh = float(options.get("high_rh", 68.0))
@@ -173,12 +195,12 @@ def _recommendation(result: Any, options: dict[str, Any], *, pollen: float, co2:
             else:
                 reasons.append("Seit 15 Minuten fehlen zwei neue Klimamessungen; FreshAirIQ entscheidet ersatzweise anhand des physikalischen und gelernten Lüftungsmodells")
         else:
-            reasons.append(_close_reason(result, options))
+            reasons.append(_close_reason(result, options, reference))
     elif running:
         action = "Continue ventilating"
         reasons.extend(_running_reasons(result))
     elif (pollen_blocked or pm25_blocked) and (result.ventilation_candidate or result.cooling_candidate):
-        action = "Do not ventilate"
+        action, cause = "Do not ventilate", "air_quality"
         if pollen_blocked:
             reasons.append(f"Pollenindex {pollen:.1f} liegt über dem Grenzwert {float(options.get('pollen_max',4)):.1f}")
         if pm25_blocked:
@@ -222,14 +244,14 @@ def _recommendation(result: Any, options: dict[str, Any], *, pollen: float, co2:
         # unsuitable or not yet effective enough. Do not hide the trigger behind
         # a generic house-threshold message.
         if float(result.delta_g_m3) <= 0:
-            action = "Do not ventilate"
+            action, cause = "Do not ventilate", "reference_humid"
             reasons.append("Lüften aktuell nicht sinnvoll: Außen-/Referenzluft ist gleich feucht oder feuchter")
         else:
             action = "Wait"
             required_delta = min_delta_high if humidity_high else min_delta
             reasons.append(f"Lüften noch nicht wirksam genug: Außen-/Referenzluft ist nur {float(result.delta_g_m3):.1f} g/m³ trockener; benötigt werden etwa {required_delta:.1f} g/m³")
     elif result.delta_g_m3 < -0.4:
-        action = "Do not ventilate"
+        action, cause = "Do not ventilate", "reference_humid"
         reasons.append("Außen-/Referenzluft würde zusätzliche Feuchtigkeit eintragen")
     elif result.potential_ml > 0:
         action = "Wait"
@@ -245,4 +267,4 @@ def _recommendation(result: Any, options: dict[str, Any], *, pollen: float, co2:
             reasons.append("Windrichtung bremst den Luftwechsel")
         elif wind_speed is not None:
             reasons.append("Wind hat aktuell nur geringen Einfluss")
-    return action, "; ".join(reasons), reasons
+    return action, "; ".join(reasons), reasons, cause

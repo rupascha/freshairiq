@@ -34,6 +34,7 @@ from typing import Any
 
 from .close_wording import fan_only
 from .fan_automation import automation_text, event_fields, fan_automation, handled_label
+from .surface_source import used_mould
 
 EVENT_ROOM_ACTION = "freshairiq_room_action"
 EVENT_HOUSE_RECOMMENDATION = "freshairiq_house_recommendation"
@@ -91,6 +92,10 @@ _MOULD_ORDER = {"Low": 0, "Slightly elevated": 1, "Elevated": 2, "High": 3, "Ver
 _MOULD_LABELS = {
     "de": {"Low": "niedrig", "Slightly elevated": "leicht erhöht", "Elevated": "erhöht", "High": "hoch", "Very high": "sehr hoch"},
     "en": {"Low": "low", "Slightly elevated": "slightly elevated", "Elevated": "elevated", "High": "high", "Very high": "very high"},
+}
+_MOULD_SOURCES = {
+    "de": {"wall_sensor": "Wandfühler", "ha_mold_indicator": "Schimmelindikator", "external_sensor": "Oberflächen-Sensor", "internal_estimate": "geschätzt"},
+    "en": {"wall_sensor": "wall sensor", "ha_mold_indicator": "mold indicator", "external_sensor": "surface sensor", "internal_estimate": "estimated"},
 }
 _MOULD_TEXT = {
     "de": {True: "{name}: Schimmelrisiko {label}{surface}.", False: "{name}: Schimmelrisiko gesunken auf {label}{surface}."},
@@ -307,10 +312,11 @@ def mould_message(room: dict[str, Any], level: Any, *, rising: bool, language: s
     """Ready-to-speak mould sentence, e.g. "Büro: Schimmelrisiko hoch · Oberflächenfeuchte 82 %."."""
     name = str(room.get("name") or room.get("key") or "")
     label = _MOULD_LABELS[language].get(str(level), str(level or "").lower())
-    surface_rh = _number(room.get("surface_rh"))
+    _level, surface_rh, source = used_mould(room)
+    via = _MOULD_SOURCES[language].get(source)
     surface = "" if surface_rh is None else (
         f" · Oberflächenfeuchte {round(surface_rh)} %" if language == "de" else f" · surface humidity {round(surface_rh)} %"
-    )
+    ) + (f" ({via})" if via and surface_rh is not None and isinstance(room.get("mould_protection"), dict) else "")
     return _MOULD_TEXT[language][rising].format(name=name, label=label, surface=surface)
 
 
@@ -402,7 +408,8 @@ class AutomationEventEmitter:
                 fired += 1
             fired += self._fan_automation_event(key, room, initial=initial, language=language)
             previous_level = self._room_mould.get(key)
-            level = self._reported_mould_level(key, room.get("mould_level"), previous_level)
+            used_level, used_rh, used_source = used_mould(room)
+            level = self._reported_mould_level(key, used_level, previous_level)
             self._room_mould[key] = level
             if not initial and previous_level is not None and level != previous_level:
                 rising = _MOULD_ORDER.get(str(level), 0) > _MOULD_ORDER.get(str(previous_level), 0)
@@ -410,6 +417,8 @@ class AutomationEventEmitter:
                 payload.update({
                     "mould_level": mould_code(level),
                     "previous_mould_level": mould_code(previous_level),
+                    "surface_rh": used_rh,
+                    "surface_rh_source": used_source,
                     "rising": rising,
                     "category": CATEGORY_WARNING if rising else CATEGORY_STATUS,
                     # 0.26.5.3: the sentence is about the mould risk; the room

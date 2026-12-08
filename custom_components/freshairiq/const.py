@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "freshairiq"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 DIAGNOSTICS_SCHEMA_VERSION = 15
 PLATFORMS = ["sensor", "binary_sensor", "button", "select", "number"]
 STORAGE_VERSION = 1
@@ -59,6 +59,7 @@ CONF_ROOM_REFERENCE_TEMPERATURE = "reference_temperature"
 CONF_ROOM_REFERENCE_HUMIDITY = "reference_humidity"
 CONF_ROOM_CO2 = "co2"
 CONF_ROOM_MOLD_INDICATOR = "mold_indicator"  # v0.26.6.1 (#21): optional HA Mold Indicator helper for the surface RH
+CONF_ROOM_WALL_TEMPERATURES = "wall_temperature_sensors"  # 1.0.1 (#37): optional wall surface temperature sensors (several)
 CONF_ROOM_GOAL_PRIORITIES = "goal_priorities"
 CONF_ROOM_DISABLED_GOALS = "disabled_goals"
 CONF_ROOM_TARGET_TEMPERATURE = "target_temperature"

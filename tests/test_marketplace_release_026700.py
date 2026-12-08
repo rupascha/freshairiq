@@ -123,7 +123,7 @@ def test_missing_or_wrongly_built_asset_never_reaches_a_public_release(tmp_path)
     assert any("missing manifest.json" in e for e in biz.check(wrong)[1])
     publish = _wf("release.yml")
     publish = publish[publish.index("  publish:"):]
-    assert publish.index("build_install_zip.py --check") < publish.index("--draft") < publish.index("grep -qx freshairiq.zip") < publish.index("--draft=false")
+    assert publish.index("build_install_zip.py --check") < publish.index("--draft") < publish.index("grep -qx freshairiq.zip") < publish.index("release_publish.py publish")
     unchecked = _wf("release.yml").replace("grep -qx freshairiq.zip draft-assets.txt\n", "")
     code, out = _gate(tmp_path / "a", release=unchecked)
     assert code != 0 and "on the draft before publishing" in out
@@ -238,7 +238,7 @@ def test_release_workflow_publishes_only_after_the_checks_with_the_installation_
     assert "needs: verify-release" in publish and "contents: write" in publish
     at = 0
     for step in ("build_install_zip.py --check", 'gh release create "$GITHUB_REF_NAME" "$RELEASE_ASSET" freshairiq.zip --draft',
-                 "grep -qx freshairiq.zip", "--draft=false"):                 # draft with both assets → verified → published
+                 "grep -qx freshairiq.zip", "release_publish.py publish"):    # draft with both assets → verified → published (by ID)
         at = publish.index(step, at) + len(step)
     assert "cmp release-artifact/freshairiq.zip rebuilt/freshairiq.zip" in publish
     assert "build_install_zip.py --output release-artifact/freshairiq.zip" in _wf("quality.yml")

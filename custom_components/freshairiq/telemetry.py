@@ -117,6 +117,7 @@ class FreshAirIQDiagnosticsClient(TelemetrySlotsMixin, TelemetryReportsMixin):
         self._task: asyncio.Task | None = None
         self._started = False
         self._runtime_state = "not_started"
+        self._support_in_progress = self._feedback_in_progress = False   # one manual support send and one feedback at a time
 
     @staticmethod
     def _safe_failure_count(value: Any) -> int:

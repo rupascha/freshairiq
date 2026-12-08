@@ -37,8 +37,8 @@ export const ventLogDay = (hass, daysBack = 0) => {
 };
 // 0.26.5.4: what sharing diagnostics is good for (admin hint while undecided).
 export const consentHint = de => de
-    ? { label: "Diagnosen teilen", title: "Diagnosen teilen?", text: "Damit lernen neue Räume schneller und Prognosen werden für alle genauer – aus echten Lüftungen vieler Häuser. Pseudonymisiert, ohne Namen oder Standort; ohne Zustimmung wird nichts gesendet. Festlegen unter Geräte & Dienste → FreshAirIQ → Konfigurieren.", later: "Später", open: "Öffnen" }
-    : { label: "Share diagnostics", title: "Share diagnostics?", text: "This lets new rooms learn faster and makes forecasts more accurate for everyone – from real airings of many homes. Pseudonymised, no names or location; nothing is sent without consent. Decide under Devices & services → FreshAirIQ → Configure.", later: "Later", open: "Open" };
+    ? { label: "Diagnosen teilen", title: "Diagnosen teilen?", text: "Damit lernen neue Räume schneller und Prognosen werden für alle genauer – aus echten Lüftungen vieler Häuser. Pseudonymisiert, ohne Namen oder Standort; ohne Zustimmung wird nichts gesendet. Festlegen unter Geräte & Dienste → FreshAirIQ → Konfigurieren → Verlauf, Lernen & Diagnose → Diagnose-Freigabe.", later: "Später", open: "Öffnen" }
+    : { label: "Share diagnostics", title: "Share diagnostics?", text: "This lets new rooms learn faster and makes forecasts more accurate for everyone – from real airings of many homes. Pseudonymised, no names or location; nothing is sent without consent. Decide under Devices & services → FreshAirIQ → Configure → History, learning & diagnostics → Diagnostics sharing.", later: "Later", open: "Open" };
 export const statusTextDE = value => {
     var _a, _b;
     const s = String(value || "");
@@ -289,7 +289,114 @@ const keepFeedbackDraft = d => {
     } catch (_) { /* storage off or full: the draft stays in memory */ }
 };
 // The feedback form of the dashboard card (mixed into the card like FAIQ_LIVE_METHODS).
+// 1.0.1 (#37): the mould protection of a room in the dashboard and the house map's room window – surface value and its source,
+// the governing measuring point, the room humidity target, exposure, trend, condensation, thermal bridge and the advice
+const MOULD_TEXT = {
+    de: { title: "Schimmelschutz", surface: "Oberflächenfeuchte", src: { wall_sensor: "Wandfühler", ha_mold_indicator: "Schimmelindikator", external_sensor: "Oberflächen-Sensor", internal_estimate: "interne Schätzung" },
+        quality: { measured: "gemessene Wandtemperatur", external: "extern gemeldeter Oberflächenwert", estimated: "geschätzte Wandtemperatur", unknown: "kein gültiger Raumwert" },
+        point: "maßgebliche Messstelle", wall: "Wand", target: "Raumfeuchte-Ziel", target_text: "höchstens {v} % – hält die Oberfläche bei 75 %", estimate: "Schätzung", unknown: "unbekannt",
+        level: "Schimmelrisiko", levels: { "Very high": "sehr hoch", High: "hoch", Elevated: "erhöht", "Slightly elevated": "leicht erhöht", Low: "niedrig" },
+        fallback: { wall_sensor_failed: "{e} fällt aus ({i}) – die nächste Messstelle gilt", walls_unavailable: "kein gültiger Wandwert ({e}: {i})", external_unavailable: "Oberflächen-Sensor nicht nutzbar ({i})" },
+        issue: { missing: "fehlt", unavailable: "nicht verfügbar", invalid: "kein gültiger Wert", wrong_unit: "falsche Einheit", out_of_range: "außerhalb 0–100 %", not_mold_indicator: "kein Feuchte-Sensor", room_humidity_sensor: "ist der Raumfeuchtesensor" },
+        condensation: "Kondensationsgefahr: die Oberfläche hat den Taupunkt ({v} °C) erreicht.", h24: "Letzte 24 h", d14: "14 Tage", above: "{d} über 75 %", events: "{n}× überschritten",
+        days: "an {n} Tagen", no_history: "noch keine Messhistorie", trend: { rising: "Trend steigend", falling: "Trend fallend", steady: "Trend gleichbleibend", insufficient_history: "noch zu wenig Verlauf für einen Trend" },
+        gaps: "{n} Messlücken (Ausfall oder Neustart) – nicht mitgezählt", bridge: "Möglicher Hinweis auf eine Wärmebrücke: {e} war an mehreren Tagen auffällig kalt.",
+        advice: { air_out: "Stoßlüften – {r} ist trockener und trocknet die Wand.", air_out_fan: "Ablüfter laufen lassen – {r} ist trockener und trocknet die Wand.",
+            air_out_connection: "Über den verbundenen Raum lüften – {r} ist trockener und trocknet die Wand.", air_on: "Weiter lüften – {r} ist trockener und trocknet auch die Wand.", ok: "Unter dem Schutzziel – nichts zu tun.", unknown: "Ohne gültigen Oberflächenwert keine Empfehlung." },
+        act: { close: "Jetzt schließen", wait: "Warten", ventilate_later: "Später lüften", do_not_ventilate: "Nicht lüften", check_sensor: "Sensor prüfen", okay: "In Ordnung", monitor_only: "Beobachten",
+            ventilate: "Lüften", continue_ventilating: "Weiter lüften", ventilate_for_cooling: "Zum Kühlen lüften", ventilate_indirectly: "Indirekt lüften", open_fully: "Ganz öffnen", monitor_open: "Offen lassen" },
+        hold: { temperature_limit: "Die Mindesttemperatur ist erreicht.", goals_reached: "Die Raumziele sind erreicht.", summer_warming: "Die Außenluft kühlt nicht mehr.", too_dry: "Die Raumluft ist bereits trocken.",
+            closing: "Weiteres Lüften bringt der Raumluft kaum noch etwas.", outdoor_blocked: "Die Außenluft ist belastet (Feinstaub oder Pollen).", outdoor_humid: "{R} ist nicht trockener als die Raumluft.",
+            wait: "Lüften lohnt sich für die Raumluft noch nicht.", house_wait: "Das Haus wartet auf ein besseres Lüftungsfenster.", check_sensor: "Die Raummesswerte sind unsicher.",
+            no_demand: "Die Raumluft braucht gerade keine Lüftung.", no_benefit: "{R} trocknet die Wand gerade nicht." },
+        ref: { outdoor: "die Außenluft", neighbour: "die Nebenraumluft", reference: "die Referenzluft" },
+        damp: "Die Wand bleibt feucht.", wet: "An der Wand kann Feuchte kondensieren.",
+        remedy: { dehumidify: "Entfeuchten senkt die Feuchte an der Wand.", dehumidifier: "Den Entfeuchter nutzen – er senkt die Feuchte an der Wand.", warm: "Moderat temperieren – die Oberfläche ist sehr kalt.", check_cold_spot: "Die kalte Stelle prüfen: Messpunkt oder mögliche Wärmebrücke." },
+        points: "Messstellen", risk: "Risiko und Datenqualität – kein Nachweis von Schimmel." },
+    en: { title: "Mould protection", surface: "Surface humidity", src: { wall_sensor: "Wall sensor", ha_mold_indicator: "Mold indicator", external_sensor: "Surface sensor", internal_estimate: "internal estimate" },
+        quality: { measured: "measured wall temperature", external: "externally reported surface value", estimated: "estimated wall temperature", unknown: "no valid room value" },
+        point: "governing measuring point", wall: "wall", target: "Room humidity target", target_text: "at most {v} % – keeps the surface at 75 %", estimate: "estimate", unknown: "unknown",
+        level: "Mould risk", levels: { "Very high": "very high", High: "high", Elevated: "elevated", "Slightly elevated": "slightly elevated", Low: "low" },
+        fallback: { wall_sensor_failed: "{e} fails ({i}) – the next measuring point counts", walls_unavailable: "no valid wall value ({e}: {i})", external_unavailable: "surface sensor not usable ({i})" },
+        issue: { missing: "missing", unavailable: "unavailable", invalid: "no valid value", wrong_unit: "wrong unit", out_of_range: "outside 0–100 %", not_mold_indicator: "not a humidity sensor", room_humidity_sensor: "is the room humidity sensor" },
+        condensation: "Condensation risk: the surface has reached the dew point ({v} °C).", h24: "Last 24 h", d14: "14 days", above: "{d} above 75 %", events: "exceeded {n}×",
+        days: "on {n} days", no_history: "no measured history yet", trend: { rising: "trend rising", falling: "trend falling", steady: "trend steady", insufficient_history: "not enough history for a trend yet" },
+        gaps: "{n} gaps in the data (outage or restart) – not counted", bridge: "Possible sign of a thermal bridge: {e} was remarkably cold on several days.",
+        advice: { air_out: "Air out briefly – {r} is drier and dries the wall.", air_out_fan: "Let the exhaust fan run – {r} is drier and dries the wall.",
+            air_out_connection: "Air via the connected room – {r} is drier and dries the wall.", air_on: "Keep airing – {r} is drier and dries the wall too.", ok: "Below the protection target – nothing to do.", unknown: "No advice without a valid surface value." },
+        act: { close: "Close now", wait: "Wait", ventilate_later: "Air later", do_not_ventilate: "Do not air", check_sensor: "Check sensor", okay: "Okay", monitor_only: "Monitor",
+            ventilate: "Air out", continue_ventilating: "Keep airing", ventilate_for_cooling: "Air for cooling", ventilate_indirectly: "Air indirectly", open_fully: "Open fully", monitor_open: "Leave open" },
+        hold: { temperature_limit: "The minimum temperature is reached.", goals_reached: "The room goals are reached.", summer_warming: "The outdoor air no longer cools.", too_dry: "The room air is already dry.",
+            closing: "Further airing hardly helps the room air any more.", outdoor_blocked: "The outdoor air is polluted (fine dust or pollen).", outdoor_humid: "{R} is not drier than the room air.",
+            wait: "Airing does not pay off for the room air yet.", house_wait: "The house waits for a better airing window.", check_sensor: "The room readings are uncertain.",
+            no_demand: "The room air needs no airing right now.", no_benefit: "{R} does not dry the wall right now." },
+        ref: { outdoor: "the outdoor air", neighbour: "the air of the neighbouring room", reference: "the reference air" },
+        damp: "The wall stays damp.", wet: "Moisture may condense on the wall.",
+        remedy: { dehumidify: "Dehumidifying lowers the humidity at the wall.", dehumidifier: "Use the dehumidifier – it lowers the humidity at the wall.", warm: "Temper moderately – the surface is very cold.", check_cold_spot: "Check the cold spot: measuring point or a possible thermal bridge." },
+        points: "Measuring points", risk: "Risk and data quality – no proof of mould." },
+};
+// The value, risk level and source of the mould protection really used (#37) replace the room's own figures wherever a
+// card shows them, so every view names the same result; a room without it keeps its fields.
+export function mouldView(r) {
+    const m = r && r.mould_protection;
+    if (!m || typeof m !== "object") return r;
+    return Object.assign({}, r, { surface_rh: m.surface_rh ?? null, mould_level: m.mould_level || "Unknown", surface_rh_source: m.source || "unknown" });
+}
+// The reference air named in the advice is the one really used; an unknown origin stays "reference air".
+function mouldRef(a, L, text) {
+    const r = L.ref[a.reference] || L.ref.reference;
+    return String(text || "").replace("{r}", r).replace("{R}", r.charAt(0).toUpperCase() + r.slice(1));
+}
+export function mouldAdvice(a, L, dehumidifier) {
+    if (!a || !a.code) return "";
+    if (a.code === "air_out") {
+        const key = ["continue_ventilating", "monitor_open"].includes(a.action) ? "air_on" : a.path === "fan" || a.path === "connection" ? `air_out_${a.path}` : "air_out";
+        return mouldRef(a, L, L.advice[key]);
+    }
+    if (a.code === "ok" || a.code === "unknown") return L.advice[a.code];
+    const hold = mouldRef(a, L, L.hold[a.hold]);
+    const head = [L.act[a.action] ? (hold ? `${L.act[a.action]}: ${hold}` : `${L.act[a.action]}.`) : hold, a.reason === "condensation" ? L.wet : L.damp].filter(Boolean).join(" ");
+    return [head, ...[a.code, ...(a.extra || [])].map(k => L.remedy[k === "dehumidify" && dehumidifier ? "dehumidifier" : k] || "")].filter(Boolean).join(" ");
+}
+export function mouldProtectionHtml(r, language, states, compact = false) {
+    const m = r && r.mould_protection;
+    if (!m || typeof m !== "object") return "";
+    const de = language === "de", L = MOULD_TEXT[de ? "de" : "en"], e = escFeedback;
+    const known = v => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+    const num = (v, d = 1) => Number(v).toLocaleString(de ? "de-DE" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const name = id => (((states || {})[id] || {}).attributes || {}).friendly_name || id;
+    const fill = (text, map) => Object.entries(map).reduce((t, [k, v]) => t.split(`{${k}}`).join(v), text);
+    const dur = min => { const h = Math.floor(min / 60), mm = Math.round(min % 60); return h ? `${h} h ${mm} min` : `${mm} min`; };
+    const a = m.advice || {}, x = m.exposure || {}, f = m.fallback;
+    const source = `${L.src[m.source] || L.unknown} · ${L.quality[m.data_quality] || ""}`;
+    const level = `${L.level}: ${L.levels[m.mould_level] || L.unknown}`;
+    const target = known(m.target_rh) ? `${fill(L.target_text, { v: num(m.target_rh, 0) })}${m.target_kind === "estimated" ? ` (${L.estimate})` : ""}` : L.unknown;
+    const advice = mouldAdvice(a, L, a.dehumidifier_configured);
+    if (compact) return `<div class="mould-protection compact"><small>${e(source)} · ${e(L.target)}: ${e(target)}${advice ? ` · ${e(advice)}` : ""}</small></div>`;
+    const governing = m.governing_entity && m.source === "wall_sensor" ? `${e(name(m.governing_entity))}${known(m.surface_temperature_c) ? ` · ${L.wall} ${num(m.surface_temperature_c)} °C` : ""}` : known(m.surface_temperature_c) ? `${L.wall} ≈ ${num(m.surface_temperature_c)} °C (${L.estimate})` : "";
+    const span = (observed, above, extra) => Number(observed) > 0 ? `${fill(L.above, { d: dur(Number(above) || 0) })}${extra}` : L.no_history;
+    const rows = [
+        `<b>${e(L.surface)}:</b> ${known(m.surface_rh) ? `${num(m.surface_rh, 0)} %` : L.unknown} · ${e(source)}`,
+        `<b>${e(level)}</b>`,
+        governing ? `<b>${e(L.point)}:</b> ${governing}` : "",
+        f ? `<span class="mould-fallback">${e(fill(L.fallback[f.reason] || f.reason, { e: name(f.entity || ""), i: L.issue[f.issue] || f.issue || "" }))}</span>` : "",
+        `<b>${e(L.target)}:</b> ${e(target)}`,
+        m.condensation ? `<b class="mould-alert">${e(fill(L.condensation, { v: num(m.dew_point_c) }))}</b>` : "",
+        `<b>${e(L.h24)}:</b> ${e(span(x.observed_24h_min, x.above_24h_min, ` · ${fill(L.events, { n: Number(x.events_24h) || 0 })}`))}`,
+        `<b>${e(L.d14)}:</b> ${e(span(x.observed_14d_min, x.above_14d_min, ` ${fill(L.days, { n: Number(x.days_above_14d) || 0 })}`))} · ${e(L.trend[x.trend] || "")}`,
+        Number(x.gaps_14d) ? `<small>${e(fill(L.gaps, { n: Number(x.gaps_14d) }))}</small>` : "",
+        m.thermal_bridge_hint ? `<b class="mould-alert">${e(fill(L.bridge, { e: (m.thermal_bridge_entities || []).map(name).join(", ") }))}</b>` : "",
+        advice ? `<b class="mould-advice">${e(advice)}</b>` : "",
+    ].filter(Boolean).map(row => `<div>${row}</div>`).join("");
+    const points = (m.points || []).map(p => `<li>${e(name(p.entity))}: ${known(p.temperature_c) ? `${num(p.temperature_c)} °C → ${known(p.surface_rh) ? `${num(p.surface_rh, 0)} %` : "–"}` : e(L.issue[p.issue] || p.issue || L.unknown)}</li>`).join("");
+    return `<section class="mould-protection" data-mould-source="${e(m.source || "")}"><div class="tiny">${e(L.title)}</div>${rows}${points ? `<details><summary>${e(L.points)}</summary><ul>${points}</ul></details>` : ""}<small>${e(L.risk)}</small></section>`;
+}
+// the source of a shown surface value, as the room tiles name it (German; the card's English layer translates it)
+const MOULD_SRC = { wall_sensor: ["Wandfühler", "vom Wandfühler"], ha_mold_indicator: ["Schimmel-Indikator", "vom Schimmel-Indikator"], external_sensor: ["Oberflächen-Sensor", "vom Oberflächen-Sensor"], unknown: ["unbekannt", "unbekannt"] };
 export const FAIQ_FEEDBACK_METHODS = {
+    _mouldProtectionHtml(r, compact = false) { return mouldProtectionHtml(r, this._uiLanguage(), (this._hass || {}).states, compact); },
+    _mouldView(r) { return mouldView(r); },
+    _mouldSrc(r, short) { return (MOULD_SRC[r.surface_rh_source] || ["geschätzt", "geschätzt"])[short ? 0 : 1]; },
     async _sendFeedback(feedbackSend) {
         // R03: the send context is fixed before the request – entry, type, exact text and revision of the draft that was
         // sent, and the draft object itself. Only that draft, still unchanged, is cleared on success.
@@ -320,7 +427,9 @@ export const FAIQ_FEEDBACK_METHODS = {
         catch(err) {
             let parsed = null; const body = err?.body || err?.message || "";
             try { parsed = typeof body === "string" ? JSON.parse(body) : body; } catch (_) { parsed = null; }
-            if (parsed?.reason === "cooldown" || err?.status_code === 429) {
+            // 1.0.1: another send of this entry is still on its way (second window, double click): named, the draft kept
+            if (parsed?.reason === "feedback_in_progress" || err?.status_code === 409) show(this._uiLanguage() === "de" ? "Feedback wird bereits gesendet. Dein Text bleibt erhalten." : "Feedback is already being sent. Your text is kept.");
+            else if (parsed?.reason === "cooldown" || err?.status_code === 429) {
                 const mins = Math.max(1, Math.ceil(Number(parsed?.retry_after_seconds || 900) / 60));
                 draftRef.cooldownUntil = parsed?.cooldown_until || new Date(Date.now() + mins * 60000).toISOString();
                 locked = true;
@@ -336,8 +445,35 @@ export const FAIQ_FEEDBACK_METHODS = {
                 if (b !== btn && !sameEntry()) continue;   // the old button of the sent entry is no longer shown
                 b.disabled = shownLocked;
                 if (shownCooldown) { const mins = this._feedbackCooldownMinutes(); b.innerHTML = `<ha-icon icon="mdi:timer-sand"></ha-icon> ${escFeedback(this._t("feedback.cooldown_button", { mins: mins || 15 }))}`; }
+                b.dataset.mins = String(shownCooldown ? this._feedbackCooldownMinutes() || 15 : 0);
             }
+            this._paintFeedbackSend();   // counts down from here and frees the button at the end
         }
+    },
+    // 1.0.1: the feedback button of a window (dashboard card, house map): its label and the feedback lock – the local and
+    // the server's end of the cooldown – on one timer: the remaining minutes count down, at the end it frees itself unless a
+    // send is on its way; the fields are left as they are
+    _feedbackSendLabel(mins) {
+        return `<ha-icon icon="mdi:${mins ? "timer-sand" : "send-outline"}"></ha-icon> ${mins ? escFeedback(this._t("feedback.cooldown_button", { mins })) : "Meldung senden"}`;
+    },
+    _feedbackLock() {
+        const d = this._feedbackDraft().entry, mins = this._feedbackCooldownMinutes({ diagnostics_upload: this._supportUpload() }), left = (Date.parse(d.cooldownUntil) || 0) - Date.now();
+        clearTimeout(this._feedbackTimer);
+        if (left > 0) this._feedbackTimer = setTimeout(() => this._paintFeedbackSend(), (left % 60000 || 60000) + 50);
+        return { mins, sending: Boolean(d.sending) };
+    },
+    _paintFeedbackSend() {
+        const lock = this._feedbackLock(), b = this.shadowRoot && this.shadowRoot.getElementById("feedback-send");
+        if (!b) { clearTimeout(this._feedbackTimer); return lock; }
+        b.disabled = lock.sending || lock.mins > 0;
+        if (lock.sending || b.dataset.mins === String(lock.mins)) return lock;
+        const was = Number(b.dataset.mins || 0), tpl = document.createElement("template"), result = this.shadowRoot.getElementById("feedback-result");
+        b.dataset.mins = String(lock.mins);
+        tpl.innerHTML = this._feedbackSendLabel(lock.mins);
+        this._localizeLegacyFragment(tpl.content);
+        b.replaceChildren(tpl.content);
+        if (result && (was || lock.mins)) result.innerHTML = this._feedbackResultHtml(this._feedbackDraft(), lock.mins);
+        return lock;
     },
     // B2 (0.26.7.1): the feedback cooldown of the entry shown (entry draft store; server value from the status payload)
     _feedbackCooldownMinutes(st = null) {
@@ -388,6 +524,31 @@ export const FAIQ_FEEDBACK_METHODS = {
         const de = this._uiLanguage() === "de";
         button.textContent = copied ? (de ? "Kopiert ✓" : "Copied ✓") : `${de ? "Bitte von Hand kopieren" : "Please copy by hand"}: ${id}`;
         button.dataset.copied = copied ? "1" : "0";
+    },
+    // 1.0.1: the diagnostics support form of a window (dashboard card, house map) – the description (kept through focus
+    // changes, live updates and failed sends) and a send in flight; label, button and click follow one sending lock: that
+    // send, the live data's and the last answer's cooldown (the send itself: freshairiq-card.js)
+    _supportForm() { return this._supportFormState || (this._supportFormState = { message: "", sending: false }); },
+    _supportUpload() { return ((this._statusEntity() || {}).attributes || {}).diagnostics_upload || {}; },
+    _supportLock() {
+        const f = this._supportForm(), left = Math.max(Date.parse(this._supportCooldownUntil) || 0, Date.parse(this._supportUpload().support_cooldown_until) || 0) - Date.now();
+        clearTimeout(f.timer);
+        if (left > 0) f.timer = setTimeout(() => this._paintSupportSend(), Math.min(left, 60000) + 50);   // counts down, frees the button at the end
+        return { sending: f.sending, mins: left > 0 ? Math.ceil(left / 60000) : 0, busy: f.sending || left > 0 };
+    },
+    _paintSupportSend() {
+        const lock = this._supportLock(), b = this.shadowRoot && this.shadowRoot.getElementById("diagnostics-send");
+        if (!b) { clearTimeout(this._supportForm().timer); return lock; }
+        const tpl = document.createElement("template");
+        tpl.innerHTML = this._supportSendLabel(lock);
+        this._localizeLegacyFragment(tpl.content);
+        b.disabled = lock.busy;
+        b.replaceChildren(tpl.content);
+        return lock;
+    },
+    _bindSupportForm() {
+        this.shadowRoot.getElementById("diagnostics-message")?.addEventListener("input", e => { const f = this._supportForm(); f.message = e.target.value; f.rev = (f.rev || 0) + 1; });
+        this.shadowRoot.getElementById("diagnostics-send")?.addEventListener("click", e => { e.stopPropagation(); this._sendDiagnosticsToDeveloper(); });
     },
     _bindFeedbackDraft() {
         const box = this.shadowRoot && this.shadowRoot.getElementById("feedback-message");

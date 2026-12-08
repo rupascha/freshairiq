@@ -14,7 +14,8 @@ def _load_helper():
     tree = ast.parse(source)
     nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_cover_learning_guard"]
     module = ast.Module(body=nodes, type_ignores=[])
-    ns = {"Any": object, "HomeAssistant": object, "CONF_CONTACT_COVERS": "contact_covers", "finite_float": lambda v: float(v) if v is not None else None}
+    from custom_components.freshairiq import cover_guard   # 1.1.0: the shared learning limit (0 % valid, default only when missing)
+    ns = {"Any": object, "HomeAssistant": object, "CONF_CONTACT_COVERS": "contact_covers", "finite_float": lambda v: float(v) if v is not None else None, "cover_guard": cover_guard}
     exec(compile(module, "coordinator.py", "exec"), ns)
     return ns["_cover_learning_guard"]
 
@@ -61,3 +62,18 @@ def test_contract_defaults_and_bilingual_explanations_present():
     assert de["selector"]["cover_position_zero_means"]["options"]["closed"].startswith("0 % = vollständig geschlossen")
     assert en["selector"]["cover_position_zero_means"]["options"]["closed"].startswith("0 % = fully closed")
     assert "Lern-Grenze" in card_text()
+
+
+def test_v110_the_configured_learning_limit_is_the_same_live_at_the_close_and_in_the_diagnosis():
+    from custom_components.freshairiq import cover_guard
+    assert [cover_guard.learning_limit(o) for o in ({"cover_learning_max_closed_percent": 0}, {"cover_learning_max_closed_percent": 0.0}, {},
+                                                    {"cover_learning_max_closed_percent": None}, {"cover_learning_max_closed_percent": "x"},
+                                                    {"cover_learning_max_closed_percent": float("nan")}, {"cover_learning_max_closed_percent": 150})] == [0.0, 0.0, 20.0, 20.0, 20.0, 20.0, 100.0]
+    guard = _load_helper(); room = {"contact_covers": {"binary_sensor.window": ["cover.blind"]}}
+    hass = SimpleNamespace(states=States({"cover.blind": 95}))                      # 5 % closed
+    live = guard(hass, room, {"binary_sensor.window": "open"}, {"cover_position_zero_means": "closed", "cover_learning_max_closed_percent": 0})
+    assert live["blocked"] is True
+    mem = {"session_cover_observed_s": 600.0, "session_cover_closed_s": 600.0, "session_cover_max_closed": 5.0}
+    result = cover_guard.verdict(mem, cover_guard.learning_limit({"cover_learning_max_closed_percent": 0}))
+    assert result["blocked"] and result["threshold"] == 0.0 and "Lern-Grenze von 0 %" in cover_guard.diagnosis(result)
+    assert "cover_guard.verdict(mem, cover_guard.learning_limit(self.options))" in module_source("coordinator")

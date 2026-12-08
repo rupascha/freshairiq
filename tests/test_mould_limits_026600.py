@@ -61,3 +61,13 @@ def test_valid_and_untouched_settings_are_never_repaired() -> None:
     own = {**DEFAULT_OPTIONS, **dict(zip(KEYS, (50.0, 55.0, 65.0, 75.0)))}
     assert repair_option_relationships(own) == own
     assert repair_option_relationships({"mould_warn_surface_rh": 65.0}) == {"mould_warn_surface_rh": 65.0}
+
+
+def test_1_0_1_the_75_percent_protection_target_is_separate_from_the_warn_and_critical_limits() -> None:
+    # #37: the dynamic room humidity target protects the surface at 75 %; the risk levels still follow their own settings
+    from custom_components.freshairiq.surface_source import PROTECTION_RH, advice
+    from custom_components.freshairiq.model import _mould_level
+    assert PROTECTION_RH == 75.0
+    assert _mould_level(76.0, 80.0, 90.0) == "Elevated"                     # above the target, below the warning limit
+    assert advice({"surface_rh": 76.0, "target_rh": 60.0}, action="wait", reason="", room_ah=None, reference_ah=None, dehumidifier=False)["code"] == "dehumidify"
+    assert _mould_level(76.0, 70.0, 74.0) == "Very high"                     # stricter own limits stay in force

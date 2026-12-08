@@ -28,7 +28,7 @@ from __future__ import annotations
 from typing import Any
 
 # Chart-only series removed from the live attributes.
-ON_DEMAND_ROOM_KEYS = ("temperature_history_14d", "humidity_history_14d")
+ON_DEMAND_ROOM_KEYS = ("temperature_history_14d", "humidity_history_14d", "surface_rh_history_14d")
 DETAILS_API = "room_history_v1"
 
 
@@ -47,6 +47,7 @@ VOLATILE_ROOM_KEYS = (
     "measurement_frame_max_age_s", "moisture_source_window_min", "humidity_high_duration_min",
     "air_exchange",  # 0.26.5.4: changes every cycle while airing; the dashboard gets it over the live channel
     "history_14d",  # 0.26.7.3: moves on at local midnight; the live channel carries it, the room entity stays quiet
+    "mould_protection",  # 1.0.1 (#37): its exposure counts minutes every cycle; the live channel carries it
 )
 _ROOM_STAMPS = ("frame_temp_reported_at", "frame_humidity_reported_at")
 _ALL_STAMPS = (*_ROOM_STAMPS, "frame_reference_temp_reported_at", "frame_reference_humidity_reported_at")

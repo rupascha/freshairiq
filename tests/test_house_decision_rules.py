@@ -4,6 +4,7 @@ Each test pins a rule at its threshold: just below, exactly at and just above.
 Mutation testing showed that the coordinator golden master does not notice a
 shifted threshold when the scenario data never reaches it; these tests do.
 """
+import copy
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -454,3 +455,31 @@ def test_fallback_status_priority(overrides, expected):
 ])
 def test_critical_indoor_air_only_counts_in_ventilable_rooms(room, urgent):
     assert _status(valid=[room], cooling=["c"]) == ("ventilate" if urgent else "cooling_recommended")
+
+
+# 1.1.0: a house "no airing needed" next to a room whose own action is cooling – the house text keeps to drying
+def _cooling_rooms(action="ventilate_for_cooling"):
+    return {"schlaf": {"key": "schlaf", "name": "Schlafzimmer", "house_aligned_action": action},
+            "bad": {"key": "bad", "name": "Bad", "house_aligned_action": "okay"}}
+
+
+def _okay_iq(**extra):
+    brain = {"headline": "Aktuell ist keine Lüftungsaktion nötig", "action_line": "Fenster geschlossen lassen", "summary": "x"}
+    return {"kind": "okay", "status": "okay", "title": brain["headline"], "instruction": "Fenster geschlossen lassen",
+            "summary": "x", "room_keys": [], "decision_brain": brain, **extra}
+
+
+def test_the_house_names_the_local_cooling_and_keeps_its_own_decision():
+    from custom_components.freshairiq.opening_strategy import name_local_cooling
+    iq = _okay_iq()
+    assert name_local_cooling(iq, _cooling_rooms()) is True
+    assert (iq["kind"], iq["status"], iq["room_keys"], iq["local_cooling_room_keys"]) == ("okay", "okay", [], ["schlaf"])
+    for text in (iq["instruction"], iq["decision_brain"]["action_line"]):
+        assert text == "Zum Entfeuchten geschlossen lassen · Schlafzimmer: Lüften zum Kühlen möglich"
+        assert "Fenster geschlossen lassen" not in text
+    assert iq["title"] == iq["decision_brain"]["headline"] == "Keine hausweite Lüftung nötig"
+    # no cooling room, a real house hold (pollen) or a monitored long opening: unchanged
+    for iq, rooms in ((_okay_iq(), _cooling_rooms("okay")), (_okay_iq(kind="pollen_wait", status="pollen_wait"), _cooling_rooms("ventilate_later")),
+                      (_okay_iq(status="passive_open_monitor"), _cooling_rooms())):
+        before = copy.deepcopy(iq)
+        assert name_local_cooling(iq, rooms) is False and iq == before

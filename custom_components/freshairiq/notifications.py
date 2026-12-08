@@ -1,9 +1,8 @@
 """Notification routing and anti-spam logic for FreshAirIQ."""
 from __future__ import annotations
+import asyncio
 from contextvars import ContextVar
 from datetime import datetime, timedelta
-import json
-import re
 import math
 from typing import Any
 
@@ -11,7 +10,7 @@ from homeassistant.core import HomeAssistant
 
 from .automation_events import notification_category
 from .actuator_control import configured_automation_lock
-from .notification_policy import LOCK_PAUSE_EXEMPT, auto_house as _auto_house, delivery_late, delivery_ledger, house_reopen_held, lock_pause_transition, push_message, record_room_push, reminder_interval_min, room_notification_events, settle_delivery, status_messages_wanted
+from .notification_policy import HOUSE_DELIVERY_EXPIRED, HOUSE_PHASE_HANDLED, LOCK_PAUSE_EXEMPT, auto_house as _auto_house, house_delivery_expired, house_phase, resident_profiles as _resident_profiles, delivery_late, delivery_ledger, house_reopen_held, lock_pause_transition, push_message, record_room_push, reminder_interval_min, room_notification_events, room_push_tag, house_push_tag, settle_delivery, status_messages_wanted
 from .notification_text import continuation as _continuation, fan_hint as _fan_hint, house_message, night_message, room_messages, speech_text
 from .const import CONF_AUTOMATION_LOCK_PAUSES_NOTIFICATIONS, NOTIFY_SCOPE_BOTH, NOTIFY_SCOPE_HOUSE, NOTIFY_SCOPE_ROOM
 from .forecast import in_night_window, night_window_hours
@@ -19,6 +18,8 @@ from .intelligence import mark_recommendation_notified
 from .localize import Translator, is_german, protected_names
 from .presence import normalize_presence_state
 
+# A notify service that does not answer within this time failed for its recipient (tried again like any error).
+NOTIFY_CALL_TIMEOUT_S = 30.0
 # Set while one notification pass runs for a non-German Home Assistant (0.26.4.5).
 _OUTPUT_TRANSLATOR: ContextVar[Translator | None] = ContextVar("freshairiq_notification_translator", default=None)
 
@@ -111,8 +112,8 @@ def _target_available(hass: HomeAssistant, target: str) -> bool:
     return hass.services.has_service("notify", _target_service(str(target)))
 
 
-async def _send_target(hass: HomeAssistant, target: str, title: str, message: str) -> bool:
-    """Send through either a legacy notify service or a modern notify entity."""
+async def _send_target(hass: HomeAssistant, target: str, title: str, message: str, tag: str | None = None) -> bool:
+    """Send through either a legacy notify service or a modern notify entity (``tag``, GitHub #36: only to ``notify.mobile_app_*``)."""
     title, message = _localized(title, message)
     entity_id = _target_entity(target)
     if entity_id is not None:
@@ -123,16 +124,22 @@ async def _send_target(hass: HomeAssistant, target: str, title: str, message: st
         data = {"message": message, "entity_id": entity_id}
         if title:
             data["title"] = title
-        await hass.services.async_call("notify", "send_message", data, blocking=False)
+        await _notify_call(hass, "send_message", data)
         return True
     service = _target_service(str(target))
     if not hass.services.has_service("notify", service):
         return False
-    await hass.services.async_call("notify", service, {"title": title, "message": message}, blocking=False)
+    await _notify_call(hass, service, {"title": title, "message": message, **({"data": {"tag": tag}} if tag and service.startswith("mobile_app_") else {})})
     return True
 
 
-async def _deliver(hass: HomeAssistant, target: str, title: str, message: str, outcome: dict[str, Any]) -> bool:
+async def _notify_call(hass: HomeAssistant, service: str, data: dict[str, Any]) -> None:
+    """Wait for the notify service's own result: an error it raises fails this recipient instead of counting as sent."""
+    async with asyncio.timeout(NOTIFY_CALL_TIMEOUT_S):
+        await hass.services.async_call("notify", service, data, blocking=True)
+
+
+async def _deliver(hass: HomeAssistant, target: str, title: str, message: str, outcome: dict[str, Any], tag: str | None = None) -> bool:
     """F14: one recipient – a service error here is recorded for it and never stops the other recipients.
 
     A recipient that accepted it in an earlier round is not sent it again (0.26.7.2: by recipient; a missing one is unavailable).
@@ -141,7 +148,7 @@ async def _deliver(hass: HomeAssistant, target: str, title: str, message: str, o
     if recipient in outcome["skip"]:
         return True
     try:
-        accepted = await _send_target(hass, target, title, message)
+        accepted = await _send_target(hass, target, title, message, tag)
     except Exception as err:  # noqa: BLE001 - one broken notify service must not silence the others
         outcome["failed"][recipient] = type(err).__name__
         return False
@@ -171,47 +178,6 @@ def _due(store, key: str, now: datetime, cooldown_min: float) -> bool:
 
 def _mark_sent(store, key: str, now: datetime) -> None:
     store.data.setdefault("notifications", {})[key] = now.isoformat()
-
-
-# Slot labels the dashboard shows for residents without a name ("Erwachsener 1").
-_PLACEHOLDER_NAME = re.compile(r"(?:erwachsene[rn]?|kind|adult|child|person)\s*\d+", re.IGNORECASE)
-
-
-def _resident_profiles(options: dict[str, Any]) -> list[dict[str, Any]]:
-    try:
-        raw = options.get("resident_room_profiles") or "{}"
-        data = raw if isinstance(raw, dict) else json.loads(str(raw))
-    except (TypeError, ValueError, json.JSONDecodeError):
-        return []
-    if not isinstance(data, dict):
-        return []
-    def _names(value: Any) -> list[str]:
-        text = str(value or "").replace(";", ",").replace("\n", ",")
-        return [part.strip() for part in text.split(",") if part.strip()]
-    adult_names = _names(options.get("adult_resident_names"))
-    child_names = _names(options.get("child_resident_names"))
-    result: list[dict[str, Any]] = []
-    for slot, raw_profile in data.items():
-        if not isinstance(raw_profile, dict) or not raw_profile.get("notification_targets"):
-            continue
-        profile = dict(raw_profile)
-        role, sep, index_text = str(slot).partition(":")
-        names = adult_names if role == "adult" else child_names if role == "child" else []
-        stored = " ".join(str(profile.get("name") or "").split())
-        # 0.26.4.1 (community report): profiles saved before a name was entered kept
-        # the placeholder "Erwachsener 1" and every message started with it. Only a
-        # name that is configured for this household may address someone.
-        if stored and stored in names:
-            profile["name"] = stored
-        elif sep and index_text.isdigit() and 0 <= int(index_text) < len(names):
-            profile["name"] = names[int(index_text)]
-        elif stored and not _PLACEHOLDER_NAME.fullmatch(stored):
-            profile["name"] = stored
-        else:
-            profile["name"] = ""
-        profile["_slot"] = str(slot)
-        result.append(profile)
-    return result
 
 
 # Feedback FAIQ-FB-7C943C054B43: optionally only notify residents who are at home.
@@ -352,6 +318,8 @@ def _record_notification_diagnostic(
     }
     if reason:
         row["reason"] = str(reason)[:64]
+    if row["status"] == "sent":  # the notify service accepted it; FreshAirIQ gets no confirmation that a phone showed it
+        row["delivery"] = "service_accepted"
     if exception_type:
         row["exception_type"] = str(exception_type)[:64]
     if presence:
@@ -385,7 +353,7 @@ def _notification_service_counts(hass: HomeAssistant, options: dict[str, Any]) -
 
 
 async def _send_targets(
-    hass: HomeAssistant, targets: list[str], title: str, message: str, outcome: dict[str, Any] | None = None,
+    hass: HomeAssistant, targets: list[str], title: str, message: str, outcome: dict[str, Any] | None = None, tag: str | None = None,
 ) -> bool:
     outcome = _outcome() if outcome is None else outcome
     sent = False
@@ -395,13 +363,13 @@ async def _send_targets(
         if not value or _target_identity(value) in used:
             continue
         used.add(_target_identity(value))
-        if await _deliver(hass, value, title, message, outcome):
+        if await _deliver(hass, value, title, message, outcome, tag):
             sent = True
     return sent
 
 
 async def _send(hass: HomeAssistant, options: dict[str, Any], title: str, message: str, event: str | None = None,
-                outcome: dict[str, Any] | None = None) -> bool:
+                outcome: dict[str, Any] | None = None, tag: str | None = None) -> bool:
     """Send a household message to all configured global/personal devices."""
     profile_skipped, global_skipped = _absence_filter(hass, options, event)
     targets: list[str] = []
@@ -413,7 +381,7 @@ async def _send(hass: HomeAssistant, options: dict[str, Any], title: str, messag
     if not global_skipped:
         targets.extend(str(t) for t in (options.get("notification_targets") or []))
     ordered = [t for t in _all_notification_targets(options) if t in set(targets) and _target_identity(t) not in blocked]
-    return await _send_targets(hass, ordered, title, message, outcome)
+    return await _send_targets(hass, ordered, title, message, outcome, tag)
 
 
 async def _send_room_personalised(
@@ -423,7 +391,7 @@ async def _send_room_personalised(
     message: str,
     room_key: str,
     event: str | None = None,
-    outcome: dict[str, Any] | None = None,
+    outcome: dict[str, Any] | None = None, tag: str | None = None,
 ) -> bool:
     """Route a room event to global targets plus residents assigned to that room."""
     profile_skipped, global_skipped = _absence_filter(hass, options, event)
@@ -437,12 +405,12 @@ async def _send_room_personalised(
             continue
         name = str(profile.get("name") or "").strip()
         personal.append((profile, f"{name}, {message}" if name else message))
-    return await _send_recipients(hass, options, title, message, personal, away, global_skipped, outcome)
+    return await _send_recipients(hass, options, title, message, personal, away, global_skipped, outcome, tag)
 
 
 async def _send_recipients(hass: HomeAssistant, options: dict[str, Any], title: str, message: str,
                            personal: list[tuple[dict[str, Any], str]], away: list[dict[str, Any]], global_skipped: bool,
-                           outcome: dict[str, Any] | None) -> bool:
+                           outcome: dict[str, Any] | None, tag: str | None = None) -> bool:
     """Allowed residents first (own wording), then global targets, each recipient once – decided per profile before merging,
     so an absent resident never takes a shared phone from a present one (0.26.7.2); absent-only phones stay quiet."""
     outcome = _outcome() if outcome is None else outcome
@@ -456,13 +424,13 @@ async def _send_recipients(hass: HomeAssistant, options: dict[str, Any], title: 
         if not target or identity in used:
             continue
         used.add(identity)
-        if await _deliver(hass, target, title, text, outcome):
+        if await _deliver(hass, target, title, text, outcome, tag):
             sent = True
     return sent
 
 
 async def _send_personalised(hass: HomeAssistant, options: dict[str, Any], title: str, message: str, iq: dict[str, Any], event: str | None = None,
-                             outcome: dict[str, Any] | None = None) -> bool:
+                             outcome: dict[str, Any] | None = None, tag: str | None = None) -> bool:
     """Send one resident-specific wording per assigned phone/notify service.
 
     The physical recommendation remains identical; only address, room context
@@ -488,7 +456,7 @@ async def _send_personalised(hass: HomeAssistant, options: dict[str, Any], title
         if thermal == "warm" and temp < -0.2:
             context += "Dein eher warmes Komfortprofil ist beim Temperaturverlust berücksichtigt. "
         personal.append((profile, prefix + context + message))
-    return await _send_recipients(hass, options, title, message, personal, away, global_skipped, outcome)
+    return await _send_recipients(hass, options, title, message, personal, away, global_skipped, outcome, tag)
 
 
 async def _push(hass: HomeAssistant, store, options: dict[str, Any], now: datetime, send: Any, *, event: str, scope: str, key: str,
@@ -592,15 +560,15 @@ def notification_translator(hass: HomeAssistant, data: dict[str, Any], options: 
     return Translator(protected_names(entry_like, options))
 
 
-async def process_notifications(hass: HomeAssistant, store, data: dict[str, Any], options: dict[str, Any], now: datetime, completed_sessions: list[dict[str, Any]]) -> bool:
+async def process_notifications(hass: HomeAssistant, store, data: dict[str, Any], options: dict[str, Any], now: datetime, completed_sessions: list[dict[str, Any]], entry_id: str | None = None) -> bool:
     token = _OUTPUT_TRANSLATOR.set(notification_translator(hass, data, options))
     try:
-        return await _process_notifications(hass, store, data, options, now, completed_sessions)
+        return await _process_notifications(hass, store, data, options, now, completed_sessions, entry_id)
     finally:
         _OUTPUT_TRANSLATOR.reset(token)
 
 
-async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any], options: dict[str, Any], now: datetime, completed_sessions: list[dict[str, Any]]) -> bool:
+async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any], options: dict[str, Any], now: datetime, completed_sessions: list[dict[str, Any]], entry_id: str | None = None) -> bool:
     # 0.26.4.9: every message is also published as Home Assistant event
     # ``freshairiq_notification`` (Node-RED, Alexa announcements, own
     # automations) – even when phone notifications are off or no notify
@@ -641,7 +609,7 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
         if _publish_event(hass, store, now, cooldown, event, title, message, room_key, rooms, suppress_at_night, extra, options):
             changed = True
 
-    async def emit(event: str, title: str, message: str, room_key: str | None = None, *, push: bool = True, reminder: bool = False, publish_event: bool = True) -> bool:
+    async def emit(event: str, title: str, message: str, room_key: str | None = None, *, push: bool = True, reminder: bool = False, publish_event: bool = True, tag: str | None = None) -> bool:
         """False only when a push was attempted and not accepted (F4: a held-back push is no failure)."""
         nonlocal changed
         if publish_event:
@@ -664,19 +632,18 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
             return True
         reached, away, pushed = await _push(
             hass, store, options, now,
-            (lambda outcome: _send_room_personalised(hass, options, title, message, room_key, event, outcome)) if room_key
-            else (lambda outcome: _send(hass, options, title, message, event, outcome)),
+            (lambda outcome: _send_room_personalised(hass, options, title, message, room_key, event, outcome, tag)) if room_key
+            else (lambda outcome: _send(hass, options, title, message, event, outcome, tag)),
             event=event, scope="room" if room_key else "house", key=key, **push_message(store, room_key, event, reminder, f"{title}|{message}"))
         changed = changed or pushed
         return reached or away
 
-    # Room-scope messages (events always; phone push per scope and toggle)
     # Room-scope messages (events always; phone push per scope and toggle). F4: a push that was
     # attempted and not accepted is retried (bounded); "close was said" is stored once it is out.
     for m in room_messages(room_events, store, options, scope in {NOTIFY_SCOPE_ROOM, NOTIFY_SCOPE_BOTH}, sensor_recovery=sensor_recovery_active):
         if paused and m["event"] not in LOCK_PAUSE_EXEMPT:
             continue  # neither sent nor queued nor stored as said (a paused "close" holds no reopen)
-        accepted = await emit(m["event"], m["title"], m["message"], m["room_key"], push=m["push"], reminder=m["reminder"], publish_event=not m["retry"])
+        accepted = await emit(m["event"], m["title"], m["message"], m["room_key"], push=m["push"], reminder=m["reminder"], publish_event=not m["retry"], tag=room_push_tag(entry_id, m))
         if record_room_push(store.room(m["room_key"]), m, accepted, now):
             changed = True
 
@@ -693,13 +660,16 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
         changed = True
         title_text, message_text = _house_message(house_iq, rooms)
         publish(f"house_{house_kind}", title_text, message_text, None, {"kind": house_kind, "room_keys": [str(k) for k in (house_iq.get("room_keys") or [])], **({"category": "status", "fan_automation_only": True} if _auto_house(house_iq, rooms) else {})})
+    phase, phase_changed = house_phase(store.data, "fan_auto" if _auto_house(house_iq, rooms) else house_kind, house_iq.get("room_keys")) if house_kind else (0, False)
+    changed = changed or phase_changed
     if push_enabled and scope in {NOTIFY_SCOPE_HOUSE, NOTIFY_SCOPE_BOTH}:
         iq_raw = data.get("intelligent_recommendation") or {}
         iq = iq_raw if isinstance(iq_raw, dict) else {}
         kind = "fan_auto" if _auto_house(iq, rooms) else str(iq.get("kind") or "")  # 0.26.5.4: FreshAirIQ switches the fans itself
         signature = f"{kind}:{','.join(iq.get('room_keys') or [])}:{iq.get('instruction','')}"
         previous_signature = store.data.get("last_house_recommendation_signature")
-        if signature != previous_signature and not house_reopen_held(kind, store.data.get("notifications", {}).get("iq_close:house"), now, options, iq, rooms):  # GitHub #15
+        # a recommendation whose retry window ran out without any recipient gets no new window – only a new one is sent
+        if signature != previous_signature and store.data.get(HOUSE_PHASE_HANDLED) != phase and not house_delivery_expired(store.data, phase) and not house_reopen_held(kind, store.data.get("notifications", {}).get("iq_close:house"), now, options, iq, rooms):  # GitHub #15
             title, message = _house_message(iq, rooms)
             # 0.26.4.9 (user feedback): "Lüftung läuft · Lüftung weiter beobachten"
             # asks nothing of the user, so a running airing is no longer pushed.
@@ -728,12 +698,15 @@ async def _process_notifications(hass: HomeAssistant, store, data: dict[str, Any
                 if _record_notification_diagnostic(store, now=now, event=f"iq_{kind}", scope="house", status="suppressed", target_count=target_count, available_service_count=available_count, reason="cooldown"):
                     changed = True
             if enabled and not suppress_at_night and not (kind == "sensor" and sensor_recovery_active) and _due(store, event_key, now, cooldown):
+                # the window belongs to the phase: a new wording of the same recommendation keeps it and its recipients
                 handled, _away, pushed = await _push(
-                    hass, store, options, now, lambda outcome: _send_personalised(hass, options, title, message, iq, f"iq_{kind}", outcome),
-                    event=f"iq_{kind}", scope="house", key=event_key, signature=signature, episode=str(previous_signature))
+                    hass, store, options, now, lambda outcome: _send_personalised(hass, options, title, message, iq, f"iq_{kind}", outcome, house_push_tag(entry_id, kind)),
+                    event=f"iq_{kind}", scope="house", key=event_key, signature=signature, episode=f"phase:{phase}", adopt=True)
                 changed = changed or pushed
+                if not handled and not _away and event_key not in store.data.get("notification_deliveries", {}):
+                    store.data[HOUSE_DELIVERY_EXPIRED], changed = {"phase": phase}, True  # given up: neither sent nor a cooldown
             if handled:
-                store.data["last_house_recommendation_signature"] = signature
+                store.data["last_house_recommendation_signature"], store.data[HOUSE_PHASE_HANDLED] = signature, phase
                 changed = True
 
     for event in completed_sessions:

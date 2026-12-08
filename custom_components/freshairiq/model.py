@@ -152,6 +152,9 @@ class RoomResult:
     # nothing but the remaining moisture benefit keeps this running airing open (no source, CO2, cooling, protection,
     # minimum duration); the coordinator may then close it on confirmed IQ2 forecasts (room_close_strategy)
     benefit_close_ready: bool = False
+    # 1.1.0: why the room's own "Do not ventilate" was chosen – "air_quality" (pollen/PM2.5 block applied) or
+    # "reference_humid" (reference air as humid or more humid); None for every other action
+    hold_cause: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)

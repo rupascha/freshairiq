@@ -57,7 +57,7 @@ def _outdoor_input(user_input: Any) -> dict[str, Any]:
     return values
 
 
-def _outdoor_schema(data: dict[str, Any] | None = None) -> vol.Schema:
+def _outdoor_schema(data: dict[str, Any] | None = None, *, air_quality: bool = True) -> vol.Schema:
     data = data or {}
     return vol.Schema({
         _optional(CONF_OUTDOOR_WEATHER, data.get(CONF_OUTDOOR_WEATHER)): selector.EntitySelector(
@@ -66,22 +66,27 @@ def _outdoor_schema(data: dict[str, Any] | None = None) -> vol.Schema:
         # 02a (0.26.7.3): several outdoor temperature sensors (their mean); a single value of older versions stays valid
         _optional(CONF_OUTDOOR_TEMPERATURE, entity_ids(data.get(CONF_OUTDOOR_TEMPERATURE)) or None): _climate_sensor_selector(device_class="temperature", multiple=True),
         _optional(CONF_OUTDOOR_HUMIDITY, data.get(CONF_OUTDOOR_HUMIDITY)): _climate_sensor_selector(device_class="humidity"),
-        # 0.26.4.6 (user feedback): several pollen sensors (e.g. one per pollen
-        # type); the highest current value counts. Legacy single values stay valid.
-        _optional(CONF_POLLEN_ENTITY, entity_ids(data.get(CONF_POLLEN_ENTITY)) or None): selector.EntitySelector(
-            selector.EntitySelectorConfig(domain="sensor", multiple=True)
-        ),
-        # 0.26.4.7 (user feedback): outdoor fine dust, e.g. Sensor.Community.
-        # 0.26.5.2 (community: WAQI "sensor.heilbronn_germany_pm25" was not offered):
-        # air-quality services often publish PM2.5 without the pm25 device class.
-        _optional(CONF_OUTDOOR_PM25_ENTITY, entity_ids(data.get(CONF_OUTDOOR_PM25_ENTITY)) or None): selector.EntitySelector(
-            selector.EntitySelectorConfig(filter=[
-                {"domain": "sensor", "device_class": "pm25"},
-                {"domain": "sensor", "unit_of_measurement": ["µg/m³", "μg/m³"]},
-                {"domain": "sensor", "integration": "waqi"},
-            ], multiple=True)
-        ),
+        **({**_pollen_field(data), **_pm25_field(data)} if air_quality else {}),
     })
+
+
+def _pollen_field(data: dict[str, Any]) -> dict[Any, Any]:
+    # 0.26.4.6 (user feedback): several pollen sensors (e.g. one per pollen type); the highest current value counts.
+    return {_optional(CONF_POLLEN_ENTITY, entity_ids(data.get(CONF_POLLEN_ENTITY)) or None): selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor", multiple=True))}
+
+
+def _pm25_field(data: dict[str, Any]) -> dict[Any, Any]:
+    # 0.26.4.7: outdoor fine dust, e.g. Sensor.Community; 0.26.5.2: services often publish PM2.5 without the pm25 device class
+    return {_optional(CONF_OUTDOOR_PM25_ENTITY, entity_ids(data.get(CONF_OUTDOOR_PM25_ENTITY)) or None): selector.EntitySelector(
+        selector.EntitySelectorConfig(filter=[
+            {"domain": "sensor", "device_class": "pm25"},
+            {"domain": "sensor", "unit_of_measurement": ["µg/m³", "μg/m³"]},
+            {"domain": "sensor", "integration": "waqi"},
+        ], multiple=True))}
+
+
+AIR_QUALITY_SENSORS = (CONF_OUTDOOR_PM25_ENTITY, CONF_POLLEN_ENTITY)   # 1.1.0: in the options beside their blocks and limits
 
 
 def _mould_lower_defaults(current: dict[str, Any]) -> tuple[float, float]:
@@ -95,53 +100,83 @@ def _mould_lower_defaults(current: dict[str, Any]) -> tuple[float, float]:
     return min(num("mould_slight_surface_rh", 60.0), elevated - 1.0), elevated
 
 
-def _model_schema(current: dict[str, Any]) -> vol.Schema:
-    """Advanced ventilation model grouped into understandable sections."""
-    return vol.Schema({
-        vol.Required("humidity_thresholds"): section(vol.Schema({
+def _house_sections(current: dict[str, Any]) -> dict[str, dict[Any, Any]]:
+    """1.1.0: the house-wide model values grouped by task; each settings page shows its own groups (``HOUSE_PAGES``)."""
+    return {
+        # Lüften & Schließen · house standard
+        "humidity_thresholds": {
+            vol.Required(native_option_key("target_rh"), default=_bounded(current.get("target_rh"), 58, 35, 75)): _number(35, 75, 1, "%"),
             vol.Required(native_option_key("start_rh"), default=_bounded(current.get("start_rh"), 62, 40, 90)): _number(40, 90, 1, "%"),
             vol.Required(native_option_key("high_rh"), default=_bounded(current.get("high_rh"), 68, 45, 95)): _number(45, 95, 1, "%"),
-            vol.Required(native_option_key("target_rh"), default=_bounded(current.get("target_rh"), 58, 35, 75)): _number(35, 75, 1, "%"),
             vol.Required(native_option_key("min_delta"), default=_bounded(current.get("min_delta"), 2.5, .1, 8)): _number(0.1, 8, 0.1, "g/m³"),
             vol.Required(native_option_key("min_delta_high_rh"), default=_bounded(current.get("min_delta_high_rh"), 1.5, .1, 5)): _number(0.1, 5, 0.1, "g/m³"),
             vol.Required(native_option_key("close_delta"), default=_bounded(current.get("close_delta"), .4, -1, 3)): _number(-1, 3, 0.1, "g/m³"),
-        }), {"collapsed": False}),
-        vol.Required("recommendation_thresholds"): section(vol.Schema({
-            # House-wide threshold mode/value has its own guided settings step so
-            # Home Assistant never shows percentage and mL inputs at the same time.
-            vol.Required(native_option_key("min_potential_room_ml"), default=_bounded(current.get("min_potential_room_ml"), 100, 10, 1000)): _number(10, 1000, 10, "mL"),
-        }), {"collapsed": False}),
-        vol.Required("ventilation_timing"): section(vol.Schema({
+        },
+        "closing_limits": {
+            # 0.26.7.0 (F11): the only temperature that may end an airing that still dries the room; 0 = none
+            vol.Required(native_option_key("airing_min_room_temp_c"), default=_bounded(current.get("airing_min_room_temp_c"), 0, 0, 30)): _number(0, 30, 0.5, "°C"),
             vol.Required(native_option_key("min_duration_min"), default=_bounded(current.get("min_duration_min"), 3, 1, 30)): _number(1, 30, 1, "min"),
             vol.Required(native_option_key("max_duration_min"), default=_bounded(current.get("max_duration_min"), 20, 3, 90)): _number(3, 90, 1, "min"),
+        },
+        "ventilation_timing": {
             vol.Required(native_option_key("post_ventilation_stabilization_min"), default=_bounded(current.get("post_ventilation_stabilization_min"), 4, 1, 15)): _number(1, 15, 1, "min"),
             vol.Required(native_option_key("repeat_recommendation_cooldown_min"), default=_bounded(current.get("repeat_recommendation_cooldown_min"), 20, 5, 120)): _number(5, 120, 5, "min"),
             vol.Required(native_option_key("repeat_min_benefit_ml"), default=_bounded(current.get("repeat_min_benefit_ml"), 80, 10, 1000)): _number(10, 1000, 10, "mL"),
-        }), {"collapsed": True}),
-        vol.Required("efficiency"): section(vol.Schema({
-            vol.Required(native_option_key("min_return_next_5_min_ml"), default=_bounded(current.get("min_return_next_5_min_ml"), 25, 0, 500)): _number(0, 500, 5, "mL"),
-            vol.Required(native_option_key("max_temp_loss_next_5_min_c"), default=_bounded(current.get("max_temp_loss_next_5_min_c"), .6, .1, 5)): _number(0.1, 5, 0.1, "°C"),
-            # 0.26.7.0 (F11): the only temperature that may end an airing that still dries the room; 0 = none
-            vol.Required(native_option_key("airing_min_room_temp_c"), default=_bounded(current.get("airing_min_room_temp_c"), 0, 0, 30)): _number(0, 30, 0.5, "°C"),
-            vol.Required(native_option_key("min_efficiency_ml_per_01c"), default=_bounded(current.get("min_efficiency_ml_per_01c"), 8, 0, 200)): _number(0, 200, 1, "mL/0,1°C"),
-        }), {"collapsed": True}),
-        vol.Required("health_limits"): section(vol.Schema({
-            vol.Required(native_option_key("surface_factor"), default=_bounded(current.get("surface_factor"), .25, .05, .8)): _number(0.05, 0.8, 0.05),
+        },
+        # Schimmelschutz
+        "mould_limits": {
             # 0.26.6.0(7): all four mould limits; without a stored value the lower ones sit below the stored "high" limit
             vol.Required(native_option_key("mould_slight_surface_rh"), default=_bounded(_mould_lower_defaults(current)[0], 60, 30, 90)): _number(30, 90, 1, "%"),
             vol.Required(native_option_key("mould_elevated_surface_rh"), default=_bounded(_mould_lower_defaults(current)[1], 70, 35, 95)): _number(35, 95, 1, "%"),
             vol.Required(native_option_key("mould_warn_surface_rh"), default=_bounded(current.get("mould_warn_surface_rh"), 80, 60, 95)): _number(60, 95, 1, "%"),
             vol.Required(native_option_key("mould_critical_surface_rh"), default=_bounded(current.get("mould_critical_surface_rh"), 90, 70, 100)): _number(70, 100, 1, "%"),
+        },
+        "mould_estimate": {
+            vol.Required(native_option_key("surface_factor"), default=_bounded(current.get("surface_factor"), .25, .05, .8)): _number(0.05, 0.8, 0.05),
+        },
+        # Luftqualität: room air limits
+        "co2_limits": {
             vol.Required(native_option_key("co2_warn"), default=_bounded(current.get("co2_warn"), 1000, 600, 2500)): _number(600, 2500, 50, "ppm"),
             vol.Required(native_option_key("co2_critical"), default=_bounded(current.get("co2_critical"), 1400, 800, 4000)): _number(800, 4000, 50, "ppm"),
             # #29: absolute release level of a started CO2 airing; 0 = automatic (50 ppm below the warning threshold)
             vol.Required(native_option_key("co2_release"), default=_bounded(current.get("co2_release"), 0, 0, 2500)): _number(0, 2500, 50, "ppm"),
-        }), {"collapsed": True}),
-        vol.Required("learning"): section(vol.Schema({
+        },
+        # Verlauf & Lernen
+        "learning": {
             vol.Required(native_option_key("learning_enabled"), default=bool(current.get("learning_enabled", True))): bool,
             vol.Required(native_option_key("learning_max_duration_min"), default=_bounded(current.get("learning_max_duration_min"), 120, 15, 240)): _number(15, 240, 5, "min"),
-        }), {"collapsed": True}),
-    })
+        },
+        # Erweitert: the fine-tuning of the recommendation
+        "recommendation_thresholds": {
+            # House-wide threshold mode/value has its own guided settings step so
+            # Home Assistant never shows percentage and mL inputs at the same time.
+            vol.Required(native_option_key("min_potential_room_ml"), default=_bounded(current.get("min_potential_room_ml"), 100, 10, 1000)): _number(10, 1000, 10, "mL"),
+        },
+        "efficiency": {
+            vol.Required(native_option_key("min_return_next_5_min_ml"), default=_bounded(current.get("min_return_next_5_min_ml"), 25, 0, 500)): _number(0, 500, 5, "mL"),
+            vol.Required(native_option_key("max_temp_loss_next_5_min_c"), default=_bounded(current.get("max_temp_loss_next_5_min_c"), .6, .1, 5)): _number(0.1, 5, 0.1, "°C"),
+            vol.Required(native_option_key("min_efficiency_ml_per_01c"), default=_bounded(current.get("min_efficiency_ml_per_01c"), 8, 0, 200)): _number(0, 200, 1, "mL/0,1°C"),
+        },
+    }
+
+
+# 1.1.0: settings page -> its groups (the first ones open, later fine-tuning collapsed)
+HOUSE_PAGES: dict[str, tuple[str, ...]] = {
+    "closing": ("humidity_thresholds", "closing_limits", "ventilation_timing"),
+    "mould": ("mould_limits", "mould_estimate"),
+    "learning": ("learning",),
+    "model": ("recommendation_thresholds", "efficiency"),
+}
+
+
+def _house_page_schema(page: str, current: dict[str, Any]) -> vol.Schema:
+    groups, names = _house_sections(current), HOUSE_PAGES[page]
+    return vol.Schema({vol.Required(name): section(vol.Schema(groups[name]), {"collapsed": index > 1}) for index, name in enumerate(names)})
+
+
+def _model_schema(current: dict[str, Any]) -> vol.Schema:
+    """The advanced ventilation model ("Erweitert"): fine-tuning of the recommendation."""
+    return _house_page_schema("model", current)
 
 
 def _cross_ventilation_schema(current: dict[str, Any]) -> vol.Schema:
@@ -313,27 +348,43 @@ def _forecast_schema(current: dict[str, Any]) -> vol.Schema:
     })
 
 
-def _air_quality_schema(current: dict[str, Any]) -> vol.Schema:
+def _air_quality_schema(current: dict[str, Any], data: dict[str, Any] | None = None) -> vol.Schema:
+    """1.1.0: outdoor air first – each sensor with its block and limit – then the room air limits (CO2, VOC, PM2.5) and the
+    lower humidity limit."""
+    data = data or {}
     return vol.Schema({
-        vol.Required(native_option_key("voc_sensor_enabled"), default=bool(current.get("voc_sensor_enabled", True))): bool,
-        vol.Required(native_option_key("pm25_sensor_enabled"), default=bool(current.get("pm25_sensor_enabled", True))): bool,
+        vol.Required("outdoor_air"): section(vol.Schema({
+            **_pm25_field(data),
+            vol.Required(native_option_key("outdoor_pm25_enabled"), default=bool(current.get("outdoor_pm25_enabled", True))): bool,
+            vol.Required(native_option_key("outdoor_pm25_max"), default=_bounded(current.get("outdoor_pm25_max"), 35.0, 5, 500)): _number(5, 500, 1, "µg/m³"),
+            **_pollen_field(data),
+            vol.Required(native_option_key("pollen_enabled"), default=bool(current.get("pollen_enabled", False))): bool,
+            vol.Required(native_option_key("pollen_max"), default=_bounded(current.get("pollen_max"), 4.0, 0, 10)): _number(0, 10, 0.5),
+            vol.Required(native_option_key("pollen_strict_veto"), default=bool(current.get("pollen_strict_veto", True))): bool,
+            vol.Required(native_option_key("wind_orientation_enabled"), default=bool(current.get("wind_orientation_enabled", True))): bool,
+        }), {"collapsed": False}),
+        vol.Required("co2_limits"): section(vol.Schema(_house_sections(current)["co2_limits"]), {"collapsed": False}),
+        vol.Required("indoor_air"): section(vol.Schema({
+            vol.Required(native_option_key("voc_sensor_enabled"), default=bool(current.get("voc_sensor_enabled", True))): bool,
+            vol.Required(native_option_key("voc_warn"), default=_bounded(current.get("voc_warn"), 600.0, 50, 5000)): _number(50, 5000, 50),
+            vol.Required(native_option_key("voc_critical"), default=_bounded(current.get("voc_critical"), 1200.0, 100, 10000)): _number(100, 10000, 50),
+            vol.Required(native_option_key("pm25_sensor_enabled"), default=bool(current.get("pm25_sensor_enabled", True))): bool,
+            vol.Required(native_option_key("pm25_warn"), default=_bounded(current.get("pm25_warn"), 15.0, 1, 250)): _number(1, 250, 1, "µg/m³"),
+            vol.Required(native_option_key("pm25_critical"), default=_bounded(current.get("pm25_critical"), 35.0, 2, 500)): _number(2, 500, 1, "µg/m³"),
+            vol.Required(native_option_key("humidify_below_rh"), default=_bounded(current.get("humidify_below_rh"), 35.0, 20, 50)): _number(20, 50, 1, "%"),
+        }), {"collapsed": True}),
+    })
+
+
+def _shading_schema(current: dict[str, Any]) -> vol.Schema:
+    """1.1.0: sun protection with covers – the brightness sensors first, then when to shade, then how covers report."""
+    return vol.Schema({
         vol.Required(native_option_key("illuminance_sensor_enabled"), default=bool(current.get("illuminance_sensor_enabled", True))): bool,
-        vol.Required(native_option_key("pollen_enabled"), default=bool(current.get("pollen_enabled", False))): bool,
-        vol.Required(native_option_key("pollen_max"), default=_bounded(current.get("pollen_max"), 4.0, 0, 10)): _number(0, 10, 0.5),
-        vol.Required(native_option_key("pollen_strict_veto"), default=bool(current.get("pollen_strict_veto", True))): bool,
-        vol.Required(native_option_key("outdoor_pm25_enabled"), default=bool(current.get("outdoor_pm25_enabled", True))): bool,
-        vol.Required(native_option_key("outdoor_pm25_max"), default=_bounded(current.get("outdoor_pm25_max"), 35.0, 5, 500)): _number(5, 500, 1, "µg/m³"),
-        vol.Required(native_option_key("wind_orientation_enabled"), default=bool(current.get("wind_orientation_enabled", True))): bool,
-        vol.Required(native_option_key("voc_warn"), default=_bounded(current.get("voc_warn"), 600.0, 50, 5000)): _number(50, 5000, 50),
-        vol.Required(native_option_key("voc_critical"), default=_bounded(current.get("voc_critical"), 1200.0, 100, 10000)): _number(100, 10000, 50),
-        vol.Required(native_option_key("pm25_warn"), default=_bounded(current.get("pm25_warn"), 15.0, 1, 250)): _number(1, 250, 1, "µg/m³"),
-        vol.Required(native_option_key("pm25_critical"), default=_bounded(current.get("pm25_critical"), 35.0, 2, 500)): _number(2, 500, 1, "µg/m³"),
-        vol.Required(native_option_key("humidify_below_rh"), default=_bounded(current.get("humidify_below_rh"), 35.0, 20, 50)): _number(20, 50, 1, "%"),
         vol.Required(native_option_key("shade_above_temp_c"), default=_bounded(current.get("shade_above_temp_c"), 24.0, 18, 35)): _number(18, 35, 0.5, "°C"),
         vol.Required(native_option_key("shade_min_illuminance_lx"), default=_bounded(current.get("shade_min_illuminance_lx"), 10000.0, 0, 100000)): _number(0, 100000, 500, "lx"),
-        vol.Required(native_option_key("shade_lead_min"), default=_bounded(current.get("shade_lead_min"), 15, 0, 60)): _number(0, 60, 5, "min"),
         vol.Required(native_option_key("shade_forecast_max_c"), default=_bounded(current.get("shade_forecast_max_c"), 25.0, 15, 40)): _number(15, 40, 0.5, "°C"),
         vol.Required(native_option_key("shade_max_cloud_coverage"), default=_bounded(current.get("shade_max_cloud_coverage"), 80.0, 0, 100)): _number(0, 100, 5, "%"),
+        vol.Required(native_option_key("shade_lead_min"), default=_bounded(current.get("shade_lead_min"), 15, 0, 60)): _number(0, 60, 5, "min"),
         vol.Required(native_option_key("cover_position_zero_means"), default=str(current.get("cover_position_zero_means", "closed"))): selector.SelectSelector(
             selector.SelectSelectorConfig(options=["closed", "open"], mode=selector.SelectSelectorMode.DROPDOWN, translation_key="cover_position_zero_means")
         ),

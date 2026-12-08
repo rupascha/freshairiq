@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_CONTACT_DELAYS,
@@ -15,11 +16,13 @@ from .const import (
     CONF_CONTACT_REFERENCE_TEMPERATURES,
     CONF_ROOM_CLIMATE,
     CONF_ROOM_CO2,
+    CONF_ROOM_DEHUMIDIFIER,
     CONF_ROOM_FLOOR,
     CONF_ROOM_GOAL_PRIORITIES,
     CONF_ROOM_HUMIDITY,
     CONF_ROOM_ICON,
     CONF_ROOM_MOISTURE_SOURCES,
+    CONF_ROOM_MOLD_INDICATOR,
     CONF_ROOM_SORT_ORDER,
     CONF_ROOM_TARGET_TEMPERATURE,
     CONF_ROOM_TARGET_TEMPERATURE_FALLBACK,
@@ -28,6 +31,7 @@ from .const import (
     CONF_ROOM_THRESHOLD_MODE,
     CONF_ROOM_THRESHOLD_PERCENT,
     CONF_ROOM_VOLUME,
+    CONF_ROOM_WALL_TEMPERATURES,
     CONF_ROOM_WINDOW_ORIENTATION,
     CONTACT_MODE_ANY,
     FLOOR_GROUND,
@@ -36,13 +40,14 @@ from .const import (
     ROOM_THRESHOLD_FIXED,
     ROOM_THRESHOLD_PERCENT,
 )
+from .climate_sources import entity_ids
 from .contact_sides import inside_contacts
 from .coordinator_contacts import _contact_ids, _opening_assessments
 from . import iq2
 from .goals import evaluate_goals, room_comfort_target
 from .humidity_plateau import equilibrium_rh
 from .measurement_frame import room_session_measurement_quality
-from .model import co2_lead, co2_release_ppm
+from .model import _mould_level as mould_level_of, co2_lead, co2_release_ppm, surface_relative_humidity
 from .outdoor_air import outdoor_pm25_blocked
 from .repeat_cooldown import remember_close_surface_rh, repeat_cooldown_urgent
 from .room_close_strategy import benefit_close_state
@@ -50,12 +55,91 @@ from .robustness import finite_float
 from .routines import expected_source_rate, learn_source_pattern, response_pattern, routine_maturity
 from .seasonality import learn_seasonal_source, seasonal_context
 from .strategy import strategy_maturity
+from .surface_source import (
+    cold_points_step, estimated_surface_temperature, exposure_step,
+    exposure_summary, external_kind, helper_reading, resolve as resolve_surface, sensor_origin, source_fields, wall_reading,
+    MOLD_INDICATOR_PLATFORM,
+)
+
+
+def _held_by_mold_indicator(hass: HomeAssistant, entity_id: str) -> bool:
+    """A sensor without registry entry (YAML, no unique_id) set up by Home Assistant's mold_indicator platform itself."""
+    from homeassistant.helpers.entity_platform import async_get_platforms
+    return any(platform.domain == "sensor" and entity_id in platform.entities for platform in async_get_platforms(hass, MOLD_INDICATOR_PLATFORM))
 
 
 class RoomResultMixin:
     """Per-room result: repeat cooldown, goals and the published room payload."""
 
     hass: HomeAssistant  # provided by the coordinator
+
+    def _wall_temperature(self, entity: str) -> tuple[str, float | None, str]:
+        """1.0.1 (#37): one wall surface temperature in °C (HA's own unit conversion), or None with the reason."""
+        from homeassistant.util.unit_conversion import TemperatureConverter  # only rooms with wall sensors need it
+
+        state = self.hass.states.get(entity)
+        if state is None or state.state in ("unknown", "unavailable", ""):
+            return entity, None, "missing" if state is None else "unavailable"
+        value = finite_float(state.state)
+        unit = state.attributes.get("unit_of_measurement")
+        if value is None:
+            return entity, None, "invalid"
+        if unit not in TemperatureConverter.VALID_UNITS:
+            return entity, None, "wrong_unit"
+        return (entity, *wall_reading(TemperatureConverter.convert(value, unit, "°C")))
+
+    def _wall_reports(self, cfg: Any) -> dict[str, str]:
+        """1.1.0: when each wall sensor last reported – a report read again is the same sample (``last_reported``)."""
+        out = {}
+        for entity in entity_ids(cfg.get(CONF_ROOM_WALL_TEMPERATURES)):
+            state = self.hass.states.get(entity)
+            when = getattr(state, "last_reported", None) or getattr(state, "last_updated", None) if state is not None else None
+            if when is not None:
+                out[entity] = when.isoformat()
+        return out
+
+    def _resolve_mould(self, key: Any, cfg: Any, t: Any, rh: Any, wall_reference: Any, ref_t: Any, options: Any, mem: Any, now: datetime, valid: Any) -> float | None:
+        """1.0.1 (#37): the room's mould protection – coldest valid wall sensor, an external surface humidity (Mold Indicator
+        helper or template sensor), else the internal estimate – with its risk level, exposure, cold points and history.
+
+        Returns the surface RH for the ventilation model exactly as before (#21): a usable Mold Indicator helper, else None
+        for the internal estimate. Wall sensors and other surface sensors stay in ``mould_protection`` and never change the
+        ventilation decision."""
+        sources = self.__dict__.setdefault("_surface_sources", {})
+        entity, external, legacy, helper = cfg.get(CONF_ROOM_MOLD_INDICATOR), None, {}, None
+        if entity:
+            state, registered = self.hass.states.get(str(entity)), er.async_get(self.hass).async_get(str(entity))
+            platform = sensor_origin(registered.platform if registered is not None else None,
+                                     registered is None and _held_by_mold_indicator(self.hass, str(entity)), state is not None)
+            raw, unit = (state.state, state.attributes.get("unit_of_measurement")) if state is not None else (None, None)
+            helper, helper_reason = helper_reading(raw, unit, platform)
+            legacy = source_fields(str(entity), helper, helper_reason)
+            device_class = (state.attributes.get("device_class") if state is not None else None) or (registered.device_class or registered.original_device_class if registered is not None else None)
+            value, reason = helper_reading(raw, unit, platform, device_class)
+            if str(entity) in entity_ids(cfg.get(CONF_ROOM_HUMIDITY)):
+                value, reason = None, "room_humidity_sensor"   # the room's own humidity is never its surface humidity
+            external = (str(entity), value, reason, external_kind(platform))
+        walls = [self._wall_temperature(e) for e in entity_ids(cfg.get(CONF_ROOM_WALL_TEMPERATURES))]
+        ok = bool(valid) and finite_float(t) is not None and finite_float(rh) is not None
+        reference = wall_reference if wall_reference is not None else ref_t
+        factor = float(options["surface_factor"])
+        estimated = estimated_surface_temperature(t, reference, factor) if ok and finite_float(reference) is not None else None
+        info = resolve_surface(temp_c=t if ok else None, rh=rh if ok else None, walls=walls, external=external, estimated_surface_c=estimated,
+                               estimated_rh=surface_relative_humidity(t, rh, reference, factor) if estimated is not None else None)
+        info["mould_level"] = None if info["surface_rh"] is None else mould_level_of(
+            info["surface_rh"], float(options["mould_warn_surface_rh"]), float(options["mould_critical_surface_rh"]),
+            float(options.get("mould_slight_surface_rh", 60.0)), float(options.get("mould_elevated_surface_rh", 70.0)))
+        state = mem.get("mould_exposure") if isinstance(mem.get("mould_exposure"), dict) else {}
+        mem["mould_exposure"] = exposure_step(state, now, info["above_target"])
+        points = state.get("points") if isinstance(state.get("points"), dict) else {}
+        state["points"] = points
+        bridges = cold_points_step(points, now, info["points"], t if ok else None, reference if ok else None, self._wall_reports(cfg))
+        info |= {"exposure": exposure_summary(state, now), "thermal_bridge_entities": bridges, "thermal_bridge_hint": bool(bridges),
+                 "dehumidifier_configured": bool(cfg.get(CONF_ROOM_DEHUMIDIFIER))}
+        if info["surface_rh"] is not None:
+            self.store.record_room_surface_point(str(key), now, info["surface_rh"])
+        sources[str(key)] = legacy | {"mould_protection": info}
+        return helper
 
     def _room_cooldown_and_goals(
         self,
@@ -349,4 +433,5 @@ class RoomResultMixin:
             "minutes_since_last_ventilation": round(minutes_since_vent,1) if minutes_since_vent is not None else None,
             "repeat_humidity_rebound_percent": round(humidity_rebound, 1) if humidity_rebound is not None else None,
             "history_14d": self.store.room_history_days(key, int(options.get("statistics_days", 14))), "temperature_history_14d": self.store.room_temperature_points(key, int(options.get("statistics_days", 14))), "humidity_history_14d": self.store.room_humidity_points(key, int(options.get("statistics_days", 14))),
+            "surface_rh_history_14d": self.store.room_surface_points(key, int(options.get("statistics_days", 14))),
         }

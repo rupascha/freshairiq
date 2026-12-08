@@ -144,10 +144,7 @@ async def test_options_outdoor_error_recovers_and_persists(hass) -> None:
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "init"
 
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "home_setup"}
-    )
-    assert result["step_id"] == "home_setup"
+    # 1.1.0: outdoor air is the first main menu entry
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "outdoor"}
     )
@@ -169,7 +166,7 @@ async def test_options_outdoor_error_recovers_and_persists(hass) -> None:
         },
     )
     assert result["type"] is FlowResultType.MENU
-    assert result["step_id"] == "home_setup"
+    assert result["step_id"] == "init"
     assert entry.data.get(CONF_OUTDOOR_WEATHER) is None
     assert entry.data[CONF_OUTDOOR_TEMPERATURE] == "sensor.outdoor_temperature"
     assert entry.data[CONF_OUTDOOR_HUMIDITY] == "sensor.outdoor_humidity"

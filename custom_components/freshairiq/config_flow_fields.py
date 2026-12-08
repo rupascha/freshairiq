@@ -23,7 +23,20 @@ from .const import (
     PROFILE_DEHUMIDIFY,
     PROFILE_SUMMER_COOLING,
 )
+from . import const as C
 from .settings_contract import native_option_key
+
+
+COVER_ZERO, COVER_ZERO_HOUSE, COVER_ZERO_CHOICES = "cover_position_zero_means", "house", ("closed", "open")
+# fields each room form section held before 1.1.0 (a payload in that layout still clears what it leaves out)
+FORMER_SECTIONS = {
+    "sensors": {C.CONF_ROOM_TEMPERATURE, C.CONF_ROOM_HUMIDITY, C.CONF_ROOM_TEMPERATURE_AGGREGATION, C.CONF_ROOM_HUMIDITY_AGGREGATION, C.CONF_ROOM_CONTACTS,
+                C.CONF_CONTACT_MODE, C.CONF_ROOM_CO2, C.CONF_ROOM_MOLD_INDICATOR, C.CONF_ROOM_WALL_TEMPERATURES, C.CONF_ROOM_EXHAUST_FAN,
+                C.CONF_ROOM_EXHAUST_REFERENCE_TEMPERATURE, C.CONF_ROOM_EXHAUST_REFERENCE_HUMIDITY, C.CONF_ROOM_CLIMATE, C.CONF_ROOM_TARGET_TEMPERATURE_MODE,
+                C.CONF_ROOM_TARGET_TEMPERATURE, C.CONF_ROOM_TARGET_TEMPERATURE_FALLBACK},
+    "automation": {C.CONF_ROOM_AUTO_SUN_PROTECTION, C.CONF_ROOM_EXHAUST_FAN_CONTROL, C.CONF_ROOM_EXHAUST_FAN_FOLLOW_UP, C.CONF_ROOM_EXHAUST_FAN_MAX_RUNTIME,
+                   C.CONF_ROOM_EXHAUST_FAN_EXTERNAL_LOCK, C.CONF_ROOM_EXHAUST_FAN_BLOCK_START, C.CONF_ROOM_EXHAUST_FAN_BLOCK_END},
+}
 
 
 _RUNTIME_LISTENER_OPTION_KEYS = {
@@ -141,6 +154,62 @@ def _clearable_empty(validator: Any) -> Any:
     return None
 
 
+def form_values(schema: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What a form shows, flat over its sections: each field's default or suggested value, and the value it has when
+    emptied (to replace a field the user did not touch with an emptied stored value)."""
+    values: dict[str, Any] = {}
+    empties: dict[str, Any] = {}
+
+    def walk(node: Any) -> None:
+        for key, validator in getattr(node, "schema", {}).items():
+            inner = getattr(validator, "schema", None)
+            if isinstance(getattr(inner, "schema", None), dict):   # a section (its schema holds the fields)
+                walk(inner)
+                continue
+            name = str(key)
+            default = getattr(key, "default", vol.UNDEFINED)
+            values[name] = default() if default is not vol.UNDEFINED else (getattr(key, "description", None) or {}).get("suggested_value")
+            empties[name] = _clearable_empty(validator)
+
+    walk(schema)
+    return values, empties
+
+
+def _plain(value: Any) -> Any:
+    return None if value in (None, "", [], ()) else list(value) if isinstance(value, tuple) else value
+
+
+def same_value(a: Any, b: Any) -> bool:
+    """Equal as a form value: empty is empty, 16 is 16.0."""
+    return _plain(a) == _plain(b)
+
+
+def edited_fields(user_input: dict[str, Any], shown: dict[str, Any]) -> set[str]:
+    """The fields a submission changed against what its form showed (over the sections)."""
+    edited: set[str] = set()
+    for key, value in user_input.items():
+        if isinstance(value, dict) and key not in shown:
+            edited |= edited_fields(value, shown)
+        elif key in shown and not same_value(value, shown[key]):
+            edited.add(key)
+    return edited
+
+
+def rebase_input(user_input: dict[str, Any], shown: dict[str, Any], fresh: dict[str, Any], empties: dict[str, Any],
+                 keep: set[str] = frozenset()) -> dict[str, Any]:
+    """A submission of an older form on top of the stored state of now: a field the user left as it was shown takes its
+    current value; what the user changed or emptied (also in an earlier try of the same form: ``keep``) stays the draft."""
+    out: dict[str, Any] = {}
+    for key, value in user_input.items():
+        if isinstance(value, dict) and key not in shown:
+            out[key] = rebase_input(value, shown, fresh, empties, keep)
+        elif key not in keep and key in shown and key in fresh and same_value(value, shown[key]) and not same_value(shown[key], fresh[key]):
+            out[key] = fresh[key] if fresh[key] is not None else empties.get(key)
+        else:
+            out[key] = value
+    return out
+
+
 class _ClearableFormSchema(vol.Schema):
     """Form schema in which an emptied optional selector really becomes empty.
 
@@ -151,7 +220,14 @@ class _ClearableFormSchema(vol.Schema):
     clearable optional field the submission left out.
     """
 
+    known_extra: frozenset[str] | None = None   # keys another layout of the same form may send (all others are refused)
+
     def __call__(self, data: Any) -> Any:
+        if self.known_extra is not None and isinstance(data, dict):
+            own = {str(key) for key in self.schema}
+            unknown = [key for key in data if str(key) not in own and str(key) not in self.known_extra]
+            if unknown:
+                raise vol.MultipleInvalid([vol.Invalid("extra keys not allowed", path=[key]) for key in unknown])
         validated = super().__call__(data)
         for key, validator in self.schema.items():
             empty = _clearable_empty(validator)
@@ -181,13 +257,19 @@ def clearable_form_schema(schema: Any) -> Any:
                 description["suggested_value"] = stored
             key = vol.Optional(key.schema, description=description or None)
         fields[key] = validator
-    return _ClearableFormSchema(fields, extra=schema.extra)
+    result = _ClearableFormSchema(fields, extra=schema.extra)
+    result.known_extra = getattr(schema, "known_extra", None)
+    return result
 
 
 class ClearableFormMixin:
     """Route every shown form through ``clearable_form_schema``."""
 
     def async_show_form(self, *, data_schema: Any = None, **kwargs: Any) -> Any:
+        prepare = getattr(self, "_before_show_form", None)   # the options flow remembers the state the form shows
+        if prepare is not None:
+            kwargs = prepare({**kwargs, "data_schema": data_schema})
+            data_schema = kwargs.pop("data_schema")
         return super().async_show_form(data_schema=clearable_form_schema(data_schema), **kwargs)  # type: ignore[misc]
 
 
@@ -287,6 +369,12 @@ def _flow_language(hass: Any) -> str:
 
 def _txt(language: Any, de: str, en: str) -> str:
     return de if _is_de(language) else en
+
+
+def _degrees(value: Any, de: bool) -> str:
+    """A temperature as the settings name it: 16 °C, 16,5 °C (German) or 16.5 °C."""
+    text = f"{float(value):g}"
+    return f"{text.replace('.', ',') if de else text} °C"
 
 
 def _level_label(value: Any, language: Any = "de") -> str:

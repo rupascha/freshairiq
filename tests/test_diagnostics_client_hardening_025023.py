@@ -24,7 +24,7 @@ def test_manual_diagnostics_export_path_is_still_present_and_independent():
     assert "async def async_export" in diagnostics
     assert 'url = "/api/freshairiq/diagnostics"' in diagnostics
     assert 'id="diagnostics-export"' in card
-    assert "<b>Diagnosedaten</b><span>exportieren</span>" in card
+    assert '<b>${t("support.export_file")}</b><span>${t("support.export_action")}</span>' in card
     assert 'callApi("GET", "freshairiq/diagnostics")' in card
 
 

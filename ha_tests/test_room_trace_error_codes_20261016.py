@@ -24,7 +24,7 @@ async def test_rejected_room_in_options_flow_traces_error_code(hass) -> None:
     entry = _entry()
     entry.add_to_hass(hass)
     entry.runtime_data = SimpleNamespace(diagnostics=SimpleNamespace(async_record_room_creation_trace=_record))
-    result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "add_room")
     result = await _submit(hass, result, _room_input("Küche", "kueche", volume=None))
     assert result["errors"] == {"base": "room_volume_required"}
     await hass.async_block_till_done()

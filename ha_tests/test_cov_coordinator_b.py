@@ -13,7 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from custom_components.freshairiq import coordinator as coord_mod
 from custom_components.freshairiq.const import DOMAIN
@@ -126,6 +126,8 @@ async def _cleanup_coordinators():
             coordinator._unsub_automation_events()
             coordinator._unsub_automation_events = None
         await coordinator.telemetry.async_stop()
+        # a refresh requested by a listener leaves the debouncer's cooldown timer; a real unload shuts it down
+        await coordinator.async_shutdown()
 
 
 class Drive:
@@ -938,7 +940,9 @@ async def test_a_dehumidifier_run_before_the_first_evaluation_belongs_to_the_air
     room = d.room("bad")
     assert d.mem("bad")["session_active"] is True and d.mem("bad")["session_dehumidifier_seen"] is True
     assert room["dehumidifier_running"] is False and room["learning_dehumidifier_run"] is True
-    # Home Assistant restarts during the airing: the note stays with it.
+    # Home Assistant restarts during the airing: the note stays with it. The coordinator before the restart is gone.
+    await d.coordinator.async_stop_listeners()
+    await d.coordinator.async_shutdown()
     restarted = coord_mod.FreshAirIQCoordinator(hass, d.entry, d.store)
     _CREATED.append(restarted)
     d.coordinator = restarted
@@ -1011,3 +1015,128 @@ async def test_a_dehumidifier_running_at_opening_is_seen_shown_and_kept_over_a_r
     assert d.room("schlaf")["dehumidifier_running"] is True
     await d.step(60, humidifier__schlaf_entfeuchter=("unavailable", {}))
     assert d.room("schlaf")["dehumidifier_running"] is False
+
+
+async def test_a_monitor_only_room_shows_its_running_dehumidifier_and_exhaust_fan(hass, freezer) -> None:
+    # 1.0.1: "In Berechnungen einbeziehen" off – the room data still carry the device states for the house map; the room
+    # stays outside recommendations, fan control and learning.
+    rooms = _rooms() + [_room("hobby", "Hobby", "basement", temp=["sensor.hobby_t"], hum=["sensor.hobby_h"], volume=20, include=False,
+                              exhaust="fan.hobby_luefter", sort=7, extra={"dehumidifier": "switch.hobby_entfeuchter", "exhaust_fan_control": "auto"})]
+    initial = {"sensor.hobby_t": (19.0, TEMP), "sensor.hobby_h": (60.0, HUM),
+               "switch.hobby_entfeuchter": ("on", {}), "fan.hobby_luefter": ("on", {})}
+    d = await _make(hass, freezer, data=_data(rooms), initial=initial)
+    room = d.room("hobby")
+    assert room["calculation_enabled"] is False and room["action"] == "Monitor only" and room["active"] is False
+    assert room["dehumidifier_running"] is True and room["configured_actuators"] == {"mechanical_exhaust_active": True}
+    assert "interventions" not in room and "fan_automation" not in room
+    assert not d.mem("hobby").get("session_active")
+    await d.step(60, switch__hobby_entfeuchter="off", fan__hobby_luefter="off")
+    room = d.room("hobby")
+    assert room["dehumidifier_running"] is False and room["configured_actuators"]["mechanical_exhaust_active"] is False
+    await d.step(60, switch__hobby_entfeuchter="on")   # a Zigbee plug configured as the dehumidifier: its switch state
+    assert d.room("hobby")["dehumidifier_running"] is True
+    await d.step(60, switch__hobby_entfeuchter="unavailable")
+    assert d.room("hobby")["dehumidifier_running"] is False
+    for entity in ("switch.hobby_entfeuchter", "fan.hobby_luefter"):
+        hass.states.async_remove(entity)
+    await d.step(60)
+    room = d.room("hobby")
+    assert room["dehumidifier_running"] is False and room["configured_actuators"]["mechanical_exhaust_active"] is False
+    await d.step(60, switch__hobby_entfeuchter="on", fan__hobby_luefter="on")
+    assert d.room("hobby")["dehumidifier_running"] is True and d.room("hobby")["configured_actuators"]["mechanical_exhaust_active"] is True
+    # nothing else reads them: no session, no learning, not in the house recommendation, the fan left as it is
+    assert not d.mem("hobby").get("session_active") and not d.mem("hobby").get("learning_samples")
+    assert "hobby" not in str(d.coordinator.data.get("intelligent_recommendation") or {}).lower()
+    assert hass.states.get("fan.hobby_luefter").state == "on" and hass.states.get("switch.hobby_entfeuchter").state == "on"
+
+
+async def test_companion_pushes_of_the_bath_share_its_tag_other_recipients_keep_their_payload(hass, freezer) -> None:
+    # GitHub #36 against the real coordinator and service registry: "Bad lüften" and the following "Bad schließen" reach
+    # notify.mobile_app_* with one tag per installation and room; a group service and a notify entity get the payload as before.
+    phone = async_mock_service(hass, "notify", "mobile_app_pixel")
+    family = async_mock_service(hass, "notify", "familie")
+    entity = async_mock_service(hass, "notify", "send_message")
+    options = {**OPTIONS, "notifications_enabled": True, "notification_scope": "room", "notification_cooldown_min": 0,
+               "notification_targets": ["notify.mobile_app_pixel", "notify.familie", "entity:notify.tablet"],
+               "notify_ventilate": True, "notify_close": True, "notify_cooling": True, "notify_mould": False, "notify_sensor": False}
+    hass.config.language = "de"
+    d = await _make(hass, freezer, options=options, initial={"notify.tablet": ("unknown", {})})
+    for _ in range(3):
+        await d.step(60)
+    await d.step(60, binary_sensor__bad_fenster="on")
+    for i in range(14):
+        await d.step(60, sensor__bad_h=round(79.0 - 1.8 * (i + 1), 1), sensor__bad_t=round(23.4 - 0.12 * (i + 1), 2))
+    await hass.async_block_till_done()
+    bath = [call.data for call in phone if call.data["title"].startswith("FreshAirIQ · Badezimmer")]
+    titles = [data["title"] for data in bath]
+    assert any("lüften" in title for title in titles) and any("schließen" in title for title in titles), titles
+    assert {data["data"]["tag"] for data in bath} == {f"freshairiq-{d.entry.entry_id}-room-bad"}
+    assert all(set(call.data) == {"title", "message"} for call in family)
+    assert all(set(call.data) == {"title", "message", "entity_id"} for call in entity) and len(family) == len(entity) == len(phone)
+    # a push of another room carries that room's tag
+    names = {room["name"]: room["key"] for room in d.entry.data["rooms"]}
+    for call in phone:
+        name = call.data["title"].split(" · ")[1]
+        assert call.data["data"]["tag"] == f"freshairiq-{d.entry.entry_id}-room-{names[name]}"
+
+
+# ---- 1.1.0: a stored room-wide reference pair stays the room's fallback through page saves and a restart ----
+from ha_tests import test_cov_setup_and_platforms as _platforms  # noqa: E402
+from ha_tests.test_cov_options_flow import _open as _opt_open, _submit as _opt_submit  # noqa: E402
+
+
+@pytest.mark.parametrize(("contacts", "own", "opened"), [
+    ([], {}, None),                                                                                 # no opening
+    (["binary_sensor.bad_window"], {}, None),                                                       # one, closed
+    (["binary_sensor.bad_window"], {}, "binary_sensor.bad_window"),                                 # one, open
+    (["binary_sensor.bad_window", "binary_sensor.bad_tuer"], {"binary_sensor.bad_tuer": ("sensor.kueche_t", "sensor.kueche_h")}, "binary_sensor.bad_tuer"),
+    (["binary_sensor.bad_window", "binary_sensor.bad_tuer"], {"binary_sensor.bad_tuer": ("sensor.kueche_t", "sensor.kueche_h")}, "binary_sensor.bad_window"),
+])
+async def test_the_legacy_room_reference_survives_another_page_and_a_restart(hass, contacts, own, opened) -> None:
+    _platforms._set_sources(hass, "bad")
+    for entity, unit, value in (("sensor.flur_t", "°C", "18"), ("sensor.flur_h", "%", "50"), ("sensor.kueche_t", "°C", "22"), ("sensor.kueche_h", "%", "45"),
+                                ("sensor.bad_wand", "°C", "15")):
+        hass.states.async_set(entity, value, {"unit_of_measurement": unit})
+    for contact in contacts:
+        hass.states.async_set(contact, "on" if contact == opened else "off")
+    room = {**_platforms._room("bad", "Bad"), "contacts": contacts, "reference_temperature": "sensor.flur_t", "reference_humidity": "sensor.flur_h",
+            "contact_reference_temperatures": {c: t for c, (t, _h) in own.items()}, "contact_reference_humidities": {c: h for c, (_t, h) in own.items()}}
+    entry = await _platforms._setup(hass, _platforms._entry(rooms=[room]))
+
+    async def active():
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        data = entry.runtime_data.data["rooms"]["bad"]
+        return data["active_reference_temperature_entity"], data["active_reference_humidity_entity"]
+
+    before = await active()
+    expected = own.get(opened, ("sensor.flur_t", "sensor.flur_h"))
+    assert before == expected
+    page = await _opt_submit(hass, await _opt_open(hass, entry, "rooms", "room_select"), {"room": "bad"})
+    page = await _opt_submit(hass, page, {"next_step_id": "room_mould"})
+    await _opt_submit(hass, page, {"mould": {"wall_temperature_sensors": ["sensor.bad_wand"]}})
+    await hass.async_block_till_done()
+    stored = entry.data["rooms"][0]
+    assert (stored["reference_temperature"], stored["reference_humidity"], stored["wall_temperature_sensors"]) == ("sensor.flur_t", "sensor.flur_h", ["sensor.bad_wand"])
+    assert await active() == before
+    assert await hass.config_entries.async_reload(entry.entry_id)                    # a restart reads the same stored room
+    await hass.async_block_till_done()
+    assert await active() == before
+    await _platforms._unload(hass, entry)
+
+
+@pytest.mark.parametrize("reload", [False, True], ids=["unload", "reload"])
+async def test_a_refresh_requested_by_a_listener_leaves_no_timer_after_unload_or_reload(hass, reload) -> None:
+    _platforms._set_sources(hass, "wohnzimmer")
+    entry = await _platforms._setup(hass, _platforms._entry())
+    coordinator = entry.runtime_data
+    await coordinator.async_request_refresh()
+    assert coordinator._debounced_refresh._timer_task is not None                  # the cooldown of the refresh
+    if reload:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert coordinator._debounced_refresh._timer_task is None and entry.runtime_data is not coordinator
+        coordinator = entry.runtime_data
+        await coordinator.async_request_refresh()
+    await _platforms._unload(hass, entry)
+    assert coordinator._debounced_refresh._timer_task is None

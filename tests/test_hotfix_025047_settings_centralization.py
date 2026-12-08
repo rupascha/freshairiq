@@ -12,8 +12,11 @@ def test_dashboard_support_tile_and_editor_visibility():
     assert 'show_support_button' in CARD
     assert 'id="support"' in CARD
     assert 'FRESHAIRIQ SUPPORT' in CARD
-    for text in ['<b>Diagnosedaten</b><span>exportieren</span>','<b>Diagnosedaten</b><span>an Support senden</span>','support@freshairiq.com','Automatische Diagnoseübertragung','Verbesserungsvorschlag']:
+    for text in ['<b>${t("support.export_file")}</b><span>${t("support.export_action")}</span>','<b>Diagnosedaten</b><span>an Support senden</span>','support@freshairiq.com','Verbesserungsvorschlag']:
         assert text in CARD
+    # 1.0.1: the block repeating the e-mail address and the automatic upload below the feedback is gone (setting stays in Data & learning)
+    for text in ['Automatische Diagnoseübertragung', 'support-contact']:
+        assert text not in CARD
 
 # test_dashboard_room_save_reads_ha_selector_value_not_selected_options: retired — dashboard settings removed in 0.26.4.3 (single settings surface: Devices & services); not applicable: it pinned how the card's JS read <ha-selector> values; HA flow forms submit selector values themselves
 

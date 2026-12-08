@@ -16,7 +16,7 @@ FreshAirIQ shows you in Home Assistant when and where airing is worthwhile and w
 I build FreshAirIQ in my spare time and share it for free. If FreshAirIQ helps you in everyday life and you’d like to support my work, I’m happy about a coffee.
 
 <p align="center">
-  <a href="https://buymeacoffee.com/freshairiq"><img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/buy_me_a_coffee.png" alt="Buy me a coffee" width="220"></a>
+  <a href="https://buymeacoffee.com/freshairiq"><img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/buy_me_a_coffee.png" alt="Buy me a coffee" width="220"></a> <a href="https://www.paypal.com/ncp/payment/UZ6EQYATFRB2G">PayPal</a>
 </p>
 
 **Contents:** [Quick start](https://github.com/rupascha/freshairiq#quick-start-one-room) · [Three dashboard cards](https://github.com/rupascha/freshairiq#three-dashboard-cards) · [Features](https://github.com/rupascha/freshairiq#features) · [Requirements](https://github.com/rupascha/freshairiq#requirements) · [Installation](https://github.com/rupascha/freshairiq#installation-via-hacs-and-the-marketplace) · [Window contacts](https://github.com/rupascha/freshairiq#window-contacts-2-state-3-state--or-two-contacts-on-one-window) · [Diagnostics & privacy](https://github.com/rupascha/freshairiq#diagnostics--privacy) · [Project status](https://github.com/rupascha/freshairiq#project-status)

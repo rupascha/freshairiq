@@ -159,7 +159,7 @@ test('0.26.7.0(2) three house maps for 30 s in a storm: low steady load, one sha
   await page.evaluate(() => clearInterval(window.__live));
   // every card shows the reading of the last update (before 0.26.7.2 the stub fed only the last card)
   await page.waitForTimeout(200);
-  const shown = await page.evaluate(() => { const want = `${(21 + (window.__k % 5) / 10).toFixed(1)} °C`; return [window.__k > 3, ...[...document.querySelectorAll('freshairiq-house-card-impl')]
+  const shown = await page.evaluate(() => { const want = `${(21 + (window.__k % 5) / 10).toFixed(1).replace('.', ',')} °C`;   /* 1.0.1: German number format */ return [window.__k > 3, ...[...document.querySelectorAll('freshairiq-house-card-impl')]
     .map(el => (el.shadowRoot.querySelector('polygon.room[data-room="r_bad"]').getAttribute('aria-label') || '').includes(want) && el.shadowRoot.querySelector('svg.plan').textContent.includes(want))]; });
   expect(shown).toEqual([true, true, true, true]);
   const loop = await page.evaluate(async () => (await import(performance.getEntriesByType('resource').map(e => e.name).find(n => n.includes('/freshairiq-house-motion.js')))).loopSize());

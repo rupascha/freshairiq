@@ -25,9 +25,7 @@ def _room_entity_ids(hass, entry, room_key: str) -> set[str]:
 
 async def _finish(hass, result) -> None:
     flow_id = result["flow_id"]
-    result = await hass.config_entries.options.async_configure(flow_id, {"next_step_id": "back_to_home_setup"})
-    assert result["step_id"] == "home_setup"
-    result = await hass.config_entries.options.async_configure(flow_id, {"next_step_id": "back_to_main"})
+    result = await hass.config_entries.options.async_configure(flow_id, {"next_step_id": "back_to_main"})   # 1.1.0: rooms is a main entry
     assert result["step_id"] == "init"
     result = await hass.config_entries.options.async_configure(flow_id, {"next_step_id": "finish"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -39,7 +37,7 @@ async def test_contactless_room_added_in_options_gets_entities(hass) -> None:
     entry = await _setup(hass, _entry())
     assert not _room_entity_ids(hass, entry, "bad")
 
-    result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "add_room")
     result = await _submit(hass, result, _room_input("Bad", "bad", floor="EG"))
     assert result["type"] is FlowResultType.MENU and result["step_id"] == "rooms"
     await hass.async_block_till_done()
@@ -56,7 +54,7 @@ async def test_room_with_contacts_added_in_options_gets_entities(hass) -> None:
     _set_sources(hass, "wohnzimmer", "kueche")
     entry = await _setup(hass, _entry())
 
-    result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "add_room")
     result = await _submit(
         hass, result, _room_input("Küche", "kueche", contacts=["binary_sensor.kueche_window"], floor="EG")
     )

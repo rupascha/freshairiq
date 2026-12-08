@@ -21,8 +21,11 @@ def test_room_subentry_is_add_only_and_quick_setup_offers_manual_or_ha_import():
 def test_parent_options_remain_complete_including_residents_and_room_lifecycle():
     for step in ('residents','rooms','add_room','import_ha_rooms','edit_room_select','remove_room','sort_rooms'):
         assert f'async def async_step_{step}' in FLOW
-    # 0.26.5.3: + open connections between rooms without a door
-    assert 'menu_options=["outdoor", "building", "residents", "levels", "rooms", "open_connections", "back_to_main"]' in FLOW
+    # 1.1.0: outdoor air and rooms are main menu entries, the house menu keeps building, residents and floors; open connections
+    # (0.26.5.3) belong to air quality & cross ventilation
+    assert 'menu_options=["building", "residents", "levels", "back_to_main"]' in FLOW
+    assert 'menu_options=["air_quality", "cross_ventilation", "open_connections", "back_to_main"]' in FLOW
+    assert '"outdoor", "home_setup", "rooms",' in FLOW
 
 def test_dashboard_has_no_duplicate_integration_settings_entry_point():
     assert 'id="settings-gear"' not in CARD

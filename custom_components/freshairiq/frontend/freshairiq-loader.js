@@ -1,4 +1,4 @@
-const FAIQ_VERSION = "1.0.0";
+const FAIQ_VERSION = "1.1.0";
 const FAIQ_CARD = "freshairiq-card";
 const FAIQ_EDITOR = "freshairiq-card-editor";
 const FAIQ_IMPL = "freshairiq-card-impl";

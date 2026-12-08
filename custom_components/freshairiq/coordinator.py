@@ -595,7 +595,7 @@ class FreshAirIQCoordinator(
             guardian["recovery_events"] = []
         data["guardian"] = guardian
         _notification_started = perf_counter()
-        notification_changed = await process_notifications(self.hass, self.store, data, options, now, completed_sessions)
+        notification_changed = await process_notifications(self.hass, self.store, data, options, now, completed_sessions, self.entry.entry_id)
         self.runtime_health.observe_metric("coordinator_phase_notifications_ms", (perf_counter() - _notification_started) * 1000.0, now, unit="ms")
         changed = changed or notification_changed
         _persistence_started = perf_counter()

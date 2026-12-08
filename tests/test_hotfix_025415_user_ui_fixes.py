@@ -18,7 +18,8 @@ def test_room_and_goal_order_show_complete_ranked_forms():
 def test_details_and_support_mobile_layout_fixes():
     assert 'grid-template-columns:42px minmax(0,1fr) 42px;align-items:center' in CARD
     assert '#ventlog-export{margin-left:auto}' in CARD
-    assert 'class="support-email"' in CARD
+    # 1.0.1: the repeated e-mail block below the feedback is gone; the address stays in the clickable note at the top
+    assert 'class="support-email"' not in CARD and 'href="mailto:${SUPPORT_MAIL}"' in CARD
     assert 'Ändern unter Geräte & Dienste → FreshAirIQ → Konfigurieren → Daten & Lernen → Diagnose-Freigabe.</span></div><span class="muted">' not in CARD
 
 def test_blocked_copy_is_explanatory():

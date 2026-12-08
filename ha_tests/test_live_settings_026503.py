@@ -78,9 +78,9 @@ async def test_new_contacts_get_their_pages_in_the_room_wizard(hass) -> None:
     hass.states.async_set(DOOR_1, "off")
     hass.states.async_set(DOOR_2, "off")
     entry = await _setup(hass, _entry())
-    form = await _replay(hass, entry, ["home_setup", "rooms", "edit_room_select", SUBMIT])
+    form = await _replay(hass, entry, ["rooms", "edit_room_select", SUBMIT])
     data = _submission(form["data_schema"])
-    data["sensors"]["contacts"] = [WINDOW, DOOR_1, DOOR_2]
+    data["openings"]["contacts"] = [WINDOW, DOOR_1, DOOR_2]   # 1.1.0: the windows & doors section
     result = await hass.config_entries.options.async_configure(form["flow_id"], data)
     pages = []
     while result["type"] is FlowResultType.FORM and result["step_id"] == "contact_references":
@@ -99,7 +99,7 @@ async def test_the_settings_dialog_follows_changes_made_elsewhere(hass) -> None:
     """A change saved outside the open dialog is not overwritten by its stale copy."""
     _set_sources(hass, "wohnzimmer")
     entry = await _setup(hass, _entry())
-    menu = await _replay(hass, entry, ["home_setup"])
+    menu = await _replay(hass, entry, [])   # 1.1.0: outdoor air is a main menu entry
     room = {**entry.data["rooms"][0], "contacts": [WINDOW, DOOR_1]}
     await _save(hass, entry, data={**entry.data, "rooms": [room]})
     form = await hass.config_entries.options.async_configure(menu["flow_id"], {"next_step_id": "outdoor"})

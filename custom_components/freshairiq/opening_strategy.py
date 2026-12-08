@@ -497,3 +497,30 @@ def house_aligned_room_actions(recommendation: dict[str, Any], rooms: dict[str, 
         elif code == "close" and room.get("active") and str(room.get("key") or room_key) in monitored:
             code = "monitor_open"
         room["house_aligned_action"] = code if code in HOUSE_ALIGNED_STATES else "unknown"
+
+
+LOCAL_COOLING_TITLE = "Keine hausweite Lüftung nötig"
+LOCAL_COOLING_INSTRUCTION = "Zum Entfeuchten geschlossen lassen"
+LOCAL_COOLING_SUMMARY = "Hausweit lohnt sich gerade keine Lüftung zum Entfeuchten. Die Kühlempfehlung einzelner Räume bleibt bestehen."
+
+
+def name_local_cooling(recommendation: dict[str, Any], rooms: dict[str, dict[str, Any]]) -> bool:
+    """1.1.0: a house "no airing needed" speaks for drying only and names the rooms whose own action is cooling.
+
+    Presentation only: the house kind, its rooms and every room action stay as they are.
+    """
+    if not isinstance(recommendation, dict) or not isinstance(rooms, dict) or str(recommendation.get("kind") or "") != "okay":
+        return False
+    if str(recommendation.get("status") or "") == PASSIVE_OPEN_MONITOR_STATUS:
+        return False
+    cooling = [(str(key), str(room.get("name") or key)) for key, room in rooms.items()
+               if isinstance(room, dict) and room.get("house_aligned_action") == "ventilate_for_cooling"]
+    if not cooling:
+        return False
+    instruction = f"{LOCAL_COOLING_INSTRUCTION} · {', '.join(name for _key, name in cooling)}: Lüften zum Kühlen möglich"
+    recommendation.update({"title": LOCAL_COOLING_TITLE, "instruction": instruction, "summary": LOCAL_COOLING_SUMMARY,
+                           "local_cooling_room_keys": [key for key, _name in cooling]})
+    brain = recommendation.get("decision_brain")
+    if isinstance(brain, dict):
+        brain.update({"headline": LOCAL_COOLING_TITLE, "action_line": instruction, "summary": LOCAL_COOLING_SUMMARY})
+    return True

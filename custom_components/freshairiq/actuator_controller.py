@@ -90,7 +90,32 @@ class ActuatorController:
 
     async def async_start(self) -> None:
         if await self._async_attach():
+            await self._async_release_orphans()   # without a controlled room: with the first update (store loaded there)
             await self._async_evaluate(fans=True)
+
+    async def _async_release(self, key: str, mem: dict[str, Any], fans: list[str]) -> None:
+        """Switch off what FreshAirIQ itself started for a room whose control (or the room) is gone: a fan another room
+        still needs or holds, or that another automation locks, stays on (``deferred_off``); followed to its result."""
+        needed = self._held_fans()
+        now_off = [fan for fan in own_fans(mem, fans) if fan not in needed]
+        sent = await self._async_switch_fans("turn_off", now_off) if now_off else True
+        mem.update(owned=False, command="off", command_at=dt_util.now().isoformat(),
+                   command_state=("pending" if now_off else "waiting") if sent else "failed", reason="control_removed",
+                   off_entities=now_off if sent else None, deferred_off=[fan for fan in own_fans(mem, fans) if fan in needed] or None)
+        mem.pop("owned_fans", None)
+        self._trace(key, FAN_CONTROL_OFF, mem, dt_util.now())
+
+    async def _async_release_orphans(self) -> None:
+        """Fans started for a room that was removed (options or its sub-entry) – the structural reload or a restart passes
+        no ``async_reload``: what the stored record says FreshAirIQ owns is released against the current setup."""
+        await self._async_load_store()
+        async with self._lock:
+            controlled = {str(room["key"]) for room in self._rooms if _room_controls_fan(room)}
+            orphans = [(key, mem) for key, mem in self._memory["fans"].items() if ":" not in key and key not in controlled and isinstance(mem, dict) and mem.get("owned")]
+            for key, mem in orphans:
+                await self._async_release(key, mem, list(mem.get("owned_fans") or []))
+            if orphans and self._store is not None:
+                await self._store.async_save(self._memory)
 
     async def _async_attach(self) -> bool:
         self._rooms = self._configured_rooms()
@@ -140,22 +165,14 @@ class ActuatorController:
         self.hass.async_create_task(self._async_evaluate(fans=True), eager_start=True)
 
     async def async_sync(self) -> None:
-        """Re-read the room setup when it changed since the last attach (0.26.5.3).
-
-        Covers every editor (options flow pages, room sub-entries, dashboard),
-        including a cover, window contact or follow switch added to a room
-        whose control was already on.
-        """
+        """Re-read the room setup when it changed since the last attach (0.26.5.3) – from every editor, also a cover,
+        window contact or follow switch added to a room whose control was already on."""
         if self._configured_rooms() != self._rooms or (self._rooms and self._lock_entities() != self._attached_locks):  # 0.26.7.3
             await self.async_reload()
 
     async def async_reload(self) -> None:
-        """Pick up an edited room setup without restarting Home Assistant (0.26.5.2).
-
-        Before, switching the control on for an existing room only took effect
-        after a restart. A fan FreshAirIQ switched on in a room whose fan
-        control was switched off again is switched off.
-        """
+        """Pick up an edited room setup without restarting Home Assistant (0.26.5.2); a fan FreshAirIQ switched on in a
+        room whose fan control was switched off again is switched off."""
         async with self._lock:
             while self._unsubs:
                 self._unsubs.pop()()
@@ -165,22 +182,7 @@ class ActuatorController:
             for key, room in before.items():
                 mem = self._memory["fans"].get(key)
                 if key not in still and isinstance(mem, dict) and mem.get("owned"):
-                    # 0.26.5.4 (review A06): the switch-off is recorded with its result; the room is
-                    # no longer controlled, so a fan that did not react stays visible in the trace
-                    # audit S05: a fan another controlled room still needs stays on; it is switched off
-                    # once nobody needs it any more (see _async_settle_removed). Hotfix F1: "needs" includes
-                    # a follow-up time or an off confirmation (holding); a locked fan is left to its automation.
-                    needed = self._held_fans()
-                    now_off = [fan for fan in own_fans(mem, _fan_entities(room)) if fan not in needed]
-                    sent = await self._async_switch_fans("turn_off", now_off) if now_off else True
-                    # audit P2-08: followed until the fans report off (or the timeout); "waiting" while only
-                    # fans another room still needs are left (audit N02)
-                    mem.update(owned=False, command="off", command_at=dt_util.now().isoformat(),
-                               command_state=("pending" if now_off else "waiting") if sent else "failed", reason="control_removed",
-                               off_entities=now_off if sent else None,
-                               deferred_off=[fan for fan in own_fans(mem, _fan_entities(room)) if fan in needed] or None)
-                    mem.pop("owned_fans", None)
-                    self._trace(key, FAN_CONTROL_OFF, mem, dt_util.now())
+                    await self._async_release(key, mem, _fan_entities(room))   # 0.26.5.4 A06, S05, P2-08, N02, hotfix F1
                 elif key in still and isinstance(mem, dict) and mem.get("owned"):
                     # F08: a run from before the per-device record owns the fans the room had when it started
                     mem.setdefault("owned_fans", sorted(_fan_entities(room)))
@@ -226,7 +228,7 @@ class ActuatorController:
     async def _async_update(self) -> None:
         # audit S11: loaded also without a controlled room – a switch-off still pending before a
         # restart (control removed) is followed to its result
-        await self._async_load_store()
+        await self._async_release_orphans()
         if self._configured_rooms() != self._rooms:
             await self.async_reload()
         elif self._rooms or self._removed_pending():
@@ -544,11 +546,8 @@ class ActuatorController:
         return set().union(*self._fan_holding_by_room().values()) | self._locked_fans()
 
     async def _async_drop_fans(self, key: str, room: dict[str, Any]) -> None:
-        """Hotfix F1: fans FreshAirIQ switched on that were removed from a still controlled room's list.
-
-        Switched off like a removed control (followed to its result, held fans deferred), recorded
-        under ``<room>:removed_fans`` so the room's own control state is unchanged.
-        """
+        """Hotfix F1: fans FreshAirIQ switched on that were removed from a still controlled room's list – switched off like
+        a removed control, recorded under ``<room>:removed_fans`` so the room's own control state is unchanged."""
         current = next((r for r in self._rooms if str(r["key"]) == key), {})
         owner = self._memory["fans"].get(key) or {}
         dropped = [fan for fan in own_fans(owner, _fan_entities(room)) if fan not in set(_fan_entities(current))]
@@ -570,10 +569,8 @@ class ActuatorController:
         return external_lock_active(state.state if state is not None else None)
 
     def _locked_fans(self) -> set[str]:
-        """Every fan an active lock of any room covers (F01): the lock protects the device, not one room.
-
-        A shared fan another automation runs because of room B is never switched by room A either.
-        """
+        """Every fan an active lock of any room covers (F01): the lock protects the device, not one room (a shared fan
+        another automation runs because of room B is never switched by room A either)."""
         locked: set[str] = set()
         for room in self.entry.data.get("rooms", []) or []:
             if isinstance(room, dict) and self._locked(room):

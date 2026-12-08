@@ -19,14 +19,14 @@ def test_laundry_drying_is_localized_in_both_languages():
 
 
 def test_primary_room_settings_include_co2_exhaust_thermostat_and_temperature_targets():
-    section = FLOW[FLOW.index("def _room_section_schema"):FLOW.index("def _contact_reference_field")]
-    sensors = section[section.index('vol.Required("sensors")'):section.index('vol.Required("geometry")')]
-    assert "CONF_ROOM_CO2" in sensors
-    assert "CONF_ROOM_EXHAUST_FAN" in sensors
-    assert "CONF_ROOM_CLIMATE" in sensors
-    assert "CONF_ROOM_TARGET_TEMPERATURE_MODE" in sensors
-    optional = section[section.index('vol.Optional("optional_actuators")'):]
-    assert "CONF_ROOM_CLIMATE" not in optional
+    # 1.1.0: thermostat and temperature target belong to airing & closing, CO2 to the air quality sensors, the exhaust fan to
+    # its own group with the control – every room form shows them (full form and the room pages)
+    section = FLOW[FLOW.index("def _room_sections"):FLOW.index("# 1.1.0: the room pages")]
+    block = lambda name, nxt: section[section.index(f'"{name}": ('):section.index(f'"{nxt}": (')]
+    assert "CONF_ROOM_CLIMATE" in block("properties", "mould") and "CONF_ROOM_TARGET_TEMPERATURE_MODE" in block("properties", "mould")
+    assert "CONF_ROOM_CO2" in block("optional_sensors", "exhaust")
+    assert "CONF_ROOM_EXHAUST_FAN" in block("exhaust", "optional_actuators")
+    assert "CONF_ROOM_CLIMATE" not in block("optional_actuators", "automation")
 
 
 def test_native_goal_priorities_show_complete_ranked_order():

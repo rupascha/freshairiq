@@ -31,7 +31,7 @@ def test_contactless_room_finishes_without_contact_metadata_forms_and_reloads_on
 
 
 def test_contacts_remain_optional_in_room_schema_and_normaliser() -> None:
-    schema = ast.unparse(next(n for n in ast.parse(SOURCE).body if isinstance(n, ast.FunctionDef) and n.name == "_room_section_schema"))
+    schema = ast.unparse(next(n for n in ast.parse(SOURCE).body if isinstance(n, ast.FunctionDef) and n.name == "_room_sections"))   # 1.1.0: the sections behind every room form
     normalise = ast.unparse(next(n for n in ast.parse(SOURCE).body if isinstance(n, ast.FunctionDef) and n.name == "_normalise_room"))
     assert "vol.Optional(CONF_ROOM_CONTACTS" in schema
     assert 'errors[CONF_ROOM_CONTACTS]' not in normalise

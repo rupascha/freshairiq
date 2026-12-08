@@ -312,3 +312,70 @@ async def test_the_card_pair_of_subscriptions_ends_completely(hass, hass_ws_clie
     assert (await _call(client, 7, type=house_map.SAVE, layout=proposal, base_revision=1))["success"]
     assert await _no_message(client)
     await _unload(hass, entry)
+
+
+# ---- 1.1.0: a write that failed is no success; unknown formats are refused before anything is normalised ----
+from unittest.mock import patch  # noqa: E402
+
+from homeassistant.helpers.storage import Store  # noqa: E402
+from homeassistant.util.file import WriteError  # noqa: E402
+
+
+def _fresh_stores(hass) -> None:
+    hass.data.pop("freshairiq_house_layout_stores", None)
+    hass.data.pop("freshairiq_house_underlay_stores", None)
+
+
+async def test_a_failed_write_keeps_the_file_the_revision_and_the_editor_draft(hass, hass_ws_client, hass_storage) -> None:
+    import base64
+    _set_sources(hass, "bad", "flur")
+    entry = await _setup(hass, _house_entry())
+    client = await hass_ws_client(hass)
+    layout = (await _call(client, 1, type=house_map.PROPOSE))["result"]["layout"]
+    layout["building"]["north_deg"] = 20.0
+    assert (await _call(client, 2, type=house_map.SAVE, layout=layout, base_revision=0))["result"]["revision"] == 1
+    jpeg = base64.b64encode(b"\xff\xd8\xff\xe0" + b"\0" * 64).decode()
+    template = {"floor_id": "f_eg", "mime": "image/jpeg", "data": jpeg, "width": 800, "height": 600}
+    assert (await _call(client, 3, type=house_map.UNDERLAY_SAVE, underlay=template))["success"]
+
+    async def broken(self, data):
+        raise WriteError("disk full")
+
+    with patch.object(Store, "_async_write_data", broken):
+        _fresh_stores(hass)                                 # the stores are created on the failing write path
+        failed = await _call(client, 4, type=house_map.SAVE, layout={**layout, "building": {**layout["building"], "north_deg": 70.0}}, base_revision=1)
+        assert failed["success"] is False and failed["error"]["code"] == "write_failed"
+        got = (await _call(client, 5, type=house_map.GET))["result"]
+        assert (got["revision"], got["layout"]["building"]["north_deg"]) == (1, 20.0)
+        replaced = await _call(client, 6, type=house_map.UNDERLAY_SAVE, underlay={**template, "width": 1024})
+        deleted = await _call(client, 7, type=house_map.UNDERLAY_DELETE, floor_id="f_eg")
+        assert replaced["error"]["code"] == deleted["error"]["code"] == "write_failed"
+        assert (await _call(client, 8, type=house_map.UNDERLAY_GET, floor_id="f_eg"))["result"]["underlay"]["width"] == 800
+    _fresh_stores(hass)                                     # read again from a fresh store: the last valid state
+    got = (await _call(client, 9, type=house_map.GET))["result"]
+    assert (got["revision"], got["layout"]["building"]["north_deg"]) == (1, 20.0)
+    assert (await _call(client, 10, type=house_map.UNDERLAY_GET, floor_id="f_eg"))["result"]["underlay"]["width"] == 800
+    assert hass_storage[f"freshairiq.house_layout.{entry.entry_id}"]["data"]["revision"] == 1
+    # the next working write succeeds normally
+    assert (await _call(client, 11, type=house_map.SAVE, layout={**layout, "building": {**layout["building"], "north_deg": 70.0}}, base_revision=1))["result"]["revision"] == 2
+    await _unload(hass, entry)
+
+
+async def test_unknown_layout_formats_are_refused_before_normalising(hass, hass_ws_client) -> None:
+    _set_sources(hass, "bad", "flur")
+    entry = await _setup(hass, _house_entry())
+    client = await hass_ws_client(hass)
+    layout = (await _call(client, 1, type=house_map.PROPOSE))["result"]["layout"]
+    assert (await _call(client, 2, type=house_map.SAVE, layout=layout, base_revision=0))["result"]["revision"] == 1
+    for msg_id, (bad, code) in enumerate(((({**layout, "schema_version": 9}), "E_SCHEMA_VERSION"), ({**layout, "rooms": {"x": 1}}, "E_SCHEMA_STRUCTURE"),
+                                          ({**layout, "openings": ["x"]}, "E_SCHEMA_STRUCTURE"), ({**layout, "building": []}, "E_SCHEMA_STRUCTURE")), start=3):
+        reply = await _call(client, msg_id, type=house_map.SAVE, layout=bad, base_revision=1)
+        assert reply["error"] == {"code": "invalid_layout", "message": code}
+    got = (await _call(client, 10, type=house_map.GET))["result"]
+    assert got["revision"] == 1 and len(got["layout"]["rooms"]) == 2
+    # a stored document this version cannot read is never overwritten by a normal save
+    store = await house_map._store(hass, entry.entry_id)
+    store.raw = {"schema_version": 9, "revision": 4, "rooms": [{"id": "future"}]}
+    refused = await _call(client, 11, type=house_map.SAVE, layout=layout, base_revision=4)
+    assert refused["error"] == {"code": "unsupported_stored_layout", "message": "E_SCHEMA_VERSION"} and store.raw["rooms"] == [{"id": "future"}]
+    await _unload(hass, entry)

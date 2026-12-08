@@ -59,4 +59,4 @@ def test_no_climate_picker_filters_on_the_device_class_alone() -> None:
     source = module_source("config_flow")
     assert 'EntitySelectorConfig(domain="sensor", device_class="temperature"' not in source
     assert 'EntitySelectorConfig(domain="sensor", device_class="humidity"' not in source
-    assert source.count("_climate_sensor_selector(device_class=") == 12  # 0.26.5.3: + exhaust-fan neighbouring-room pair (flat + section)
+    assert source.count("_climate_sensor_selector(device_class=") == 14  # 0.26.5.3: + exhaust-fan neighbouring-room pair (flat + section); 1.0.1: + wall temperatures (flat + section)

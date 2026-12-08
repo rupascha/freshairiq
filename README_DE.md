@@ -16,7 +16,7 @@ FreshAirIQ zeigt dir in Home Assistant, wann und wo sich Lüften lohnt und was e
 Ich entwickle FreshAirIQ in meiner Freizeit und stelle es kostenlos zur Verfügung. Wenn dir FreshAirIQ im Alltag hilft und du meine Arbeit unterstützen möchtest, freue ich mich über einen Kaffee.
 
 <p align="center">
-  <a href="https://buymeacoffee.com/freshairiq"><img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/buy_me_a_coffee.png" alt="Spendiere mir einen Kaffee (Buy me a coffee)" width="220"></a>
+  <a href="https://buymeacoffee.com/freshairiq"><img src="https://raw.githubusercontent.com/rupascha/freshairiq/main/docs/images/buy_me_a_coffee.png" alt="Spendiere mir einen Kaffee (Buy me a coffee)" width="220"></a> <a href="https://www.paypal.com/ncp/payment/UZ6EQYATFRB2G">PayPal</a>
 </p>
 
 **Inhalt:** [Schnellstart](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#schnellstart-ein-raum) · [Drei Dashboard-Karten](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#drei-dashboard-karten) · [Funktionen](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#funktionen) · [Voraussetzungen](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#voraussetzungen) · [Installation](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#installation-mit-hacs-und-dem-marketplace) · [Fensterkontakte](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#fensterkontakte-2-zustand-3-zustand--oder-zwei-kontakte-an-einem-fenster) · [Diagnose & Datenschutz](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#diagnose--datenschutz) · [Projektstatus](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#projektstatus)

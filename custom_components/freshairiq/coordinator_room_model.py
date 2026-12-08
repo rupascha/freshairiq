@@ -5,7 +5,6 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 
 from .air_exchange import advance_air_exchange
 from .const import (
@@ -13,7 +12,6 @@ from .const import (
     CONF_CONTACT_REFERENCE_TEMPERATURES,
     CONF_ROOM_CO2,
     CONF_ROOM_MOISTURE_SOURCES,
-    CONF_ROOM_MOLD_INDICATOR,
     CONF_ROOM_DISHWASHER_SIGNAL,
     CONF_ROOM_NAME,
     CONF_ROOM_REFERENCE_HUMIDITY,
@@ -40,9 +38,8 @@ from .learning_effectiveness import freeze_learning_effectiveness_context
 from .model import RoomInput, absolute_humidity, evaluate_room, scaled_min_return, temperature_limit_reached
 from .moisture_source import update_moisture_source
 from .post_stabilization import prune_history as prune_stabilization_history, update_post_close_observation
-from .room_recommendation import _recommendation, co2_lead
+from .room_recommendation import co2_lead, recommendation_with_cause, reference_kind
 from .start_model import seed_room, validate as _validate_start_model
-from .surface_source import helper_reading, source_fields
 from .start_model_data import START_MODEL as _SHIPPED_START_MODEL
 
 START_MODEL = _validate_start_model(_SHIPPED_START_MODEL)
@@ -111,26 +108,6 @@ class RoomModelMixin:
     """Per-room physics: room model, recommendation, forecast and the frozen session prediction."""
 
     hass: HomeAssistant  # provided by the coordinator
-
-    def _surface_rh_helper(self, key: Any, cfg: Any) -> float | None:
-        """v0.26.6.1 (#21): the room's Home Assistant Mold Indicator reading, or None for the internal estimate.
-
-        Only a registered ``mold_indicator`` entity (or an unregistered one) with a finite value of 0–100 % counts;
-        unknown, unavailable, NaN/Inf, another unit or another integration fall back to the estimate. The source is
-        remembered for the room payload – only for rooms that name a helper, so others publish exactly as before."""
-        entity = cfg.get(CONF_ROOM_MOLD_INDICATOR)
-        sources = self.__dict__.setdefault("_surface_sources", {})
-        if not entity:
-            sources.pop(str(key), None)
-            return None
-        state = self.hass.states.get(str(entity))
-        registered = er.async_get(self.hass).async_get(str(entity))
-        value, reason = helper_reading(
-            state.state if state is not None else None, state.attributes.get("unit_of_measurement") if state is not None else None,
-            registered.platform if registered is not None else None,
-        )
-        sources[str(key)] = source_fields(str(entity), value, reason)
-        return value
 
     def _dishwasher_phase(self, cfg: dict[str, Any]) -> str | None:
         """0.26.7.0 (#18): phase of the room's optional dishwasher signal (None without one)."""
@@ -242,7 +219,7 @@ class RoomModelMixin:
             volume_m3=float(cfg[CONF_ROOM_VOLUME]), contact_open=is_open, contact_open_seconds=raw_open_seconds,
             learning_rate=effective_learning_rate, learning_samples=effective_learning_samples, co2=co2,
             cooling_allowed="temperature" not in disabled_goals, comfort_target_c=room_comfort_target(cfg, mem)[0] if "temperature" not in disabled_goals else None,
-            surface_reference_temperature=self.__dict__.get("_wall_reference_t", {}).get(str(key)), surface_rh_helper=self._surface_rh_helper(key, cfg), co2_lead_latched=bool(mem.get("co2_lead_latched")), session_co2_only=bool(mem["session_active"] and mem.get("session_co2_only")),
+            surface_reference_temperature=self.__dict__.get("_wall_reference_t", {}).get(str(key)), surface_rh_helper=self._resolve_mould(key, cfg, t, rh, self.__dict__.get("_wall_reference_t", {}).get(str(key)), ref_t, options, mem, now, measurements_valid), co2_lead_latched=bool(mem.get("co2_lead_latched")), session_co2_only=bool(mem["session_active"] and mem.get("session_co2_only")),
             co2_sensor_missing=bool(cfg.get(CONF_ROOM_CO2)) and co2 is None and "co2" not in disabled_goals, co2_plateau=bool((mem.get("co2_reports") or {}).get("released")),  # GitHub #31
             humidity_plateau=track_session(mem, session_active=bool(mem["session_active"]), elapsed_min=elapsed, temp_c=t, rh=rh, reports=int(mem.get("session_humidity_reports", 0))),
             session_active=bool(mem["session_active"]), session_elapsed_min=elapsed, session_start_ah=mem.get("session_start_ah"),
@@ -391,7 +368,8 @@ class RoomModelMixin:
         co2_latched = bool(mem.get("co2_lead_latched")) if room_input.co2_sensor_missing else co2_lead(co2, options, bool(mem.get("co2_lead_latched")) and not room_input.co2_plateau)
         if bool(mem.get("co2_lead_latched")) != co2_latched:
             mem["co2_lead_latched"] = co2_latched; changed = True
-        action, reason, reason_list = _recommendation(result, options, pollen=pollen, co2=co2, airflow=airflow, wind_bearing=wind_bearing, wind_speed=wind_speed, outdoor_pm25=outdoor_pm25, ventilation_latched=bool(room_input.ventilation_latched), co2_latched=co2_latched)
+        action, reason, reason_list, hold_cause = recommendation_with_cause(result, options, pollen=pollen, co2=co2, airflow=airflow, wind_bearing=wind_bearing, wind_speed=wind_speed, outdoor_pm25=outdoor_pm25, ventilation_latched=bool(room_input.ventilation_latched), co2_latched=co2_latched,
+                                                        reference=reference_kind(self.__dict__.get("_reference_paths", {}).get(str(room_input.key)), cfg.get(CONF_ROOM_REFERENCE_TEMPERATURE)))
         if explicit_tilted and action not in {"Close", "Check sensor"}:
             # A tilted three-state session is a valid, separately learned
             # ventilation mode. Do not silently upgrade a user's deliberate
@@ -411,6 +389,7 @@ class RoomModelMixin:
             result.cooling_candidate = False
         action, reason, co2_temperature_hold, co2_temperature_hold_reason = _co2_wait_at_temperature_limit(action, reason, reason_list, result, room_input, options, contacts_closed=bool(has_ventilation_contact and contacts_closed), is_open=is_open, session=mem["session_active"])
         result.action = action; result.reason = reason
+        result.hold_cause = hold_cause if action == "Do not ventilate" else None   # 1.1.0: the cause really chosen, as data
         if action == "Continue ventilating" and result.moisture_source_active:
             # 0.26.5.2: a room kept open for its running moisture source sends
             # no room-level close either (also with a close threshold below 0.4)

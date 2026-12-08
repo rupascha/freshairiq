@@ -10,7 +10,7 @@ from ha_tests.test_cov_options_flow import _entry, _open, _room, _room_input, _s
 async def test_edit_room_icon_then_goal_priorities_saves_without_error(hass) -> None:
     entry = _entry(rooms=[_room(contacts=["binary_sensor.w1"], co2=True)])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "edit_room_select")
+    result = await _open(hass, entry, "rooms", "edit_room_select")
     result = await _submit(hass, result, {"room": "wohnzimmer"})
     assert result["step_id"] == "edit_room"
 

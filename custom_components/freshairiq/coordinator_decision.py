@@ -34,6 +34,7 @@ from .opening_strategy import (
     close_rooms_released_on_their_own,
     house_aligned_room_actions,
     keep_moisture_sources_open,
+    name_local_cooling,
     synchronize_room_presentation_actions,
 )
 from .outdoor_air import outdoor_pm25_limit
@@ -42,6 +43,28 @@ from .planner import build_multi_hour_plan, refine_with_plan
 from .post_stabilization import stabilization_summary
 from .presence import presence_diagnostics
 from .recommendation import build_recommendation
+from .robustness import finite_float
+from .surface_source import advice as mould_advice
+
+
+def _airing_path(room: dict[str, Any]) -> str:
+    """How the room's airing really runs: its exhaust fan, a connected room or a window."""
+    indirect = room.get("house_aligned_action") == "ventilate_indirectly"
+    actuators = room.get("configured_actuators") if isinstance(room.get("configured_actuators"), dict) else {}
+    if actuators.get("exhaust_fan") and (indirect or fan_only(room)):
+        return "fan"
+    return "connection" if indirect else "window"
+
+
+def _room_mould_advice(room: dict[str, Any]) -> dict[str, Any]:
+    """The wall advice of a room from its final, house-aligned action, the reference air and the airing path really used."""
+    protection = room["mould_protection"]
+    return mould_advice(
+        protection, action=room.get("house_aligned_action"), reason=room.get("reason"), room_ah=finite_float(room.get("absolute_humidity")),
+        reference_ah=finite_float(room.get("reference_humidity")), dehumidifier=bool(protection.get("dehumidifier_configured")),
+        close_kind=room.get("close_kind") if room.get("close_recommended") else None,
+        cause=room.get("hold_cause"), reference=str(room.get("reference_kind") or "reference"),
+        path=_airing_path(room))
 
 
 class HouseDecisionMixin:
@@ -180,9 +203,13 @@ class HouseDecisionMixin:
         # this happens only after all physics/learning decisions are complete.
         synchronize_room_presentation_actions(intelligent_recommendation, results, min_duration_min=float(options.get("min_duration_min", 3.0)))
         house_aligned_room_actions(intelligent_recommendation, results); room_time_fields(results, {**(self._r07_time_fields or {}), "remaining_duration_min": remaining}, float(options.get("min_duration_min", 3.0)))  # IQ2: one time meaning per room
+        if name_local_cooling(intelligent_recommendation, results):   # 1.1.0: the house text names a room's own cooling
+            status_text = f"{intelligent_recommendation.get('title', '')} · {intelligent_recommendation.get('instruction', '')}".strip(" ·")
         for _key, _room in results.items():
             if isinstance(_room, dict) and _room.get("fan_automation") is not None:
                 _room["fan_automation"] = room_fan_automation(_room, self._fan_snapshot(_key))
+            if isinstance(_room, dict) and isinstance(_room.get("mould_protection"), dict):   # 1.0.1 (#37): follows the final action
+                _room["mould_protection"]["advice"] = _room_mould_advice(_room)
         no_opening_wording(results, connection_map(options, results))
 
         # summaries in coordinator data so the dashboard payload stays small.

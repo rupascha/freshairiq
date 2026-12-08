@@ -15,10 +15,10 @@ CONST = ROOT / "custom_components/freshairiq/const.py"
 def test_settings_are_grouped_and_have_explicit_back_navigation():
     text = module_source("config_flow")
     assert '"ventilation_settings"' in text
-    assert '"notification_energy_settings"' in text
+    assert '"air_quality_settings"' in text and '"devices_settings"' in text   # 1.1.0
     assert '"data_learning_settings"' in text
     assert '"back_to_main"' in text
-    assert '"back_to_home_setup"' in text
+    assert '"back_to_rooms"' in text
 
 
 def test_submitted_pages_persist_immediately():

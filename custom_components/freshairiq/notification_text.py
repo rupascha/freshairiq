@@ -16,6 +16,7 @@ from typing import Any
 from .close_wording import fan_only
 from .fan_automation import auto_start, fan_automation, handled_label
 from .language_confidence import room_notification_message
+from .surface_source import used_mould
 
 ACTION_TITLES = {"ventilate": "Jetzt lüften", "close": "Jetzt schließen", "cool": "Kühlen"}
 FAN_OFF_TITLE = "Lüfter ausschalten"
@@ -114,6 +115,21 @@ def cool_reasons(room: dict[str, Any]) -> list[Any]:
     return [told if reason == _COOL_REASON else reason for reason in room_reasons("cool", room)]
 
 
+MOULD_LEVELS_DE = {"Low": "niedrig", "Slightly elevated": "leicht erhöht", "Elevated": "erhöht", "High": "hoch", "Very high": "sehr hoch"}
+_MOULD_SOURCES_DE = {"wall_sensor": "Wandfühler", "ha_mold_indicator": "Schimmelindikator", "external_sensor": "Oberflächen-Sensor"}
+
+
+def mould_text(room: dict[str, Any]) -> str:
+    """The mould warning from the mould protection result really used: level, surface humidity and its source."""
+    level, value, source = used_mould(room)
+    label = MOULD_LEVELS_DE.get(str(level), str(level or "unbekannt").lower())
+    if value is None:
+        return f"Schimmelrisiko {label}."
+    if source in _MOULD_SOURCES_DE:
+        return f"Schimmelrisiko {label} · Oberflächenfeuchte {round(value)} % ({_MOULD_SOURCES_DE[source]})."
+    return f"Schimmelrisiko {label} · geschätzte Oberflächenfeuchte {round(value)} %."
+
+
 def fan_hint(room: dict[str, Any]) -> str:
     """0.26.4.9: rooms with an exhaust fan can also be aired by the fan."""
     actuators = room.get("configured_actuators") if isinstance(room.get("configured_actuators"), dict) else {}
@@ -176,7 +192,7 @@ def room_messages(events: dict[str, list[dict[str, Any]]], store: Any, options: 
             event, title, message = action_message(action, room, data)
             add(event, title, message, room, wanted[_EVENT_OF_ACTION[action]], action=action)
     for room in events["mould"]:
-        add("mould", f"FreshAirIQ · {room['name']}", f"Schimmelrisiko {room['mould_level'].lower()} · geschätzte Oberflächenfeuchte {round(room['surface_rh'])} %.{fan_hint(room)}", room, "notify_mould")
+        add("mould", f"FreshAirIQ · {room['name']}", f"{mould_text(room)}{fan_hint(room)}", room, "notify_mould")
     for event, group in _reminder_groups(events["reminder"], store):
         room = group[0]
         if len(group) == 1:

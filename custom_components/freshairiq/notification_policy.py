@@ -15,6 +15,8 @@ that is still open. This module decides per room:
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
+import re
 from typing import Any
 
 from .automation_events import CATEGORY_STATUS, action_code, notification_category, ventilation_measures_active
@@ -23,6 +25,7 @@ from .fan_automation import fan_automation, handled_label
 from .notification_adaptation import notification_adaptation
 from .notification_text import auto_room_event  # noqa: F401 - imported from here by older callers
 from .open_connections import connection_map
+from .surface_source import used_mould
 
 ROOM_EVENT_ACTIONS = ("Ventilate", "Ventilate for cooling", "Close")
 _ALIGNED_TO_ACTION = {"ventilate": "Ventilate", "ventilate_for_cooling": "Ventilate for cooling", "close": "Close"}
@@ -30,6 +33,14 @@ REMINDER_OPTION = "action_reminder_min"
 # F4 (notification hotfix): a room push that was attempted but not accepted is tried again – at most
 # once a minute and only within this window, while the action is unchanged and still open.
 PUSH_PENDING = "push_pending"
+# the house recommendation whose retry window ran out without a recipient (no new window for it): {"phase": n};
+# a marker written by the build before is the signature text and is taken over by the phase it belongs to
+HOUSE_DELIVERY_EXPIRED = "house_delivery_expired_signature"
+# the running house recommendation: {"key": "<kind>:<rooms>", "id": n} – persisted, so a restart keeps it; the rooms
+# are compared as a set
+HOUSE_PHASE = "house_recommendation_phase"
+# the phase whose house push was handled (sent or deliberately not sent): a new wording of it is not pushed again
+HOUSE_PHASE_HANDLED = "last_house_recommendation_phase"
 PUSH_RETRY_WINDOW_MIN = 30.0
 PUSH_RETRY_STEP_MIN = 1.0
 STATUS_OPTION = "notify_status_messages"
@@ -151,7 +162,7 @@ def room_notification_events(
             events["sensor"].append(room)
         # 0.26.4.6 (user feedback): no mould alarm while something already works
         # against the humidity (shower with running fan, open window, recovery).
-        if room.get("mould_level") in {"High", "Very high"} and not ventilation_measures_active(room):
+        if used_mould(room)[0] in {"High", "Very high"} and not ventilation_measures_active(room):
             events["mould"].append(room)
     return events, changed
 
@@ -207,6 +218,34 @@ def record_room_push(mem: dict[str, Any], message: dict[str, Any], accepted: boo
     if action == "Close":
         mem["last_close_message_at"] = now.isoformat()
     return True
+
+
+# GitHub #36: recommendations – not warnings or status messages – share the Companion app's ``data.tag``
+TAGGED_ROOM_EVENTS = frozenset({"ventilate", "cool", "close"})
+TAGGED_HOUSE_KINDS = frozenset({"ventilate", "close"})
+
+
+def companion_tag(entry_id: str | None, room_key: str | None = None) -> str | None:
+    """The tag of a recommendation per config entry and room, or for the house; None without an entry.
+
+    A newer ventilate, cool or close message (or its reminder) for the same room replaces the older one on the phone
+    instead of piling up; other rooms, the house and other installations keep their own.
+    """
+    if not entry_id:
+        return None
+    return f"freshairiq-{entry_id}-room-{room_key}" if room_key else f"freshairiq-{entry_id}-house"
+
+
+def room_push_tag(entry_id: str | None, message: dict[str, Any]) -> str | None:
+    """The tag of one room message; a reminder that sums up several rooms keeps its own display."""
+    if message["event"] not in TAGGED_ROOM_EVENTS or message.get("summarized_room_keys"):
+        return None
+    return companion_tag(entry_id, message["room_key"])
+
+
+def house_push_tag(entry_id: str | None, kind: str) -> str | None:
+    """The house recommendation's own tag (its sensor warning and the automatic fan status have none)."""
+    return companion_tag(entry_id) if kind in TAGGED_HOUSE_KINDS else None
 
 
 NOTIFY_TARGET_ATTEMPTS = 3
@@ -393,6 +432,108 @@ def lock_pause_transition(store: Any, paused: bool, rooms: dict[str, Any]) -> bo
         mem = store.room(key)
         mem.pop("last_action", None)
         mem.pop(PUSH_PENDING, None)
-    for key in ("last_house_event_signature", "last_house_recommendation_signature"):
+    for key in ("last_house_event_signature", "last_house_recommendation_signature", HOUSE_DELIVERY_EXPIRED, HOUSE_PHASE_HANDLED):
         store.data.pop(key, None)
     return True
+
+
+# Slot labels the dashboard shows for residents without a name ("Erwachsener 1").
+_PLACEHOLDER_NAME = re.compile(r"(?:erwachsene[rn]?|kind|adult|child|person)\s*\d+", re.IGNORECASE)
+
+
+def resident_profiles(options: dict[str, Any]) -> list[dict[str, Any]]:
+    try:
+        raw = options.get("resident_room_profiles") or "{}"
+        data = raw if isinstance(raw, dict) else json.loads(str(raw))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    def _names(value: Any) -> list[str]:
+        text = str(value or "").replace(";", ",").replace("\n", ",")
+        return [part.strip() for part in text.split(",") if part.strip()]
+    adult_names = _names(options.get("adult_resident_names"))
+    child_names = _names(options.get("child_resident_names"))
+    result: list[dict[str, Any]] = []
+    for slot, raw_profile in data.items():
+        if not isinstance(raw_profile, dict) or not raw_profile.get("notification_targets"):
+            continue
+        profile = dict(raw_profile)
+        role, sep, index_text = str(slot).partition(":")
+        names = adult_names if role == "adult" else child_names if role == "child" else []
+        stored = " ".join(str(profile.get("name") or "").split())
+        # 0.26.4.1 (community report): profiles saved before a name was entered kept
+        # the placeholder "Erwachsener 1" and every message started with it. Only a
+        # name that is configured for this household may address someone.
+        if stored and stored in names:
+            profile["name"] = stored
+        elif sep and index_text.isdigit() and 0 <= int(index_text) < len(names):
+            profile["name"] = names[int(index_text)]
+        elif stored and not _PLACEHOLDER_NAME.fullmatch(stored):
+            profile["name"] = stored
+        else:
+            profile["name"] = ""
+        profile["_slot"] = str(slot)
+        result.append(profile)
+    return result
+
+
+def _phase_key(kind: Any, room_keys: Any) -> str:
+    """Kind and set of rooms of a house recommendation; another order of the same rooms is the same one."""
+    return f"{kind}:{','.join(sorted({str(k) for k in (room_keys or [])}))}"
+
+
+def _signature_phase(signature: Any, parts: int) -> str | None:
+    """The phase key of a stored "<kind>:<rooms>" phase key (``parts`` 2) or "<kind>:<rooms>:<text>" signature (3)."""
+    fields = signature.split(":", parts - 1) if isinstance(signature, str) else []
+    return _phase_key(fields[0], fields[1].split(",") if fields[1] else []) if len(fields) == parts else None
+
+
+def house_phase(store_data: dict[str, Any], kind: str, room_keys: Any) -> tuple[int, bool]:
+    """1.1.0: the running house recommendation, told apart by its kind and set of rooms, not by its text or the order
+    of its rooms. A real change ("air → wait → air") starts a new phase and with it a new delivery window; a new wording
+    alone does not. Returns (phase, changed)."""
+    identity = _phase_key(kind, room_keys)
+    phase = store_data.get(HOUSE_PHASE) if isinstance(store_data.get(HOUSE_PHASE), dict) else None
+    if phase is not None and _signature_phase(phase.get("key"), 2) == identity and isinstance(phase.get("id"), int):
+        return phase["id"], _bind_house_windows(store_data, kind, identity, phase["id"])
+    number = (phase["id"] if phase is not None and isinstance(phase.get("id"), int) else 0) + 1
+    marker = store_data.get(HOUSE_DELIVERY_EXPIRED)
+    if isinstance(marker, str):   # written before: still valid while the recommendation it names runs on
+        if phase is None and _signature_phase(marker, 3) == identity:
+            store_data[HOUSE_DELIVERY_EXPIRED] = {"phase": number}
+        else:
+            store_data.pop(HOUSE_DELIVERY_EXPIRED, None)
+    store_data[HOUSE_PHASE] = {"key": f"{kind}:{','.join(str(k) for k in (room_keys or []))}", "id": number}
+    _bind_house_windows(store_data, kind, identity, number)
+    return number, True
+
+
+def _bind_house_windows(store_data: dict[str, Any], kind: str, identity: str, phase: int) -> bool:
+    """House delivery windows opened by the build before (episode: the house signature handled before them, no phase),
+    bound at the first evaluation that sees a house recommendation, whether a push may be sent then or not. The window
+    of the running recommendation joins its phase while the signature it names is still the last handled one; its text
+    may differ. Every other one belongs to a recommendation that is over and is dropped, so a later phase never takes
+    it over (also after a restart). A window without an episode (before 0.26.7.2) of the running recommendation stays
+    with its signature."""
+    deliveries = store_data.get("notification_deliveries")
+    if not isinstance(deliveries, dict):
+        return False
+    changed = False
+    for key, window in list(deliveries.items()):
+        if not (str(key).startswith("iq_") and str(key).endswith(":house")) or not isinstance(window, dict) or str(window.get("episode")).startswith("phase:"):
+            continue
+        running = key == f"iq_{kind}:house" and _signature_phase(window.get("signature"), 3) == identity
+        if running and "episode" not in window:
+            continue
+        if running and window["episode"] == str(store_data.get("last_house_recommendation_signature")):
+            window["episode"] = f"phase:{phase}"
+        else:
+            deliveries.pop(key)
+        changed = True
+    return changed
+
+
+def house_delivery_expired(store_data: dict[str, Any], phase: int) -> bool:
+    """The retry window of this house recommendation ran out without a recipient."""
+    return store_data.get(HOUSE_DELIVERY_EXPIRED) == {"phase": phase}

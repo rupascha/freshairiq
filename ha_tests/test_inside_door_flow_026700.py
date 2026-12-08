@@ -138,7 +138,7 @@ async def test_options_page_refuses_a_conflicting_side(hass) -> None:
     from unittest.mock import patch
     entry = options_entry(rooms=[options_room(), options_room("Flur", key="flur", contacts=[DOOR])])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "home_setup", "rooms", "add_room")
+    result = await _open(hass, entry, "rooms", "add_room")
     with patch.object(hass.config_entries, "async_schedule_reload"):
         result = await _submit(hass, result, _room_input("Küche", "kueche", contacts=[DOOR]))
         if result["step_id"] == "room_goals":

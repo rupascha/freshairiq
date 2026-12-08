@@ -203,15 +203,15 @@ async def test_the_options_page_sets_and_clears_the_lock(hass) -> None:
     hass.states.async_set(LOCK, "off")
     entry = _opt_entry(rooms=[_opt_room()])
     entry.add_to_hass(hass)
-    result = await _open(hass, entry, "notification_energy_settings", "automation_lock")
+    result = await _open(hass, entry, "devices_settings", "automation_lock")
     assert result["type"] is FlowResultType.FORM and result["step_id"] == "automation_lock"
     result = await _submit(hass, result, {"automation_lock_entity": [LOCK, "switch.party", LOCK]})
-    assert result["step_id"] == "notification_energy_settings"
+    assert result["step_id"] == "devices_settings"
     result = await _open(hass, entry, "finish")
     assert entry.options["automation_lock_entity"] == [LOCK, "switch.party"]  # unique list
     assert entry.options["automation_lock_pauses_notifications"] is False   # default off
     # shown again with the stored entities, then cleared: the lock is gone (not kept from before)
-    result = await _open(hass, entry, "notification_energy_settings", "automation_lock")
+    result = await _open(hass, entry, "devices_settings", "automation_lock")
     key = next(k for k in result["data_schema"].schema if str(k) == "automation_lock_entity")
     assert key.description == {"suggested_value": [LOCK, "switch.party"]}
     assert result["data_schema"].schema[key].config["multiple"] is True
@@ -220,7 +220,7 @@ async def test_the_options_page_sets_and_clears_the_lock(hass) -> None:
     assert entry.options["automation_lock_entity"] is None
     # a single entity stored by 0.26.7.0–0.26.7.2 is read and preselected
     hass.config_entries.async_update_entry(entry, options={**entry.options, "automation_lock_entity": LOCK})
-    result = await _open(hass, entry, "notification_energy_settings", "automation_lock")
+    result = await _open(hass, entry, "devices_settings", "automation_lock")
     key = next(k for k in result["data_schema"].schema if str(k) == "automation_lock_entity")
     assert key.description == {"suggested_value": [LOCK]}
 

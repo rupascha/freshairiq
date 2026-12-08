@@ -13,7 +13,12 @@ from homeassistant.helpers import (
 )
 
 from .const import (
+    CONF_CONTACT_COVERS,
     CONF_CONTACT_DELAY,
+    CONF_ROOM_AUTO_SUN_PROTECTION,
+    CONF_ROOM_EXHAUST_FAN,
+    CONF_ROOM_EXHAUST_FAN_CONTROL,
+    CONF_ROOM_WALL_TEMPERATURES,
     CONF_CONTACT_DELAYS,
     CONF_CONTACT_ORIENTATIONS,
     CONF_LEVELS,
@@ -35,7 +40,7 @@ from .const import (
     ORIENTATIONS,
     ORIENTATION_UNKNOWN,
 )
-from .config_flow_fields import _flow_language, _number, _safe_int, _txt
+from .config_flow_fields import _degrees, _flow_language, _is_de, _number, _safe_int, _txt, form_values
 from .config_flow_goals import (
     _available_room_goals,
     _goal_priority_errors,
@@ -44,12 +49,19 @@ from .config_flow_goals import (
     _resolve_move_ranking,
     _switched_off_goals,
 )
+from .actuator_control import FAN_CONTROL_OFF
+from .climate_sources import entity_ids as _entity_ids
+from .room_close_strategy import room_temperature_limit
 from .config_flow_rooms import (
+    ROOM_PAGES,
     _apply_single_contact_reference,
+    _contact_draft,
+    _merge_room_page,
     _contact_side_error,
     _contact_display_name,
     _normalise_room,
     _room_section_schema,
+    _submitted_room,
     _schema_with_wizard_back,
     _single_contact_reference_schema,
 )
@@ -65,8 +77,8 @@ class OptionsRoomsMixin:
         # add-only and expose no separate FreshAirIQ reconfigure flow.
         menu = ["add_room", "import_ha_rooms"]
         if self._rooms():
-            menu.extend(["edit_room_select", "sort_rooms", "remove_room"])
-        menu.append("back_to_home_setup")
+            menu = ["room_select", *menu, "edit_room_select", "sort_rooms", "remove_room"]
+        menu.append("back_to_main")
         return self.async_show_menu(step_id="rooms", menu_options=menu)
 
     def _ha_area_entity_defaults(self, area_id: str) -> dict[str, Any]:
@@ -102,7 +114,8 @@ class OptionsRoomsMixin:
             if entity_area_id is None and entity_entry.device_id:
                 device = device_reg.async_get(entity_entry.device_id)
                 if device is not None:
-                    entity_area_id = dr.async_get_effective_area_id(self.hass, device)
+                    # HA 2026.9+: a child device inherits its parent's area; 2026.8 has no child devices
+                    entity_area_id = dr.async_get_effective_area_id(self.hass, device) if hasattr(dr, "async_get_effective_area_id") else device.area_id
             if entity_area_id != area_id:
                 continue
 
@@ -245,7 +258,7 @@ class OptionsRoomsMixin:
             CONF_ROOM_INCLUDE_CALCULATIONS: False,
         }
         if user_input is not None:
-            defaults.update(user_input)
+            defaults = _submitted_room(defaults, user_input)   # the form comes back as it was sent, cleared fields stay empty
         return self.async_show_form(
             step_id="import_ha_room_details",
             data_schema=_room_section_schema(defaults, levels=list(dict.fromkeys([*self._working_data.get(CONF_LEVELS, []), imported[CONF_ROOM_FLOOR]]))),
@@ -257,6 +270,7 @@ class OptionsRoomsMixin:
         )
 
     async def async_step_add_room(self, user_input=None):
+        self._contacts_from_page = False
         errors = {}
         if user_input is not None:
             trace_room_creation(self.hass, self.config_entry, source="options_flow", stage="attempt")
@@ -279,7 +293,7 @@ class OptionsRoomsMixin:
         return self.async_show_form(
             step_id="add_room",
             data_schema=_room_section_schema(
-                levels=list(self._working_data.get(CONF_LEVELS, []))
+                _submitted_room({}, user_input) if user_input is not None else None, levels=list(self._working_data.get(CONF_LEVELS, []))
             ),
             errors=errors,
         )
@@ -322,6 +336,7 @@ class OptionsRoomsMixin:
         )
 
     async def async_step_edit_room(self, user_input=None):
+        self._contacts_from_page = False
         room = next(
             (r for r in self._rooms() if r["key"] == self._selected_room_key), None
         )
@@ -330,7 +345,7 @@ class OptionsRoomsMixin:
         errors = {}
         if user_input is not None:
             updated, errors = _normalise_room(
-                user_input, self._rooms(), keep_key=room["key"]
+                _submitted_room(room, user_input), self._rooms(), keep_key=room["key"]
             )
             if updated and not errors:
                 # Keep contact-specific metadata only for contacts that remain.
@@ -355,7 +370,7 @@ class OptionsRoomsMixin:
         return self.async_show_form(
             step_id="edit_room",
             data_schema=_room_section_schema(
-                room, list(self._working_data.get(CONF_LEVELS, []))
+                _submitted_room(room, user_input) if user_input is not None else room, list(self._working_data.get(CONF_LEVELS, []))
             ),
             errors=errors,
             description_placeholders={"room_name": room.get("name", room["key"])},
@@ -505,6 +520,17 @@ class OptionsRoomsMixin:
             description_placeholders={"room_name": room.get("name", room["key"])},
         )
 
+    def _bound_form_values(self, step_id: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """What the opening form shows now for the room and contact it was shown for (None when they are gone)."""
+        room = next((r for r in self._rooms() if r.get("key") == getattr(self, "_shown_contact_room", None)), None)
+        contact = getattr(self, "_shown_contact", None)
+        if step_id != "contact_references" or room is None or contact not in (room.get(CONF_ROOM_CONTACTS) or []):
+            return None
+        return form_values(self._contact_form_schema(room, contact))
+
+    def _contact_form_schema(self, room: dict[str, Any], contact: str) -> vol.Schema:
+        return _schema_with_wizard_back(_single_contact_reference_schema(room, contact, self._rooms()))
+
     async def async_step_contact_references(self, user_input=None):
         room = next(
             (r for r in self._rooms() if r["key"] == self._selected_room_key), None
@@ -515,19 +541,29 @@ class OptionsRoomsMixin:
             if room is not None:
                 # End of the wizard for a contactless room: apply the deferred reload.
                 self._persist_working_state(reload_entry=True)
-            return await self.async_step_rooms()
+            return await self._async_after_contacts()
         index = int(getattr(self, "_contact_reference_index", 0) or 0)
+        errors = {}
+        shown = getattr(self, "_shown_contact", None)
+        if user_input is not None and not bool(user_input.get("wizard_back")) and shown is not None:
+            # the form belongs to the opening it was shown for (its entity ID), wherever another dialog moved it meanwhile;
+            # one removed meanwhile is not written – the form shows the opening now at its place
+            if shown in contacts:
+                index = contacts.index(shown)
+            else:
+                errors["base"], user_input, index = "contact_removed", None, min(index, len(contacts) - 1)
         if index >= len(contacts):
             self._contact_reference_index = 0
             self._persist_working_state(reload_entry=True)
-            return await self.async_step_rooms()
+            return await self._async_after_contacts()
         contact = str(contacts[index])
-        errors = {}
         if user_input is not None:
             if bool(user_input.get("wizard_back")):
                 if index > 0:
                     self._contact_reference_index = index - 1
                     return await self.async_step_contact_references()
+                if getattr(self, "_contacts_from_page", False):
+                    return await self.async_step_room_openings()
                 return await self.async_step_room_goals()
             side_error = _contact_side_error(room, contact, user_input, self._rooms())
             if side_error is not None:
@@ -538,9 +574,12 @@ class OptionsRoomsMixin:
                 return await self.async_step_contact_references()
             else:
                 errors["base"] = "contact_reference_pair_required"
+        # a rejected form shows everything entered for this contact; the stored room stays unchanged until it is saved
+        room = _contact_draft(room, contact, user_input) if errors and user_input else room
+        self._shown_contact, self._shown_contact_room = contact, room["key"]
         return self.async_show_form(
             step_id="contact_references",
-            data_schema=_schema_with_wizard_back(_single_contact_reference_schema(room, contact, self._rooms())),
+            data_schema=self._contact_form_schema(room, contact),
             errors=errors,
             description_placeholders={
                 "room_name": room.get(CONF_ROOM_NAME, room.get("key", _txt(_flow_language(self.hass), "Raum", "Room"))),
@@ -550,6 +589,124 @@ class OptionsRoomsMixin:
                 "contact_count": str(len(contacts)),
             },
         )
+
+    # ---- 1.1.0: one room, one menu – each page a task, saved on its own (the full form stays as "edit_room_select") ----
+
+    async def _async_after_contacts(self):
+        if getattr(self, "_contacts_from_page", False):
+            self._contacts_from_page = False
+            return await self.async_step_room_menu()
+        return await self.async_step_rooms()
+
+    def _selected_room(self) -> dict[str, Any] | None:
+        return next((r for r in self._rooms() if r.get("key") == self._selected_room_key), None)
+
+    def _room_placeholders(self, room: dict[str, Any]) -> dict[str, str]:
+        """The room's effective values with their origin and what an enabled function still misses."""
+        lang = _flow_language(self.hass)
+        de = _is_de(lang)
+        own, house = room_temperature_limit(room), float(self._working_options.get("airing_min_room_temp_c") or 0.0)
+        if own is not None:
+            limit = f"{_degrees(own, de)} · {_txt(lang, 'Raumwert', 'room value')}"
+        else:
+            limit = f"{_degrees(house, de) if house > 0 else _txt(lang, 'keine Grenze', 'no limit')} · {_txt(lang, 'Hausstandard', 'house standard')}"
+        missing = []
+        if room.get(CONF_ROOM_EXHAUST_FAN_CONTROL, FAN_CONTROL_OFF) != FAN_CONTROL_OFF and not room.get(CONF_ROOM_EXHAUST_FAN):
+            missing.append(_txt(lang, "Die Ablüftersteuerung ist an, aber kein Ablüfter ist zugeordnet.", "Exhaust fan control is on, but no exhaust fan is assigned."))
+        if room.get(CONF_ROOM_AUTO_SUN_PROTECTION) and not any((room.get(CONF_CONTACT_COVERS) or {}).values()):
+            missing.append(_txt(lang, "Der Sonnenschutz ist an, aber keinem Fenster ist ein Rollo zugeordnet (Fenster & Türen).",
+                                "Sun protection is on, but no window has a cover assigned (Windows & doors)."))
+        sources = len(_entity_ids(room.get(CONF_ROOM_WALL_TEMPERATURES)))
+        mould = (_txt(lang, f"{sources} Wandfühler", f"{sources} wall sensor(s)") if sources else
+                 _txt(lang, "Oberflächen-Sensor", "surface sensor") if room.get(CONF_ROOM_MOLD_INDICATOR) else _txt(lang, "interne Schätzung", "internal estimate"))
+        return {"room_name": room.get(CONF_ROOM_NAME, room["key"]), "min_temperature": limit, "contacts": str(len(room.get(CONF_ROOM_CONTACTS) or [])),
+                "mould_source": mould, "missing": ((_txt(lang, "Fehlt: ", "Missing: ") + " ".join(missing)) if missing else "")}
+
+    async def async_step_room_menu(self, user_input=None):
+        room = self._selected_room()
+        if room is None:
+            return await self.async_step_rooms()
+        return self.async_show_menu(
+            step_id="room_menu",
+            menu_options=[*ROOM_PAGES, "room_priorities", "back_to_rooms"],
+            description_placeholders=self._room_placeholders(room),
+        )
+
+    async def _async_room_page(self, page: str, user_input: Any):
+        """A room page: only its fields change; the whole room is validated like every other room form."""
+        room = self._selected_room()
+        if room is None:
+            return await self.async_step_rooms()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            updated, errors = _normalise_room(_merge_room_page(room, page, user_input), self._rooms(), keep_key=room["key"])
+            if updated and not errors:
+                self._rooms()[self._rooms().index(room)] = updated
+                if page == "room_openings" and updated.get(CONF_ROOM_CONTACTS):
+                    self._persist_working_state(reload_entry=False)
+                    self._contacts_from_page, self._contact_reference_index = True, 0
+                    return await self.async_step_contact_references()
+                self._persist_working_state()
+                return await self.async_step_room_menu()
+            room = _merge_room_page(room, page, user_input)
+        return self.async_show_form(
+            step_id=page, data_schema=_room_section_schema(room, list(self._working_data.get(CONF_LEVELS, [])), page=page),
+            errors=errors, description_placeholders=self._room_placeholders(room),
+        )
+
+    async def async_step_room_basics(self, user_input=None):
+        return await self._async_room_page("room_basics", user_input)
+
+    async def async_step_room_ventilation(self, user_input=None):
+        return await self._async_room_page("room_ventilation", user_input)
+
+    async def async_step_room_mould(self, user_input=None):
+        return await self._async_room_page("room_mould", user_input)
+
+    async def async_step_room_openings(self, user_input=None):
+        return await self._async_room_page("room_openings", user_input)
+
+    async def async_step_room_devices(self, user_input=None):
+        return await self._async_room_page("room_devices", user_input)
+
+    async def async_step_room_priorities(self, user_input=None):
+        """The ranking of the room's ventilation goals, from the room menu and back to it."""
+        room = self._selected_room()
+        if room is None:
+            return await self.async_step_rooms()
+        available = _available_room_goals(room)
+        errors = {}
+        if len(available) > 1 and user_input is not None and not bool(user_input.get("wizard_back")):
+            errors = _goal_priority_errors(user_input, room)
+            if not errors:
+                room[CONF_ROOM_GOAL_PRIORITIES], room[CONF_ROOM_DISABLED_GOALS] = _ranked_goal_priorities(user_input, room), _switched_off_goals(user_input, room)
+                self._persist_working_state()
+        if len(available) <= 1 or (user_input is not None and not errors):
+            return await self.async_step_room_menu()
+        return self.async_show_form(step_id="room_priorities", data_schema=_goal_priority_schema(room, include_back=True), errors=errors,
+                                    description_placeholders=self._room_placeholders(room))
+
+    async def async_step_room_select(self, user_input=None):
+        """Edit a room page by page: pick the room, then its menu."""
+        if user_input is not None:
+            if bool(user_input.get("wizard_back")):
+                return await self.async_step_rooms()
+            self._selected_room_key = user_input["room"]
+            return await self.async_step_room_menu()
+        return self.async_show_form(step_id="room_select", data_schema=vol.Schema({
+            vol.Optional("wizard_back", default=False): selector.BooleanSelector(), vol.Required("room"): self._room_selector()}))
+
+    async def async_step_room_devices_select(self, user_input=None):
+        """Geräte & Automationen: the devices of one room, reached from the house's device settings."""
+        if not self._rooms():
+            return await self.async_step_devices_settings()
+        if user_input is not None:
+            if bool(user_input.get("wizard_back")):
+                return await self.async_step_devices_settings()
+            self._selected_room_key = user_input["room"]
+            return await self.async_step_room_devices()
+        return self.async_show_form(step_id="room_devices_select", data_schema=vol.Schema({
+            vol.Optional("wizard_back", default=False): selector.BooleanSelector(), vol.Required("room"): self._room_selector()}))
 
     async def async_step_remove_room(self, user_input=None):
         if user_input is not None:

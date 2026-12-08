@@ -71,5 +71,7 @@ def test_room_form_keeps_the_pair_and_rejects_half_of_it() -> None:
     assert errors == {} and (saved[CONF_ROOM_EXHAUST_REFERENCE_TEMPERATURE], saved[CONF_ROOM_EXHAUST_REFERENCE_HUMIDITY]) == (FLUR_T, FLUR_H)
     _saved, errors = _normalise_room({**base, CONF_ROOM_EXHAUST_REFERENCE_TEMPERATURE: FLUR_T}, [])
     assert errors == {"base": "exhaust_reference_pair_required"}
-    sensors = next(v for k, v in _room_section_schema({}, ["EG"]).schema.items() if str(k) == "sensors")
-    assert {CONF_ROOM_EXHAUST_REFERENCE_TEMPERATURE, CONF_ROOM_EXHAUST_REFERENCE_HUMIDITY} <= {str(k) for k in sensors.schema.schema}
+    # 1.1.0: the pair sits with its exhaust fan – in the full form and on the room's devices page
+    for page in (None, "room_devices"):
+        exhaust = next(v for k, v in _room_section_schema({}, ["EG"], page=page).schema.items() if str(k) == "exhaust")
+        assert {CONF_ROOM_EXHAUST_REFERENCE_TEMPERATURE, CONF_ROOM_EXHAUST_REFERENCE_HUMIDITY} <= {str(k) for k in exhaust.schema.schema}

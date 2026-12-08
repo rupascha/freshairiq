@@ -51,7 +51,7 @@ from .automation_events import action_code
 from .climate_sources import aggregate_states
 from .contact_sides import inside_contacts
 from .coordinator_contacts import _contact_ids, _contact_specific_reference, _cover_openings, _unit_checked_reference
-from .coordinator_sources import _aggregate_state_proxy, _float_state, _humidity_value, _temperature_state
+from .coordinator_sources import _aggregate_state_proxy, _entity_active, _float_state, _humidity_value, _temperature_state
 from .goals import CO2_CONFIRMATIONS, co2_airing_exhausted, normalise_disabled_goals
 from .intelligence import ensure_behaviour_defaults
 from .exhaust_reference import NEIGHBOUR_REFERENCE_REASON, REFERENCE_UNIT_REASON
@@ -61,6 +61,7 @@ from .measurement_frame import build_measurement_frame, state_reported_at
 from .model import absolute_humidity, co2_release_ppm
 from .outdoor_air import outdoor_pm25_blocked
 from .robustness import finite_float
+from .room_recommendation import reference_kind
 from .sun_exposure import (
     DEFAULT_SHADE_FORECAST_MAX_C,
     DEFAULT_SHADE_LEAD_MIN,
@@ -463,6 +464,8 @@ class RoomEvaluationMixin:
             "air_purifier": cfg.get(CONF_ROOM_AIR_PURIFIER),
         }
         results[key]["reference_path"] = self.__dict__.get("_reference_paths", {}).get(str(key), "default")
+        # origin of the reference air actually used; "reference" when it cannot be named reliably
+        results[key]["reference_kind"] = reference_kind(results[key]["reference_path"], cfg.get(CONF_ROOM_REFERENCE_TEMPERATURE))
         results[key]["air_exchange"] = self.__dict__.get("_air_exchange", {}).get(key)  # 0.26.5.4: display only
         if results[key]["reference_path"] == "neighbour_room" and isinstance(results[key].get("recommendation_reasons"), list):
             results[key]["recommendation_reasons"].append(NEIGHBOUR_REFERENCE_REASON)
@@ -556,6 +559,10 @@ class RoomEvaluationMixin:
             "contact_reference_humidities": dict(cfg.get(CONF_CONTACT_REFERENCE_HUMIDITIES, {})),
             "moisture_sources": list(cfg.get(CONF_ROOM_MOISTURE_SOURCES, [])),
             "window_orientation": cfg.get(CONF_ROOM_WINDOW_ORIENTATION, ORIENTATION_UNKNOWN),
+            # 1.0.1: a running dehumidifier or exhaust fan is shown in a monitor-only room as well (the same device checks
+            # as a calculated room; display only – no recommendation, control or learning reads them here)
+            "dehumidifier_running": self._dehumidifier_running(cfg),
+            "configured_actuators": {"mechanical_exhaust_active": _entity_active(self.hass, cfg.get(CONF_ROOM_EXHAUST_FAN))},
         }
         return changed, ventilation_group  # was: continue (next room)
 

@@ -7,13 +7,15 @@ from typing import Any, Callable
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import MATCH_ALL, PERCENTAGE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .climate_sources import entity_ids
 from .dashboard_live import LIVE_API
 from .dashboard_transport import DETAILS_API, hold_source_details, stable_room_payload
 from .opening_strategy import HOUSE_ALIGNED_STATES
 from .publish_filter import quantized, with_deadband
-from .const import VERSION
+from .const import CONF_ROOM_TEMPERATURE, DOMAIN, VERSION
 from .room_devices import add_entities_by_room
 from .entity import FreshAirIQEntity
 from .runtime import get_runtime_coordinator
@@ -274,6 +276,8 @@ class RoomSensor(FreshAirIQEntity, SensorEntity):
             room = self.coordinator.data.get("rooms", {}).get(self.room_key)
             if room:
                 payload, self._held_source = hold_source_details(stable_room_payload(room), getattr(self, "_held_source", None))
+                if isinstance(payload, dict):
+                    payload = {**payload, **self._history_entity_ids()}
                 attributes = {
                     # 0.26.5.3: without per-cycle counters (report times instead)
                     "freshairiq_room_payload": payload,
@@ -289,6 +293,24 @@ class RoomSensor(FreshAirIQEntity, SensorEntity):
                 )
                 return attributes
         return None
+
+    def _history_entity_ids(self) -> dict[str, str | None]:
+        """1.0.1: entities whose history matches the room's values, for third-party cards.
+
+        Only a single temperature source has a history of its own; an aggregated
+        temperature has none. Both stay local to this entity's attributes.
+        """
+        cfg = next((r for r in self._entry.data.get("rooms", []) if r.get("key") == self.room_key), {})
+        temperatures = entity_ids(cfg.get(CONF_ROOM_TEMPERATURE))
+        registry = er.async_get(self.hass)
+        known = len(temperatures) == 1 and (self.hass.states.get(temperatures[0]) is not None or registry.async_get(temperatures[0]) is not None)
+        temperature = temperatures[0] if known else None
+        humidity = registry.async_get_entity_id("sensor", DOMAIN, f"{self._entry.entry_id}_{self.room_key}_absolute_humidity")
+        entry = registry.async_get(humidity) if humidity else None
+        return {
+            "temperature_entity_id": temperature,
+            "absolute_humidity_entity_id": entry.entity_id if entry is not None and not entry.disabled else None,
+        }
 
     @property
     def available(self) -> bool:

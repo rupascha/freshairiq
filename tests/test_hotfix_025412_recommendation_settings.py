@@ -9,10 +9,16 @@ CARD = (COMP / "frontend/freshairiq-card.js").read_text(encoding="utf-8")
 
 
 def test_recommendation_affecting_settings_are_grouped_together():
+    # 1.1.0: airing & closing holds the house standard, profile, threshold, goals and forecast; air quality and cross ventilation
+    # have their own menu, the advanced model values are a main menu entry
     start = FLOW.index("async def async_step_ventilation_settings")
-    block = FLOW[start:FLOW.index("async def async_step_notification_energy_settings", start)]
-    for step in ("profile", "forecast", "air_quality", "cross_ventilation", "recommendation_priorities", "threshold", "model"):
+    block = FLOW[start:FLOW.index("async def async_step_air_quality_settings", start)]
+    for step in ("closing", "profile", "forecast", "recommendation_priorities", "threshold"):
         assert f'"{step}"' in block
+    air = FLOW[FLOW.index("async def async_step_air_quality_settings"):FLOW.index("async def async_step_devices_settings")]
+    for step in ("air_quality", "cross_ventilation", "open_connections"):
+        assert f'"{step}"' in air
+    assert '"model", "finish"' in FLOW
 
 
 def test_priorities_are_one_complete_ranked_form():
@@ -26,8 +32,8 @@ def test_priorities_are_one_complete_ranked_form():
 def test_priority_ui_and_recommendations_copy_is_localized_de_en():
     de = json.loads((COMP / "translations/de.json").read_text(encoding="utf-8"))
     en = json.loads((COMP / "translations/en.json").read_text(encoding="utf-8"))
-    assert de["options"]["step"]["ventilation_settings"]["title"] == "Empfehlungen"
-    assert en["options"]["step"]["ventilation_settings"]["title"] == "Recommendations"
+    assert de["options"]["step"]["init"]["menu_options"]["ventilation_settings"] == "Lüften & Schließen"
+    assert en["options"]["step"]["init"]["menu_options"]["ventilation_settings"] == "Airing & closing"
     for lang in (de, en):
         step = lang["options"]["step"]["recommendation_priority_order"]
         assert all(f"goal_priority_{i}" in step["data"] for i in range(1, 4))
@@ -37,7 +43,9 @@ def test_priority_ui_and_recommendations_copy_is_localized_de_en():
 
 def test_support_diagnostics_path_is_single_and_correct():
     assert "Energie & Daten → Diagnose-Freigabe" not in CARD
-    assert CARD.count("Daten & Lernen → Diagnose-Freigabe") >= 1
+    # 1.0.1: the support window no longer repeats the automatic upload setting below the feedback; it stays where it is set
+    assert "Daten & Lernen → Diagnose-Freigabe" not in CARD
+    assert "Diagnose-Freigabe" in (ROOT / "custom_components/freshairiq/translations/de.json").read_text(encoding="utf-8")
 
 
 def test_optional_room_entity_selectors_are_clearable_by_contract():

@@ -6,6 +6,8 @@
 const Q = new URL(import.meta.url).search;
 const V = await import(new URL(`./freshairiq-house-view.js${Q}`, import.meta.url).href);
 const W = await import(new URL(`./freshairiq-house-weather.js${Q}`, import.meta.url).href);
+const CD = await import(new URL(`./freshairiq-card-data.js${Q}`, import.meta.url).href);   // 1.0.1 (#37): the mould protection, as on the dashboard
+export const mouldView = CD.mouldView;
 
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const num = v => (v == null || v === "" || typeof v === "boolean" ? NaN : Number(v));
@@ -37,7 +39,7 @@ export const TXT = {
     sec_why: "Warum?", sec_climate: "Raumklima", sec_wall: "Wand & Schimmel", sec_forecast: "Feuchte & Prognose", sec_air: "Luftaustausch", sec_source: "Feuchtequelle",
     sec_fan: "Ablüfter", sec_learning: "Lernen", sec_openings: "Fenster & Türen", sec_model: "Raummodell", sec_extra: "Zusatzsensoren (ohne Einfluss auf die Lüftung)",
     temp: "Temperatur", target: "Ziel", rh: "Raumluftfeuchte", ah: "Absolute Feuchte", water: "Wasser in der Luft", co2: "CO₂", surface: "Oberflächenfeuchte (Wand)",
-    mould: "Schimmelrisiko", src_mold: "aus dem Schimmel-Indikator", src_est: "geschätzt aus der Wandtemperatur", horizon: "In {m} Minuten",
+    mould: "Schimmelrisiko", src_mold: "aus dem Schimmel-Indikator", src_est: "geschätzt aus der Wandtemperatur", src_wall: "aus gemessener Wandtemperatur", src_ext: "vom Oberflächen-Sensor", horizon: "In {m} Minuten",
     potential: "Realistisch entfernbar", so_far: "Bisher entfernt", left: "Restzeit", exchanged: "Luft ausgetauscht", to95: "bis 95 %", passive: "Passive Lüftung (geschätzt)",
     rate: "Lernrate", samples: "Lernproben", status: "Stand", last_learn: "Letzte Lernmessung", success: "Erfolgsquote", volume: "Volumen", floor: "Etage", quality: "Datenqualität",
     q_ok: "in Ordnung", q_bad: "eingeschränkt", min: "min", not_measured: "nicht gemessen", estimate: "Schätzung", delay: "Verzögerung", s: "s", none: "Keine Kontakte zugeordnet.",
@@ -66,7 +68,7 @@ export const TXT = {
     sec_why: "Why?", sec_climate: "Room climate", sec_wall: "Wall & mould", sec_forecast: "Moisture & forecast", sec_air: "Air exchange", sec_source: "Moisture source",
     sec_fan: "Exhaust fan", sec_learning: "Learning", sec_openings: "Windows & doors", sec_model: "Room model", sec_extra: "Extra sensors (no influence on the airing)",
     temp: "Temperature", target: "target", rh: "Room air humidity", ah: "Absolute humidity", water: "Water in the air", co2: "CO₂", surface: "Surface humidity (wall)",
-    mould: "Mould risk", src_mold: "from the mould indicator", src_est: "estimated from the wall temperature", horizon: "In {m} minutes",
+    mould: "Mould risk", src_mold: "from the mould indicator", src_est: "estimated from the wall temperature", src_wall: "from the measured wall temperature", src_ext: "from the surface sensor", horizon: "In {m} minutes",
     potential: "Realistically removable", so_far: "Removed so far", left: "Time left", exchanged: "Air exchanged", to95: "to 95 %", passive: "Passive airing (estimated)",
     rate: "Learned rate", samples: "Learning samples", status: "State", last_learn: "Last learning measurement", success: "Success rate", volume: "Volume", floor: "Floor", quality: "Data quality",
     q_ok: "fine", q_bad: "limited", min: "min", not_measured: "not measured", estimate: "estimate", delay: "delay", s: "s", none: "No contacts assigned.",
@@ -124,7 +126,7 @@ export function roomsBody(c, H, layout) {
       ].join("");
       return `<button class="rrow rcard t-${tone}" data-room-open="${esc(lr.id)}" style="--tone:${color}" aria-label="${esc(`${name}, ${c._actionWord(room)}`)}">`
         + `<span class="rtop"><b>${esc(name)}</b><span class="rfloor">${c._floorName(f)}</span>${CHEVRON}</span>`
-        + `<span class="ract">${esc(c._actionWord(room))}</span><span class="rvals">${vals}</span></button>`;
+        + `<span class="ract">${esc(c._actionWord(room))}</span>${room.dehumidifier_running === true ? `<span class="rdev" data-device="dehumidifier">${esc(V.dehumLabel(lang))}</span>` : ""}<span class="rvals">${vals}</span></button>`;
     });
     if (items.length) rows.push(`<h4>${c._floorName(f)}</h4><div class="rlist">${items.join("")}</div>`);
   }
@@ -146,8 +148,9 @@ export function roomBody(c, H, layout, lr, room) {
     tile(t.water, fin(room.water_in_air_ml) ? `${Math.round(num(room.water_in_air_ml))} ml` : null),
     tile(t.co2, fin(room.co2) ? `${Math.round(num(room.co2))} ppm` : null),
   ]);
-  const src = room.surface_rh_source === "ha_mold_indicator" ? t.src_mold : fin(room.surface_rh) ? t.src_est : "";
-  const mouldWord = T[`mould_${String(room.mould_level || "").replace(/ /g, "_").toLowerCase()}`] || T.mould_short[room.mould_level] || room.mould_level;
+  const via = (room.mould_protection || {}).source || room.surface_rh_source;   // 1.0.1 (#37): the source really used
+  const src = via === "wall_sensor" ? t.src_wall : via === "ha_mold_indicator" ? t.src_mold : via === "external_sensor" ? t.src_ext : fin(room.surface_rh) ? t.src_est : "";
+  const mouldWord = room.mould_level === "Unknown" ? null : T[`mould_${String(room.mould_level || "").replace(/ /g, "_").toLowerCase()}`] || T.mould_short[room.mould_level] || room.mould_level;
   const wall = grid([
     tile(t.surface, fin(room.surface_rh) ? `${n(c, room.surface_rh, 0)} %` : null, esc(src)),
     tile(t.mould, mouldWord ? `<i class="mdot" style="background:${MOULD_DOT[room.mould_level] || "#cfe6ff"}"></i>${esc(mouldWord)}` : null, H.mouldWarning(room) ? esc(c._t("mould_warn")) : "", H.mouldWarning(room) ? "warn" : ""),
@@ -206,7 +209,7 @@ export function roomBody(c, H, layout, lr, room) {
     room.pm25_configured ? tile(t.pm25, room.pm25_available ? `${n(c, room.pm25, 1)} µg/m³` : "–") : "",
     room.illuminance_configured ? tile(t.lux, room.illuminance_available ? `${n(c, room.illuminance, 0)} lx` : "–") : "",
   ]);
-  return section(t.sec_why, why, "why-s") + section(t.sec_climate, climate) + section(t.sec_wall, wall) + section(t.sec_forecast, forecast) + section(t.sec_air, air)
+  return section(t.sec_why, why, "why-s") + section(t.sec_climate, climate) + section(t.sec_wall, `${wall}${CD.mouldProtectionHtml(room, lang, c._hass && c._hass.states)}`) + section(t.sec_forecast, forecast) + section(t.sec_air, air)
     + section(t.sec_source, source) + section(t.sec_fan, fan) + section(t.sec_learning, `${learning}${diagText}`) + section(t.sec_days.replace("{d}", hist.length), days)
     + section(t.sec_openings, contacts ? `<ul class="contacts">${contacts}</ul>` : `<p class="pmuted">${esc(t.none)}</p>`) + section(t.sec_model, model) + section(t.sec_extra, extra)
     + `<div class="pactions"><button class="small" data-room-jump="${esc(lr.id)}">⌖ ${esc(t.show_on_plan)}</button></div>`;
@@ -325,7 +328,7 @@ button.rcard.t-close,button.rcard.t-critical{box-shadow:0 0 0 1px var(--tone) in
 .rcard .chev{flex:none;width:18px;height:18px;opacity:.65}
 .rcard .ract{justify-self:start;font-weight:800;font-size:13px;padding:2px 10px;border-radius:999px;background:var(--fq-surface,rgba(2,16,36,.5));background:color-mix(in srgb,var(--tone,#7cc8f0) 30%,var(--fq-surface,rgba(2,16,36,.5)))}
 .rcard .rvals{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;font-weight:700;color:var(--fq-soft,#e6f3ff)}.rcard .rv em{font-style:normal;margin-right:3px}
-.rcard .rml{color:var(--fq-good,#bff0d3)}.rcard .rml small{font-weight:700;color:var(--fq-muted2,#a9cbe6)}.rcard .rsub{font-size:12px;opacity:.85}
+.mould-protection{display:grid;gap:4px;margin-top:8px;font-size:13px;line-height:1.4}.mould-protection .tiny{font-size:11px;font-weight:800;opacity:.75}.mould-alert{color:#ffb4ab}.mould-fallback{color:#ffd29a}.rcard .rdev{font-size:13px;font-weight:800;color:var(--fq-soft,#e6f3ff)}.rcard .rml{color:var(--fq-good,#bff0d3)}.rcard .rml small{font-weight:700;color:var(--fq-muted2,#a9cbe6)}.rcard .rsub{font-size:12px;opacity:.85}
 .mdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;box-shadow:0 0 0 1.5px var(--fq-surface,rgba(2,16,36,.5))}
 .dlg:not(.dark) button.rcard{background:rgba(255,255,255,.75);color:#0a1f38}
 .psec{display:grid;gap:8px;padding:12px 14px;border-radius:18px;background:var(--fq-surface,rgba(2,16,36,.3));border:1px solid var(--fq-line2,rgba(201,243,255,.14))}

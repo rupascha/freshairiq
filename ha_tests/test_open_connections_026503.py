@@ -15,7 +15,7 @@ FAN = "switch.luefter"
 
 
 async def _connections_page(hass, entry):
-    return await opt._open(hass, entry, "home_setup", "open_connections")
+    return await opt._open(hass, entry, "air_quality_settings", "open_connections")
 
 
 async def test_open_connections_are_set_symmetric_and_can_be_removed(hass) -> None:
@@ -50,7 +50,7 @@ async def test_back_and_too_few_rooms(hass) -> None:
     form = await opt._submit(hass, form, {"wizard_back": True, "connected_rooms": ["bad"]})
     assert form["step_id"] == "open_connections" and OPTION not in entry.options
     menu = await opt._submit(hass, form, {"wizard_back": True})
-    assert menu["type"] is FlowResultType.MENU and menu["step_id"] == "home_setup"
+    assert menu["type"] is FlowResultType.MENU and menu["step_id"] == "air_quality_settings"
     flow = opt._flow(hass, menu)
     flow._selected_room_key = "weg"
     assert (await flow.async_step_open_connection_rooms())["step_id"] == "open_connections"
@@ -59,7 +59,7 @@ async def test_back_and_too_few_rooms(hass) -> None:
     single = MockConfigEntry(domain=DOMAIN, data={"rooms": [opt._room("Flur", key="flur")], "levels": ["EG"]}, options={})
     single.add_to_hass(hass)
     menu = await _connections_page(hass, single)
-    assert menu["type"] is FlowResultType.MENU and menu["step_id"] == "home_setup"
+    assert menu["type"] is FlowResultType.MENU and menu["step_id"] == "air_quality_settings"
 
 
 def _fan_room(key: str) -> dict:

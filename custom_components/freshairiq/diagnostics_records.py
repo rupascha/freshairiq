@@ -31,6 +31,7 @@ from .diagnostics_privacy import (
     _three_state_learning_diagnostic,
 )
 from .support_incident import build_support_incident
+from .surface_source import compact_summary as mould_compact, diagnostic_summary as mould_diagnostics
 
 
 class DiagnosticsRecordsMixin:
@@ -347,6 +348,8 @@ class DiagnosticsRecordsMixin:
             room["surface_rh_source"] = str(raw.get("surface_rh_source") or "internal_estimate")
             if raw.get("surface_rh_source_issue"):
                 room["surface_rh_source_issue"] = str(raw["surface_rh_source_issue"])
+            if isinstance(raw.get("mould_protection"), dict):   # 1.0.1 (#37): the mould protection result really used
+                room["mould_protection"] = mould_diagnostics(raw["mould_protection"])
             room.setdefault("key", str(key))
             # Do not export entity-id keyed orientation maps. Direction values
             # are enough for model analysis and keep the trace anonymous.
@@ -468,6 +471,9 @@ class DiagnosticsRecordsMixin:
                 continue
             room = _pick(raw, _TREND_ROOM_KEYS)
             room.setdefault("key", str(key))
+            mould = mould_compact(raw.get("mould_protection"))   # 1.1.0: the mould result really used, compact
+            if mould is not None:
+                room["mould"] = mould
             rooms.append(room)
         recommendation = data.get("intelligent_recommendation") or {}
         runtime = _runtime_environment_snapshot()
@@ -523,6 +529,9 @@ class DiagnosticsRecordsMixin:
         rooms = []
         for raw in record.get("rooms") or []:
             room = _pick(raw, _TREND_ROOM_KEYS)
+            mould = mould_compact(raw.get("mould_protection")) if isinstance(raw, dict) else None
+            if mould is not None:
+                room["mould"] = mould
             rooms.append(room)
         decision = record.get("decision") or {}
         compacted = {

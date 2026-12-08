@@ -10,7 +10,7 @@ CARD = card_text()
 
 
 def test_thermostat_is_optional_in_all_native_room_schemas():
-    for function, end in (("def _room_schema", "def _room_section_schema"), ("def _room_section_schema", "def _contact_reference_field")):
+    for function, end in (("def _room_schema", "def _flatten_sections"), ("def _room_sections", "# 1.1.0: the room pages")):
         block = FLOW[FLOW.index(function):FLOW.index(end, FLOW.index(function))]
         assert "_optional(CONF_ROOM_CLIMATE" in block
         assert "vol.Required(CONF_ROOM_CLIMATE" not in block
