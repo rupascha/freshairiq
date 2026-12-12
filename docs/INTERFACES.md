@@ -124,11 +124,11 @@ bei einem älteren Payload keine erfundene Restzeit und die bisherige zielbegren
 | `GET /v1/status?batch_id=…` | Hub 0.3.3.99 | optional: `batch` mit `batch_id`, `status`, `received_chunks`, `chunk_count`, `complete` nur für einen Batch der angemeldeten Installation (sonst `null`); ohne Inhalte |
 | `X-FreshAirIQ-Batch-ID` | Chunk-Upload | ein neuer Batch sichert sich vor dem Lesen des Bodys einen Analyseplatz; voll: 429 `analysis_queue_full` (mit späterem `slot` bzw. `Retry-After`); Body und Header müssen denselben Batch nennen (sonst 409); Batch einer anderen Installation: 409 `batch_foreign` |
 | `X-FreshAirIQ-Slot-ID` | Chunk-Upload | Termin der automatischen Diagnose; ohne Header (ältere Clients, manueller Versand) gilt nur die Lastgrenze. 409 `slot_unknown`/`slot_expired`, 429 `hub_busy` mit späterem `slot` oder `Retry-After` |
-| Store `upload_request_id`, `upload_slot`, `open_batch` (`batch_id`, `chunk_ids`, `acked`), `consecutive_failures`, `next_retry_at`, `upload_settled_at` | Integration | offene automatische Übertragung, Termin, Fehlversuche (Erstversuch und höchstens zwei Wiederholungen im Abstand von 60 Minuten, Frist in UTC; danach wird das Paket still verworfen und der Versand gilt als abgeschlossen); Cursor und Erfolg erst nach `complete: true` des Hubs für dieselbe `batch_id` |
+| Store `upload_request_id`, `upload_slot`, `open_batch` (`batch_id`, `chunk_ids`, `acked`), `consecutive_failures`, `next_retry_at`, `upload_settled_at` | Integration | offene automatische Übertragung, Termin, Fehlversuche (Erstversuch und höchstens zwei Wiederholungen im Abstand von 60 Minuten, Frist in UTC; danach endet der Versand still – seit 1.1.1 ohne Datensätze zu verwerfen, siehe unten); Cursor und Erfolg erst nach `complete: true` des Hubs für dieselbe `batch_id` |
 | Store `freshairiq.diagnostics_open_batch.<entry_id>` | Integration | Chunks des offenen Batches; nach einem Neustart wird derselbe Batch vervollständigt |
 | Status `next_scheduled_upload`, `next_upload_slot`, `upload_slot_valid_until`, `upload_pending`, `open_transmission`, `last_dropped_upload` | `diagnostics_upload` | additiv; Karten zeigen den nächsten Termin |
-| Store `daily_schedule` (`schedule_id`, `daily_minute_utc`, `next_upload_at`), `upload_attempt` (`number`, `at`), `dropped_record_cursor` | Integration | Tageszuteilung des Hubs (in UTC geplant; der tägliche Versand startet erst, wenn sie gespeichert ist; eine verpasste Zeit wird nicht nachgeholt); Versuch vor jedem Netzwerkversuch gespeichert (auch einer nötigen Registrierung); Fortschritt eines verworfenen Pakets, dessen Datensätze nicht erneut gesendet werden |
-| Store `package_bound_at`; Raum-Speicher `dehumidifier_run_at` | Integration | Zeit des ersten Versuchs eines noch nicht gebauten Pakets (Datensatzgrenze beim Verwerfen); letzte Start-/Endzeit eines Entfeuchterlaufs (Zuordnung zum physischen Öffnen) |
+| Store `daily_schedule` (`schedule_id`, `daily_minute_utc`, `next_upload_at`), `upload_attempt` (`number`, `at`), `dropped_record_cursor` | Integration | Tageszuteilung des Hubs (in UTC geplant; der tägliche Versand startet erst, wenn sie gespeichert ist; eine verpasste Zeit wird nicht nachgeholt); Versuch vor jedem Netzwerkversuch gespeichert (auch einer nötigen Registrierung); `dropped_record_cursor` nur bis 1.1.0 (Grenze eines verworfenen Pakets; ab 1.1.1 migriert, keine Empfangsbestätigung) |
+| Store `package_bound_at` (bis 1.1.0); Raum-Speicher `dehumidifier_run_at` | Integration | Zeit des ersten Versuchs eines noch nicht gebauten Pakets (Datensatzgrenze beim Verwerfen, ab 1.1.1 entfernt); letzte Start-/Endzeit eines Entfeuchterlaufs (Zuordnung zum physischen Öffnen) |
 | Konfiguration `outdoor_temperature` | Einstellungen | eine Entity-ID (wie bisher) oder eine Liste; Mittelwert gültiger Werte in °C |
 | `sessionStorage` `freshairiq-feedback:<user>:<entry>` | Karte, Hauskarte | Feedback-Entwurf (`type`, `texts` je Typ) für die Browser-Sitzung |
 | Status `daily_upload_time` | `diagnostics_upload` | additiv; zugeteilte Tageszeit in der Ortszeit von Home Assistant (HH:MM), nur im Modus „Täglich“ |
@@ -138,3 +138,91 @@ bei einem älteren Payload keine erfundene Restzeit und die bisherige zielbegren
 | `POST /api/freshairiq/support-diagnostics`, `POST /api/freshairiq/feedback/{entry_id}` | Integration | nur Home-Assistant-Administratoren (sonst 403, ohne Benutzer 401); Supportpaket mit `build_analysis_export()` redigiert |
 
 Gegenstück: Diagnostics Hub 0.3.3.99 (vorher 0.3.3.98; `UPLOAD_MAX_PARALLEL` gilt für alle API-Prozesse; ohne Termin-Endpunkt antwortet ein älterer Hub 404, die Integration lädt dann wie bisher).
+
+## v1.1.1 – Vollständiger Diagnosetransport, Messqualitätsvertrag, D7 (additiv; Diagnose-Schema 15, Upload-Schema 2)
+
+Automatischer Versand und manueller Export sind getrennt: Der manuelle Export (Browser) bleibt auf 24 MiB / 120000
+Datensätze begrenzt; seine Statistik (Metadaten) wird weiter jedem Batch mitgegeben. Die Datensätze eines Batches wählt
+der automatische Versand dagegen aus den Tagesdateien nach der bestätigten lokalen Position (Schreibreihenfolge: Tagesdatei,
+dann Zeile; gestreamt, je Batch höchstens 24 MiB bzw. 120000 Datensätze, je regulärem Versand höchstens 8 Batches mit je
+eigenem Upload-Termin). Position und Hub-Cursor rücken nur mit einem Batch vor, den der Hub als `complete: true` meldet
+(empfangen und geprüft; das bedeutet nicht, dass die Analyse abgeschlossen ist).
+
+Lokale Position (Hotfix 1.1.1, nur im Store, nie im Wire-Vertrag): `transport_progress` je vorhandener Tagesdatei
+`{"bytes", "tail", "tail_len"}` – Byte-Offset nach der letzten bestätigten Zeile, verankert durch deren SHA-256-Präfix und
+Länge. Kein Zeitstempel entscheidet mehr über „bestätigt“: Datensätze mit gleichem Zeitstempel, nachträglich mit älterer
+Zeit geschriebene Datensätze und Zeitzonenwechsel gehen nicht verloren. Eine umgeschriebene Datei (Kompaktierung,
+Reparatur) wird über die Ankerzeile wiedergefunden, fehlt sie, wird die Datei erneut gelesen (der Hub dedupliziert).
+Einträge entfallen mit ihrer Datei; Umfang höchstens eine Zeile je aufbewahrter Tagesdatei. Der offene Batch trägt die
+Position nach ihm (`open_batch.progress_after`); sie wird erst nach `complete: true` übernommen. Der Hub-Cursor
+(`cursor_before`/`cursor_after` = `record_cursor(records[-1])`, Chunk-Kette, Transport-ID aus dem bereinigten Inhalt)
+bleibt unverändert; die Chunks wählen nicht ein zweites Mal nach seiner Zeit.
+
+| Feld / Endpunkt | Ort | Bedeutung |
+|---|---|---|
+| `metadata.transport.completeness` | Chunk-Metadaten | `contract_version` 1; `selection` `cursor`; `batch_records`, `batch_sessions`; `unconfirmed_records`, `unconfirmed_sessions`, `unconfirmed_bytes` (dieser Batch und der Rest, Bytes der JSONL-Zeilen); `remaining_after_batch`; `backlog_complete_in_batch`; `read_errors`; `failed_cycles` (beendete Versände seit der letzten Zustellung); `known_gaps` (höchstens 20); nur bestimmbare Werte: `confirmed_until` (Zeit des Hub-Cursors, also des zuletzt bestätigten Datensatzes in Schreibreihenfolge – kein Zeitpunkt, bis zu dem alles bestätigt ist), `oldest_available_at`, `oldest_unconfirmed_at`, `backlog_age_seconds` fehlen, wenn unbekannt (nie `null` als Ersatz). Hotfix: `not_consented_records` entfällt (keine Angabe über Daten eines Zeitraums ohne Einwilligung) |
+| `known_gaps[].cause` | Chunk-Metadaten | `retention_rotation`, `storage_limit` (lokal entfernt, nie bestätigt; mit `unconfirmed_records`/`unconfirmed_sessions`, `day`, `from`, `until`, ggf. `compacted`), `corrupted_records`, `transfer_failed` (Rückstand, kein Verlust; `cycles`), `server_rejected` (vom Hub dauerhaft abgelehnt; `code`, `records`, `sessions`), `oversized_record` (allein größer als ein Chunk), `historical_cursor_gap` (`status` `resent`, `recovering`, `recovered_bounded`), `no_consent` (Zeitraum ohne Einwilligung, wird nie nachgesendet), `not_running` / `recording_interrupted` (über 60 Minuten ohne Datensatz innerhalb des Batches; `not_running`, wenn danach ein Start-Basisdatensatz folgt); reserviert: `export_limit`, `no_observation_basis` |
+| `metadata.transport.full_retained_history` | Chunk-Metadaten | `true` nur noch, wenn der Batch den gesamten unbestätigten Rückstand enthält; ein begrenzter Batch weist sich nicht mehr als vollständige 30-Tage-Historie aus |
+| `metadata.field_test.observation.truncation_causes` | Export, Chunk-Metadaten | Liste: `export_byte_limit`, `export_record_limit`, `corrupted_records`, `retention_rotation`, `storage_limit` (Entfernungen der letzten 30 Tage); beschreibt das Exportfenster, nicht die Hub-Historie |
+| `metadata.test_dossier.retention_7d` | Export, Chunk-Metadaten | `contract_version` 2 (Hotfix; 1 meldete ein abgelaufenes Fenster ohne Aktivität fälschlich als beobachtet), `eligible`, `observed`, `observation_complete`, `status`; mit Kohorte zusätzlich `cohort_kind` (`new_installation`, `existing_installation`), `cohort_started_at`, `window_start_at`, `window_end_at` (UTC). D7 = Aktivität (ein Analysezyklus der Integration, kein Upload) zwischen 168 und unter 192 Stunden nach Kohortenbeginn. Status: `not_measured` (keine Kohorte), `not_measurable_yet` (vor dem Fenster), `in_window` (Fenster läuft), `retained` (Aktivität im Fenster: `observed`/`observation_complete`/`retained` `true`), `not_retained` (nur mit Nachweis für das ganze Fenster: Entladen der Integration vor Fensterbeginn und nächste Aktivität erst nach Fensterende; `retained` `false`, `observation_basis` `unloaded_through_window`), `insufficient_observation` (Fenster abgelaufen ohne Nachweis – Ausfall, Neustart, fehlende Evidenz – oder Fenster in einem Zeitraum ohne Einwilligung; `observed`/`observation_complete` `false`, kein `retained`, `reason` `no_observation_basis` bzw. `no_consent`). Evidenz von Vertrag 1 bleibt gültig: eine positive D7 bleibt `retained`, ein abgelaufenes Fenster ohne Aktivität wird `insufficient_observation`. `beta_funnel.retained_7d_signal` und Folgequoten bleiben unverändert |
+| `metadata.test_dossier.measurement_contracts` | Export, Chunk-Metadaten | abgeschlossene Sessions des Exportfensters: `sessions`, `by_contract` (`"1"`, `"unknown"` für Sessions ohne Vertrag), `gate_passed`, `gate_failed` |
+| `completed_sessions[].measurement_contract_version` | Diagnose-Record, Lüftungsprotokoll | 1 = mindestens zwei echte Wertänderungen (Temperatur, Feuchte oder beides) des stärksten verfügbaren logischen Klimasensors zwischen physischem Öffnen und erkanntem Schließen, nie über Sensoren addiert, getrennte Abschlussmessung. Fehlt bei älteren Sessions (= unbekannt, wird nicht nachträglich gesetzt) |
+| `completed_sessions[].measurement_gate_kind` | dto. | `value_changes_strongest_logical_sensor` oder `stored_session_counters` (Session aus einem Speicher ohne Wertverfolgung je Sensor) |
+| `completed_sessions[].measurement_evidence` | dto. | `required_value_changes`, `gate_relevant_changes`, `temperature_changes`, `humidity_changes`, `gate_passed`, `final_measurement`, `final_temperature_feedback`, `final_humidity_feedback`; wenn bekannt `logical_climate_sensors`, `available_climate_sensors`, `sensor_reports` (alle Berichte der Lüftung), `gate_sensor_reports`, `unchanged_reports` (Berichte ohne Wertänderung des Gate-Sensors); keine Entity-IDs |
+| `completed_sessions[].learning_exclusion_reasons` | dto. | `contract_version` 1; Listen je Verwendung `physical_learning`, `opening_learning`, `forecast_calibration`, `forecast_validation`, `moisture_measurement` mit `measurement_no_changes`, `measurement_too_few_changes`, `final_measurement_missing`, `historical_evidence_incomplete`, `cover_protection`, `moisture_source_active`, `reference_conditions_unsuitable`, `dehumidifier_active`, `learning_reset_during_session`, `learning_model_rejected`, `opening_mode_quarantined`, `prediction_not_comparable`, `outcome_not_learned`, `no_forecast`, `measurement_invalid`; bestehende Freitexte bleiben |
+| `support_incident.sensor_diagnosis` | Diagnose-Record | `schema_version` 1, `state` (`startup_initialization`, `sensor_recovery`, `persistent`), `issue_kinds`, `sensor_recovery_active`, `required_sources_unavailable`, `outdoor_data_quality`; nicht Teil des Fingerprints. Während der Sensor-Recovery-Schonzeit (90 s, danach zwei gültige Zyklen) entsteht kein `FAIQ-SENSOR-DATA-001`-Incident; Code, Fingerprint und Replay-Snapshot sonst unverändert |
+| Store `open_batch` + `kind`, `more`, `cycle`, `omitted`, `progress_after`; `transport_contract_version`, `transport_progress`, `transport_gaps`, `transport_failed_cycles`, `transport_completeness`, `transport_recovery` (`ranges`, `progress`, `cursor`; bisher `from`/`until`/`cursor`, weiter gelesen), `transport_suspects`, `transport_rejection_systemic`, `upload_continuation`, `automatic_reporting_since`, `reporting_on_at`, `reporting_paused_at`, `consent_gaps` | Integration | nach dem dritten Fehlversuch endet der Versand; der offene Batch bleibt und wird im nächsten regulären Versand erst mit `GET /v1/status` geprüft (`complete`: zugestellt, nichts erneut gesendet; `null`: alle Chunks erneut; `receiving`: ab dem bestätigten Stand; `error`: neu gebaut). Vom Hub mit 400/413/422 abgelehnte Datensätze werden einmal zurückgehalten; lehnt der Hub auch den Batch ohne sie ab, ist es kein Datensatzproblem und es wird nichts verworfen |
+| Status `transport_completeness` | `diagnostics_upload` | additiv; letzter Vertragsstand ohne `known_gaps` |
+| `record_removals.json`, `retention_7d.json` | `.storage/freshairiq_diagnostics` | Entfernungen (höchstens 64) und D7-Evidenz (Kohortenbeginn, erste Aktivität im Fenster; Hotfix: `stopped_at` beim Entladen der Integration vor einem offenen Fenster, entfällt mit der nächsten Aktivität davor; `d7_absence` `{stopped_at, resumed_at}`). Kein Dauer-Monitoring, keine Sensorabfrage |
+
+Speicher: 30 Tage, höchstens 200 MiB JSONL (bisher 100 MiB). Mit aktivem automatischem Versand entfernt die
+Größengrenze zuerst vollständig bestätigte Tage (nach lokaler Position, nicht nach Zeitstempel), dann Routine-`idle_sample`-Zeilen
+noch nicht vollständig bestätigter Tage (die Ankerzeile der Position bleibt), zuletzt diese Tage (der aktive Tag nie); jede
+Entfernung steht in `record_removals.json`, unbestätigt gezählt nur Zeilen hinter der Position und außerhalb eines Zeitraums
+ohne Einwilligung. Ohne automatischen Versand wie bisher die ältesten Tage.
+
+Einwilligungszeitraum (Hotfix): `automatic_reporting_since` hält fest, dass automatisches Melden schon einmal aktiv war
+(erste Einwilligung: die vorher aufgezeichnete Historie geht mit dem ersten Versand; danach gilt jede Abschaltung als
+Widerruf). Das Abschalten beginnt `reporting_paused_at` unabhängig davon, ob je ein Versand gelang – bei einer
+Optionsänderung zu diesem Zeitpunkt, sonst (Neustart, verlorene Speicherung) zum letzten Zeitpunkt, an dem Melden sicher
+aktiv war (`reporting_on_at`, wird nur mit ohnehin anfallenden Speicherungen geschrieben; Heartbeat), nie später. Das
+Wiedereinschalten schließt den Zeitraum in `consent_gaps` (höchstens 64; mehr werden mit dem Zwischenraum vereinigt,
+nie verkürzt; Zeiträume älter als die Aufbewahrung plus zwei Tage gehen in einen führenden Zeitraum ab 1970 auf). Kein
+automatischer Batch, Wiederherstellungs-Batch oder Neubau enthält Datensätze dieser Zeiträume; auch die Fenster-Statistik,
+die Benachrichtigungsversuche, `oldest_available_at` und D7 der Batch-Metadaten lassen sie aus. Ein offener Batch
+eines manuellen Versands während der Abschaltung wird beim Wiedereinschalten verworfen und neu gebaut; ein laufender
+automatischer Versand sendet nach dem Abschalten keinen weiteren Chunk. Ein ausdrücklich ausgelöster manueller Versand
+bleibt auch bei abgeschaltetem Melden möglich. Stores ohne diesen Verlauf, abgeschaltet nach einer Teilnahme: Pause ab
+dem letzten Heartbeat, sonst ab `diagnostics_first_seen_at`.
+
+Migration (einmalig, auch bei gleicher Version 1.1.1, über `transport_contract_version`): `dropped_record_cursor` und
+`dropped_record_bound_at` gelten nicht als Empfang; die Datensätze nach dem letzten bestätigten Cursor werden erneut
+gewählt. Hat eine spätere Zustellung den Cursor schon über eine Verwerfung gehoben (`upload_settled_at` vor dem
+Cursor), liefert ein begrenzter Wiederherstellungs-Batch die noch lokalen Datensätze eines Versandintervalls vor der
+Verwerfung (27 h, wöchentlich 7 Tage + 3 h; `cursor_before.record_id` = `recovery`; bewegt den Cursor nicht). Ältere
+Verwerfungen sind nicht rekonstruierbar; bereits bestätigte Datensätze können in diesem Fenster ein zweites Mal ankommen.
+
+Migration der lokalen Position (Hotfix, einmalig je Store ohne `transport_progress`, unabhängig von der Version): ein
+noch offener Batch wird zuerst mit dem Hub abgeglichen und abgeschlossen. Danach gelten Tagesdateien vor dem Cursor-Tag
+minus einem Tag als bestätigt; ab dort endet die Position vor dem ersten Datensatz (Schreibreihenfolge), der nicht vor
+der Cursor-Zeit liegt – dieser, Datensätze gleicher Zeit und alles danach Geschriebene (auch mit älterer Zeit) gehen
+erneut. Datensätze davor, die der Zeitstempel-Cursor übergangen haben kann (gleiche Zeit wie ein Nachbar in den letzten
+acht Zeilen, oder älter als ein zuvor geschriebener), werden als begrenzte Wiederherstellung gesendet (höchstens 20
+Zeitbereiche, bei Sessions ab Beginn minus 10 Minuten, damit die Kurve vollständig ist; `historical_cursor_gap`
+`recovering` → `recovered_bounded`). Nicht rekonstruierbar: bereits lokal entfernte Datensätze sowie übergangene
+Routine-Zeilen mit gleichem Zeitstempel weiter auseinander als acht Zeilen.
+
+Deduplizierung im Hub 1.0.0 (unverändert): Lüftungsdatensätze über `sample_id` = Hash(Installation, `event_id`) –
+eine Session kommt nie doppelt; Chunks über `chunk_id`; Batch-Berichte und Befund-Vorkommen zählen je Batch (mehrere
+Batches eines Versands erzeugen mehrere Berichte).
+
+### Noch offene Hub-/Diagnostics-HA-Erweiterung (nicht Teil dieser Version)
+
+| Bereich | Feldpfad | Erweiterung |
+|---|---|---|
+| Transportvollständigkeit | `batch.metadata_json → transport.completeness` | Hub liest den Vertrag (`contract_version` 1) je Installation (neuester Batch), zeigt Rückstand, Alter und `known_gaps`; unbekannte Felder fehlen (kein `null`) |
+| Messqualitätsvertrag | `completed_sessions[].measurement_contract_version` | `store/lifecycle.py` setzt `measurement_contract` aus der Session statt fest `unknown`; ohne Feld bleibt `unknown` |
+| D7 | `test_dossier.retention_7d` | `store/field_metrics.py`: `retention_7d.measured` aus `observation_complete` (`contract_version` 2; `insufficient_observation` zählt nicht als gemessen), getrennt nach `cohort_kind`; ohne Feld weiter `measured: false` |
+| Lüftungsevidenz über Batches | `ventilation_samples.curve` | `_previous_records` nutzt nur den unmittelbar vorherigen Batch; eine Session, die drei Batches überspannt, verliert den Kurvenanfang. Erweiterung: Kurvenpunkte aus allen Batches bis `started_at − 10 min` |
+| Endgültige Speicherung | – | eine Bestätigung „analysiert/als Lüftungsdatensatz gespeichert“ bietet der Hub nicht an; `complete` bestätigt Empfang und Prüfung |
+| Diagnostics HA | `diagnostics_upload.transport_completeness` | optionale Anzeige des Rückstands; ohne Erweiterung unverändert |

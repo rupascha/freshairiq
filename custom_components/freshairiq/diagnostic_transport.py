@@ -695,7 +695,6 @@ _CHUNK_NAMES = frozenset({
     "build_analysis_export",
     "_build_chunk_document",
     "build_upload_chunks",
-    "cursor_until",
 })
 
 

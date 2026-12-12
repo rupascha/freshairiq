@@ -1,4 +1,4 @@
-"""Automatic diagnostics send: daily assignment and upload slot from the hub, hourly retries, dropping and revocation."""
+"""Automatic diagnostics send: daily assignment and upload slot from the hub, hourly retries, the end of a send and revocation."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -14,8 +14,6 @@ from .diagnostic_transport import (
     OUTAGE_MAX_ATTEMPTS,
     OUTAGE_RETRY_SECONDS,
     advance_schedule,
-    build_upload_chunks,
-    cursor_until,
     daily_schedule,
     effective_reporting_mode,
     first_scheduled_upload,
@@ -46,18 +44,20 @@ class TelemetrySlotsMixin:
             return False
         self._state_unreadable = False
         self._state = dict(stored) if isinstance(stored, dict) else {}
+        self._migrate_transport_state()
+        self._share_transport_state()
         return True
 
     async def _async_upload_failed(self, now: datetime, err: BaseException) -> None:
         """Hub unreachable, timeout, a refused slot or an error without a time hint: try again in 60 minutes.
 
         Each automatic diagnosis has its first attempt and at most two retries;
-        the third failed attempt ends this send silently.
+        the third failed attempt ends this send silently (its records stay).
         """
         failures = self._safe_failure_count(self._state.get("consecutive_failures")) + 1
         self._state.pop("upload_attempt", None)
         if failures >= OUTAGE_MAX_ATTEMPTS:
-            await self._async_drop_upload(now)
+            await self._async_end_cycle(now)
             return
         self._state.update({
             "consecutive_failures": failures,
@@ -66,77 +66,6 @@ class TelemetrySlotsMixin:
         })
         self._runtime_state = "error"
         await self._save_state()
-
-    async def _async_drop_upload(self, now: datetime) -> None:
-        """Discard the open package, its slot and retry; this regular send counts as finished.
-
-        The outcome of the last attempt may be unclear (a lost reply, a restart):
-        the hub is asked for the exact batch first. A batch it accepted completely
-        moves the cursor on. Otherwise no success is recorded and nothing is shown
-        to the user; the package's records are not sent again (its cursor is kept
-        apart), and the hub expires the incomplete batch with its normal clean-up.
-        """
-        opened = self._state.get("open_batch") if isinstance(self._state.get("open_batch"), dict) else {}
-        if opened.get("batch_id") and await self._async_hub_has_batch(opened["batch_id"]):
-            if opened.get("cursor_after"):
-                self._state["last_record_cursor"] = opened["cursor_after"]
-            self._state.pop("dropped_record_cursor", None)
-            self._state["last_success_at"] = now.isoformat()
-        elif opened.get("cursor_after"):
-            self._state["dropped_record_cursor"] = opened["cursor_after"]
-        elif not opened and self._state.get("package_bound_at"):
-            # every attempt failed before the package was built: its records are those up to the first attempt
-            known, bound = await self._async_package_bound(self._state["package_bound_at"])
-            if bound is not None:
-                self._state["dropped_record_cursor"] = bound
-            elif not known:
-                # without the local records the time bound stays and is applied with the next export
-                self._state["dropped_record_bound_at"] = self._state["package_bound_at"]
-        self._discard_open_upload()
-        self._state.update({
-            "upload_settled_at": now.isoformat(),
-            "last_problem_fingerprint": self._current_problem,
-            "consecutive_failures": 0,
-            "last_error_type": None,
-        })
-        self._runtime_state = "waiting"
-        await self._save_state()
-
-    async def _async_package_bound(self, until: Any) -> tuple[bool, dict[str, Any] | None]:
-        """Record boundary of a package that was never built: the last record up to its first attempt.
-
-        ``(False, None)`` when the local records could not be read.
-        """
-        try:
-            exported = await self.recorder.async_export()
-            chunks = await self._async_cpu_job(
-                build_upload_chunks, exported,
-                include_client_context=bool(self.entry.options.get("diagnostics_include_client_context", True)),
-                after_cursor=self._state.get("dropped_record_cursor") or self._state.get("last_record_cursor"),
-                max_chunk_bytes=self.max_chunk_bytes,
-            )
-        except Exception:  # noqa: BLE001 - without the records the next package starts at the last cursor
-            _LOGGER.debug("Could not determine the records of the dropped FreshAirIQ diagnostics package", exc_info=True)
-            return False, None
-        return True, cursor_until(chunks, until)
-
-    async def _async_apply_dropped_bound(self, exported: Any) -> None:
-        """Before a package is built from ``exported``: the records of a dropped package up to its time bound are
-        taken out with the same export, so a later package never contains them."""
-        until = self._state.get("dropped_record_bound_at")
-        if not until:
-            return
-        chunks = await self._async_cpu_job(
-            build_upload_chunks, exported,
-            include_client_context=bool(self.entry.options.get("diagnostics_include_client_context", True)),
-            after_cursor=self._state.get("dropped_record_cursor") or self._state.get("last_record_cursor"),
-            max_chunk_bytes=self.max_chunk_bytes,
-        )
-        bound = cursor_until(chunks, until)
-        # stored together with the new package; until then a restart applies the bound again
-        self._state.pop("dropped_record_bound_at", None)
-        if bound is not None:
-            self._state["dropped_record_cursor"] = bound
 
     async def _async_settle_lost_package(self, now: datetime, current_problem: Any) -> bool | None:
         """The stored open batch without its package file: the hub's state of that batch decides.
@@ -153,32 +82,24 @@ class TelemetrySlotsMixin:
         if loaded is not None:
             self._open_upload = loaded
             return None
-        state = await self._async_hub_batch_state(opened["batch_id"])
+        state, _batch = await self._async_hub_batch(opened["batch_id"])
         if state == "unclear":
             raise RuntimeError("hub_batch_unclear")
-        if state == "absent":
+        if state != "complete":
+            # not (or no longer completely) at the hub, or refused there: the package is built again
             self._state.pop("open_batch", None)
             self._open_upload = None
             return None
-        cursor = opened.get("cursor_after") or self._state.get("dropped_record_cursor")
-        self._discard_open_upload()
-        self._state.pop("dropped_record_cursor", None)
-        if cursor:
-            self._state["last_record_cursor"] = cursor
-        self._state.update({"last_success_at": now.isoformat(), "last_problem_fingerprint": current_problem,
-                            "consecutive_failures": 0, "next_retry_at": None, "last_error_type": None})
-        if not await self._save_state():
-            self._runtime_state = "store_failed"
-            return False
-        self._runtime_state = "sent"
-        return True
+        return await self._async_confirm_batch(now, current_problem, None)
 
-    async def _async_hub_has_batch(self, batch_id: str) -> bool:
-        """Whether the hub reports this exact batch of this installation as completely received."""
-        return await self._async_hub_batch_state(batch_id) == "complete"
+    async def _async_hub_batch(self, batch_id: str) -> tuple[str, dict[str, Any]]:
+        """The hub's state of this batch of this installation and its metadata.
 
-    async def _async_hub_batch_state(self, batch_id: str) -> str:
-        """``complete``, ``absent`` (the hub has no such batch) or ``unclear`` (no answer, incomplete, unexpected)."""
+        ``complete`` (received and verified), ``partial`` (still receiving),
+        ``rejected`` (refused after receipt), ``absent`` (the hub has no such
+        batch, also after removing an incomplete one) or ``unclear`` (no answer
+        or an unexpected one).
+        """
         try:
             token = await self._async_client_token()
             headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": f"FreshAirIQ/{VERSION}"}
@@ -188,11 +109,15 @@ class TelemetrySlotsMixin:
                 reply = await self._async_reply_json(response) if int(response.status) == 200 else {}
         except Exception:  # noqa: BLE001 - without an answer the outcome stays unclear
             _LOGGER.debug("Could not ask the hub for the FreshAirIQ diagnostics batch", exc_info=True)
-            return "unclear"
+            return "unclear", {}
         if "batch" in reply and reply["batch"] is None:
-            return "absent"
+            return "absent", {}
         batch = reply.get("batch") if isinstance(reply.get("batch"), dict) else {}
-        return "complete" if batch.get("batch_id") == batch_id and batch.get("complete") is True else "unclear"
+        if batch.get("batch_id") != batch_id:
+            return "unclear", {}
+        if batch.get("complete") is True:
+            return "complete", batch
+        return {"receiving": "partial", "error": "rejected"}.get(str(batch.get("status") or ""), "unclear"), batch
 
     def _daily_upload_local(self, now: datetime) -> str | None:
         """The assigned daily time in Home Assistant's local time (HH:MM), planned in UTC."""
@@ -316,8 +241,6 @@ class TelemetrySlotsMixin:
             return True
         failures = self._safe_failure_count(self._state.get("consecutive_failures"))
         self._state["upload_attempt"] = {"number": failures + 1, "at": _utc(now).isoformat()}
-        if self._state.get("upload_request_id") and not isinstance(self._state.get("open_batch"), dict):
-            self._state.setdefault("package_bound_at", self._state["upload_attempt"]["at"])
         if await self._save_state():
             return True
         self._state.pop("upload_attempt", None)
@@ -327,8 +250,8 @@ class TelemetrySlotsMixin:
     async def _async_settle_unconfirmed_attempt(self, now: datetime) -> bool:
         """An attempt whose outcome was never stored (restart, failed write) counts as failed.
 
-        Returns True when this ended the send (third attempt): it is dropped
-        without sending again.
+        Returns True when this ended the send (third attempt): it ends
+        without sending again; its records stay for the next regular send.
         """
         attempt = self._state.get("upload_attempt")
         if not isinstance(attempt, dict):
@@ -350,13 +273,25 @@ class TelemetrySlotsMixin:
             self._runtime_state = "backoff"
         await self._save_state()
 
-    async def _async_stop_automatic(self) -> None:
-        """Revoked consent or reporting switched off: end the open automatic send and its timer."""
+    async def _async_stop_automatic(self, now: datetime | None = None) -> None:
+        """Revoked consent or reporting switched off: end the open automatic send and its timer.
+
+        After a participation (whether or not a send ever succeeded) the time
+        without automatic reporting is noted: records of it are never sent
+        automatically, also not after a renewed consent.
+        """
         self._cancel_slot_timer()
+        # a new pause, or one of a migrated store not saved yet
+        pause = (now is not None and self._note_reporting_mode(now)) or self._state_dirty
+        self._share_transport_state()
         keys = ("upload_request_id", "upload_slot", "open_batch", "next_retry_at")
         if not any(self._state.get(key) for key in keys) and not self._safe_failure_count(self._state.get("consecutive_failures")):
+            if pause:
+                await self._save_state()
             return
         self._discard_open_upload()
+        for key in ("transport_suspects", "upload_continuation"):
+            self._state.pop(key, None)
         self._state["consecutive_failures"] = 0
         await self._save_state()
 
@@ -428,7 +363,7 @@ class TelemetrySlotsMixin:
         return False, None
 
     def _last_settled(self) -> Any:
-        """The later of the last delivery and the last send dropped after its third failed attempt."""
+        """The later of the last delivery and the last send ended after its third failed attempt."""
         moments = [(self._parse_dt(value), value) for value in (self._state.get("last_success_at"), self._state.get("upload_settled_at"))]
         moments = [(moment.timestamp(), value) for moment, value in moments if moment is not None]
         return max(moments)[1] if moments else None

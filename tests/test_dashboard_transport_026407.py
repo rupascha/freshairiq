@@ -131,3 +131,18 @@ def test_on_demand_payload_carries_the_14_day_statistics_for_a_dashboard_without
     payload = room_history_payload(rooms)["rooms"]
     assert payload["a"]["history_14d"] == rooms["a"]["history_14d"]
     assert payload["b"]["history_14d"] is None  # not known: shown as unavailable, never as zero
+
+
+def test_external_sensor_ids_stay_in_the_local_room_payload() -> None:
+    """1.1.1 (Osorkon): additive in the action sensor's room payload only; neither live channel, diagnostics nor support."""
+    sensor = (COMP / "sensor.py").read_text(encoding="utf-8")
+    assert '"external_sensor_entity_ids": self._external_sensor_entity_ids()' in sensor
+    assert '_unrecorded_attributes = frozenset({"freshairiq_room_payload"})' in sensor
+    for name in ("temperature", "humidity", "co2", "voc", "pm25", "illuminance", "wall_temperature", "surface_humidity",
+                 "reference_temperature", "reference_humidity"):
+        assert f'("{name}", (CONF_ROOM_' in sensor
+    for path in sorted(COMP.glob("*.py")):
+        if path.name != "sensor.py":
+            assert "external_sensor_entity_ids" not in path.read_text(encoding="utf-8"), path.name
+    for path in sorted((COMP / "frontend").glob("*.js")):
+        assert "external_sensor_entity_ids" not in path.read_text(encoding="utf-8"), path.name

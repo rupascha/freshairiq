@@ -11,7 +11,8 @@ import logging
 from datetime import timedelta
 from typing import Any
 
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import EVENT_CALL_SERVICE
+from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -50,6 +51,7 @@ from .actuator_control import (
     settle_removed_off,
     still_holding,
 )
+from .actuator_override import CoverOverride, cover_call
 from .const import CONF_AUTOMATION_LOCK_ENTITY, DOMAIN
 from .fan_automation import fan_restart_lock_min, fan_trace_row, settle_failed_off, starting_rooms
 from .opening_state import normalize_opening_state
@@ -57,7 +59,6 @@ from .opening_state import normalize_opening_state
 _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
 _COVER_SERVICES = {COVER_OPEN: "open_cover", COVER_CLOSE: "close_cover", "stop": "stop_cover", COVER_POSITION: "set_cover_position"}
-_SET_POSITION_FEATURE = 4
 
 
 def _fan_entities(room: dict[str, Any]) -> list[str]:
@@ -68,7 +69,7 @@ def _fan_entities(room: dict[str, Any]) -> list[str]:
 def _room_controls_fan(room: dict[str, Any]) -> bool:
     return str(room.get("exhaust_fan_control") or FAN_CONTROL_OFF) != FAN_CONTROL_OFF and bool(_fan_entities(room))
 
-class ActuatorController:
+class ActuatorController(CoverOverride):
     """Moves covers and switches exhaust fans for rooms that allow it."""
 
     def __init__(self, hass: HomeAssistant, coordinator: Any, entry: Any) -> None:
@@ -81,6 +82,9 @@ class ActuatorController:
         self._rooms: list[dict[str, Any]] = []
         self._attached_locks: list[str] = []
         self._lock = asyncio.Lock()
+        # 1.1.1: the contexts of FreshAirIQ's own cover commands, and the controlled covers with their position sense
+        self._own_contexts: dict[str, float] = {}
+        self._covers: dict[str, bool] = {}
 
     def _configured_rooms(self) -> list[dict[str, Any]]:
         return [
@@ -126,13 +130,17 @@ class ActuatorController:
             return False
         await self._async_load_store()
         watched: set[str] = set()
+        self._covers = {}
         for room in self._rooms:
             if room_controls_covers(room):
                 for cover, setup in cover_setups(room).items():
                     watched.add(cover)
                     watched.update(setup.contacts)
+                    self._covers[cover] = self._covers.get(cover, self._zero_means_open(room))
         if watched:
             self._unsubs.append(async_track_state_change_event(self.hass, sorted(watched), self._on_state_change))
+        if self._covers:
+            self._unsubs.append(self.hass.bus.async_listen(EVENT_CALL_SERVICE, self._on_cover_call, event_filter=cover_call))
         # 0.26.7.0: the lock takes effect when switched; 0.26.7.3: every source, re-attached by async_sync
         self._attached_locks = self._lock_entities()
         if self._attached_locks:
@@ -199,6 +207,8 @@ class ActuatorController:
 
     @callback
     def _on_state_change(self, event: Event) -> None:
+        if event.data.get("entity_id") in self._covers:
+            self._note_cover_move(event)
         self.hass.async_create_task(self._async_evaluate(fans=False), eager_start=True)
 
     @callback
@@ -244,21 +254,7 @@ class ActuatorController:
         return normalize_opening_state(state.state) if state is not None else "unknown"
 
     def _cover_view(self, entity_id: str, zero_means_open: bool) -> CoverView:
-        state = self.hass.states.get(entity_id)
-        if state is None:
-            return CoverView("unavailable")
-        try:
-            position = int(state.attributes["current_position"])
-        except (KeyError, TypeError, ValueError):
-            position = None
-        try:
-            features = int(state.attributes.get("supported_features") or 0)
-        except (TypeError, ValueError):
-            features = 0
-        return CoverView(
-            str(state.state), position,
-            supports_position=bool(features & _SET_POSITION_FEATURE), zero_means_open=zero_means_open,
-        )
+        return self._view_of(self.hass.states.get(entity_id), zero_means_open)
 
     async def _async_evaluate(self, *, fans: bool) -> None:
         async with self._lock:
@@ -322,7 +318,7 @@ class ActuatorController:
                 service_data: dict[str, Any] = {"entity_id": cover}
                 if command == COVER_POSITION:
                     service_data["position"] = position
-                sent = await self._async_call("cover", _COVER_SERVICES[command], service_data) and sent
+                sent = await self._async_call("cover", _COVER_SERVICES[command], service_data, context=self._own_context()) and sent
             if commands:
                 cover_command_result(mem, before, sent)
             changed |= mem != before
@@ -773,9 +769,9 @@ class ActuatorController:
     def _trace(self, room_key: str, mode: str, mem: dict[str, Any], now: Any) -> None:
         self._memory["fan_trace"] = [*self._memory.get("fan_trace", []), fan_trace_row(room_key, mode, mem, now)][-30:]
 
-    async def _async_call(self, domain: str, service: str, data: dict[str, Any]) -> bool:
+    async def _async_call(self, domain: str, service: str, data: dict[str, Any], *, context: Context | None = None) -> bool:
         try:
-            await self.hass.services.async_call(domain, service, data, blocking=False)
+            await self.hass.services.async_call(domain, service, data, blocking=False, context=context)
         except Exception:  # noqa: BLE001 - a broken device must not stop the other rooms
             _LOGGER.warning("FreshAirIQ could not call %s.%s for %s", domain, service, data.get("entity_id"), exc_info=True)
             return False

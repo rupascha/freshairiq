@@ -216,3 +216,43 @@ def test_fan_following_the_recommendation_and_switching_control_off() -> None:
     # broken timestamps fall back to "now"
     mem = {"owned": True, "since": "garbage", "last_demand": None}
     assert _fan(mem, fan_on=True, demand=False, minutes=0) is None
+
+
+# 1.1.1 (F05): a window session in which someone else moved or commanded the cover ends without moving it back.
+def test_a_manual_override_of_the_session_is_kept_when_the_window_closes() -> None:
+    setup, mem = CoverSetup([WINDOW], [WINDOW], []), {}
+    assert _cover(CoverView("closed", 0, supports_position=True), setup, {WINDOW: "open"}, mem=mem) == OPEN
+    mem["manual"] = True   # set by the controller (100 -> 95 -> 100, or an "open" for the open cover)
+    assert _cover(CoverView("open", 100, supports_position=True), setup, {WINDOW: "open"}, mem=mem) == []
+    assert _cover(CoverView("open", 100, supports_position=True), setup, {WINDOW: "closed"}, mem=mem) == []
+    assert "manual" not in mem and mem["follow_active"] is False and "restore_position" not in mem
+    # the next window session is an ordinary one again
+    assert _cover(CoverView("open", 100, supports_position=True), setup, {WINDOW: "open"}, mem=mem) == []
+    assert _cover(CoverView("open", 100, supports_position=True), setup, {WINDOW: "closed"}, mem=mem) == []   # was open: stays
+    mem = {}
+    _cover(CoverView("closed", 0, supports_position=True), setup, {WINDOW: "open"}, mem=mem)
+    assert _cover(CoverView("open", 100, supports_position=True), setup, {WINDOW: "closed"}, mem=mem) == [(COVER_POSITION, 0)]
+
+
+def test_a_manual_override_holds_off_sun_protection_and_keeps_the_lockout_protection() -> None:
+    setup, mem = CoverSetup([WINDOW], [WINDOW], []), {}
+    _cover(CoverView("closed", 0), setup, {WINDOW: "open"}, mem=mem, sun_auto=True, sun=True)
+    mem["manual"] = True
+    assert _cover(CoverView("open", 100), setup, {WINDOW: "closed"}, mem=mem, sun_auto=True, sun=True) == []
+    assert mem["sun_state"] == "foreign"                     # no catching-up close in the same cycle
+    assert _cover(CoverView("open", 100), setup, {WINDOW: "closed"}, mem=mem, sun_auto=True, sun=True) == []
+    # a stale session flag never weakens the lock-out protection of a passage door
+    follow = CoverSetup([DOOR], [DOOR], [DOOR])
+    assert _cover(CoverView("closing", 60), follow, {DOOR: "open"}, mem={"follow_active": True, "manual": True}) == [(COVER_STOP, None), (COVER_OPEN, None)]
+    # several windows: the session and its override end only with the last one
+    two, mem = CoverSetup([WINDOW, "binary_sensor.w2"], [WINDOW, "binary_sensor.w2"], []), {}
+    _cover(CoverView("closed", 0, supports_position=True), two, {WINDOW: "open", "binary_sensor.w2": "closed"}, mem=mem)
+    mem["manual"] = True
+    assert _cover(CoverView("open", 100, supports_position=True), two, {WINDOW: "closed", "binary_sensor.w2": "open"}, mem=mem) == []
+    assert mem["manual"] is True
+    assert _cover(CoverView("open", 100, supports_position=True), two, {WINDOW: "closed", "binary_sensor.w2": "closed"}, mem=mem) == []
+    assert "manual" not in mem
+    # a refused open is not retried against a hand that moved the cover
+    mem = {"follow_active": True, "open_pending": True, "restore_position": 0, "restore_closed": True, "manual": True}
+    assert _cover(CoverView("closed", 0, supports_position=True), setup, {WINDOW: "open"}, mem=mem) == []
+    assert "open_pending" not in mem

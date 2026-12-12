@@ -156,6 +156,7 @@ def decide_cover(
         if not mem.get("follow_active"):
             mem.pop("open_pending", None)
             mem.pop("command_failed", None)
+            mem.pop("manual", None)
             mem["follow_active"] = True
             mem["restore_position"] = view.position
             mem["restore_closed"] = view.closed
@@ -164,7 +165,7 @@ def decide_cover(
             return []
         if mem.get("open_pending"):
             # a refused open of this window session: sent again until it is open, moved by hand or out of attempts
-            if view.fully_open or view.state == "opening" or _moved_since_restore_point(view, mem):
+            if mem.get("manual") or view.fully_open or view.state == "opening" or _moved_since_restore_point(view, mem):
                 mem.pop("open_pending", None)
                 mem.pop("failed_attempts", None)
                 return []
@@ -177,12 +178,14 @@ def decide_cover(
         mem["follow_active"] = False
         position = mem.pop("restore_position", None)
         was_closed = bool(mem.pop("restore_closed", False))
+        # 1.1.1: moved or commanded by someone else during this window session (also back to fully open)
+        manual = bool(mem.pop("manual", False))
         if mem.pop("open_pending", None):
             # never opened: there is nothing to move back
             mem.pop("failed_attempts", None)
             mem.pop("command_failed", None)
             return []
-        if not (view.fully_open or view.state == "opening"):
+        if manual or not (view.fully_open or view.state == "opening"):
             # moved by someone while the window was open: keep it as it is
             mem["sun_state"] = "foreign" if sun_auto and sun_wants_close else None
             return []

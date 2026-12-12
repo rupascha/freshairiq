@@ -136,24 +136,80 @@ export const FAIQ_LIVE_METHODS = {
         const connection = this._hass && this._hass.connection;
         if (!connection || typeof connection.subscribeMessage !== "function") { this._liveFailed = true; return; }
         const key = entryId || "";
-        if (this._liveSub && this._liveSub.key === key) return;
+        if (this._liveSub && this._liveSub.key === key && this._liveSub.connection === connection) return;
+        // 1.1.1: a new Home Assistant connection object (same entry): the old subscription, its ready watch and retry pause
+        // end here and whatever the old connection still delivers is ignored; its last payload only bridges the gap like
+        // on a reconnect (open windows keep their content) and goes as soon as the new connection refuses
+        if (this._liveConn !== connection) {
+            if (this._liveConn) { this._stopLive(); this._liveRetryAt = 0; this._liveQuickRetry = false; }
+            this._liveConn = connection;
+        }
         if (this._liveRetryAt && Date.now() < this._liveRetryAt) return;
         this._stopLive();
-        const sub = { key, unsub: null, closed: false };
+        const sub = { key, connection, unsub: null, closed: false };
         this._liveSub = sub;
         const message = { type: FAIQ_LIVE_SUBSCRIBE };
         if (entryId) message.entry_id = entryId;
-        connection.subscribeMessage(payload => this._onLivePayload(sub, payload), message)
-            .then(unsub => { if (sub.closed) unsub(); else sub.unsub = unsub; })
-            .catch(() => {
+        // 1.1.1: Home Assistant makes a subscription again after a reconnect but drops it without a word when that fails
+        // (after a restart FreshAirIQ often is not loaded yet); the card makes it again itself and sees the failure
+        connection.subscribeMessage(payload => this._onLivePayload(sub, payload), message, { resubscribe: false })
+            .then(unsub => {
+                if (sub.closed) { unsub(); return; }
+                sub.unsub = unsub;
+                this._watchLiveReady(connection);
+            })
+            .catch(err => {
                 if (this._liveSub !== sub) return;
                 this._liveSub = null;
                 this._liveFailed = true;
-                if (this.isConnected) this._queueRender(); // the limited view at once, not after the retry pause
-                this._liveRetryAt = Date.now() + FAIQ_LIVE_RETRY_MS;
-                setTimeout(() => { if (this.isConnected) this._queueRender(); }, FAIQ_LIVE_RETRY_MS);
-                this._watchLiveReady(connection);
+                if (!err || err.code !== 3) this._live = null;   // 1.1.1: FreshAirIQ refused; the last payload is no current value
+                // 1.1.1: the connection came back before this rejection arrived, so its "ready" is already over; one
+                // new attempt at once instead of waiting for the retry pause
+                const back = err && err.code === 3 && connection.connected === true && !this._liveQuickRetry;
+                this._liveQuickRetry = back;
+                this._liveRetryAt = back ? 0 : Date.now() + FAIQ_LIVE_RETRY_MS;
+                clearTimeout(this._liveRetryTimer);
+                this._liveRetryTimer = back ? null : setTimeout(() => { this._liveRetryTimer = null; this._liveChanged(); }, FAIQ_LIVE_RETRY_MS);
+                if (!back) this._watchLiveReady(connection);
+                this._liveChanged(); // the limited view at once, not after the retry pause
             });
+    },
+    // 1.1.1 (render failures, used by freshairiq-card.js): a failed live update keeps the open window with its last
+    // content, scroll and inputs and shows the notice in it; a window that cannot be drawn is remembered for "Try again"
+    _keepWindow(error, view, phase) {
+        const open = phase === "live refresh" && this.shadowRoot && this.shadowRoot.querySelector(".subdialog, .dialog-scroll");
+        if (open) { this._showRenderNotice(error, view, false, open); return true; }
+        this._renderRecovery = { info: this._info, dialogOpen: this._dialogOpen, infoStack: (this._infoStack || []).slice() };
+        return false;
+    },
+    _placeRenderNotice(body, into) {
+        const host = body ? into || this.shadowRoot.querySelector(".card") : null;
+        if (body && !host) return;
+        if (host) {
+            const old = host.querySelector(":scope > .faiq-render-notice");
+            if (old) old.remove();
+            const holder = document.createElement("template");
+            holder.innerHTML = body;
+            host.prepend(holder.content);
+        }
+        const button = (host || this.shadowRoot).querySelector(".faiq-render-retry");
+        if (button) button.addEventListener("click", e => {
+            e.stopPropagation();
+            const back = this._renderRecovery;
+            this._renderRecovery = null;
+            if (back) { this._info = back.info; this._dialogOpen = back.dialogOpen; this._infoStack = back.infoStack; }
+            this._render();
+        });
+    },
+    _renderNoticeGone() {
+        const notice = this.shadowRoot && this.shadowRoot.querySelector(".subdialog > .faiq-render-notice, .dialog-scroll > .faiq-render-notice");
+        if (notice) notice.remove();
+    },
+    // 1.1.1: an open window is patched in place like for a live push; a full render would rebuild it
+    _liveChanged() {
+        if (!this.isConnected) return;
+        if (this._info || this._dialogOpen) this._queueLiveRefresh();
+        else this._queueRender();
     },
     // 1.1.0 (community: "Connection lost", code 3): a subscription lost with the connection is made again as soon as
     // Home Assistant reports the connection ready, not only after the retry pause; once, and never for a removed card
@@ -161,8 +217,9 @@ export const FAIQ_LIVE_METHODS = {
         if (this._liveReady || typeof connection.addEventListener !== "function") return;
         const ready = () => {
             this._unwatchLiveReady();
+            if (this._liveSub) this._stopLive();   // 1.1.1: the subscription ended with the old connection
             this._liveRetryAt = 0;
-            if (this.isConnected) this._queueRender();
+            this._liveChanged();
         };
         connection.addEventListener("ready", ready);
         this._liveReady = { connection, ready };
@@ -174,6 +231,7 @@ export const FAIQ_LIVE_METHODS = {
     },
     _stopLive() {
         this._unwatchLiveReady();
+        clearTimeout(this._liveRetryTimer); this._liveRetryTimer = null;
         const sub = this._liveSub;
         this._liveSub = null;
         if (!sub) return;
@@ -183,10 +241,9 @@ export const FAIQ_LIVE_METHODS = {
     _onLivePayload(sub, payload) {
         if (this._liveSub !== sub || !payload || typeof payload !== "object") return;
         this._live = { entryId: sub.key || null, payload };
-        this._liveFailed = false;
-        if (!this.isConnected) return;
-        if (this._info || this._dialogOpen) this._queueLiveRefresh();
-        else this._queueRender();
+        this._liveFailed = false; this._liveQuickRetry = false;
+        clearTimeout(this._liveRetryTimer); this._liveRetryTimer = null;   // 1.1.1: no late render from an earlier failure
+        this._liveChanged();
     },
 };
 

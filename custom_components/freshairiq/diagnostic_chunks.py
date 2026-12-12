@@ -11,7 +11,6 @@ from .diagnostic_transport import (
     _canonical_json_bytes,
     _chunk_payload_size,
     _collect_room_keys,
-    _parse_dt,
     _record_transport_id,
     _redact_text,
     _safe_client_context,
@@ -23,6 +22,8 @@ from .diagnostic_transport import (
 
 
 _CANONICAL_FLOORS = {"basement", "ground_floor", "upper_floor", "attic", "other", "custom"}
+# the longest cursor a chunk can carry before its records (size estimate of a chunk with one record)
+_CURSOR_PROBE = {"schema_version": CURSOR_SCHEMA_VERSION, "timestamp": "0" * 48, "record_id": "0" * 64}
 
 
 def _extend_room_label_map(value: Any, room_map: dict[str, str]) -> None:
@@ -118,19 +119,8 @@ def select_records_after_cursor(
     ]
 
 
-def cursor_until(chunks: list[dict[str, Any]], until: Any) -> dict[str, Any] | None:
-    """Cursor of the last record of ``chunks`` at or before ``until``, or ``None`` without one."""
-    cursor = None
-    for chunk in chunks:
-        for record, record_id in zip(chunk.get("records") or [], chunk.get("record_ids") or []):
-            timestamp = record.get("timestamp")
-            if _parse_dt(timestamp) is not None and _timestamp_at_or_after(until, timestamp):
-                cursor = {"schema_version": CURSOR_SCHEMA_VERSION, "timestamp": timestamp, "record_id": record_id}
-    return cursor
-
-
 def build_analysis_export(
-    exported: Mapping[str, Any], *, include_client_context: bool = False
+    exported: Mapping[str, Any], *, include_client_context: bool = False, completeness: Mapping[str, Any] | None = None
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Create a locally anonymised, analysis-equivalent export.
 
@@ -169,9 +159,12 @@ def build_analysis_export(
         "upload_schema_version": UPLOAD_SCHEMA_VERSION,
         "cursor_schema_version": CURSOR_SCHEMA_VERSION,
         "analysis_equivalent": True,
-        "full_retained_history": True,
+        # a cursor-selected batch is the retained history only when nothing else awaits confirmation
+        "full_retained_history": completeness is None or completeness.get("backlog_complete_in_batch") is True,
         "incremental_after_first_ack": True,
     }
+    if completeness is not None:
+        metadata["transport"]["completeness"] = _sanitize_analysis_tree(dict(completeness), room_map)
     metadata["transport_privacy"] = {
         "local_redaction_before_upload": True,
         "room_labels_removed": True,
@@ -245,6 +238,10 @@ def build_upload_chunks(
     include_client_context: bool = False,
     after_cursor: Mapping[str, Any] | None = None,
     max_chunk_bytes: int = 2 * 1024 * 1024,
+    exclude_ids: Any = (),
+    omitted: list[dict[str, Any]] | None = None,
+    completeness: Mapping[str, Any] | None = None,
+    preselected: bool = False,
 ) -> list[dict[str, Any]]:
     """Build deterministic, resumable chunks without discarding retained history.
 
@@ -261,54 +258,77 @@ def build_upload_chunks(
         raise ValueError("diagnostics chunk limit is too small")
 
     metadata, all_records = build_analysis_export(
-        exported, include_client_context=include_client_context
+        exported, include_client_context=include_client_context, completeness=completeness
     )
     installation_id = str(metadata.get("anonymous_installation_id") or "")
-    selected = select_records_after_cursor(all_records, after_cursor)
+    # the automatic send selects by its local position; a second selection by the cursor time would drop
+    # records sharing that time or written late with an older one
+    selected = list(all_records) if preselected else select_records_after_cursor(all_records, after_cursor)
     selected_ids = [_record_transport_id(record) for record in selected]
+    excluded = set(exclude_ids or ())
+    if excluded:
+        kept = [(record, record_id) for record, record_id in zip(selected, selected_ids) if record_id not in excluded]
+        selected, selected_ids = [row[0] for row in kept], [row[1] for row in kept]
     initial_snapshot = not (isinstance(after_cursor, Mapping) and after_cursor.get("record_id"))
-    batch_basis = {
-        "installation_id": installation_id,
-        "upload_schema_version": UPLOAD_SCHEMA_VERSION,
-        "generated_at": metadata.get("exported_at"),
-        "cursor_before": dict(after_cursor) if isinstance(after_cursor, Mapping) else None,
-        "record_ids": selected_ids,
-    }
-    batch_id = "batch-" + hashlib.sha256(_canonical_json_bytes(batch_basis)).hexdigest()[:24]
+
+    def probe(batch_id: str) -> dict[str, Any]:
+        return _build_chunk_document(
+            metadata=metadata,
+            installation_id=installation_id,
+            batch_id=batch_id,
+            records=[],
+            record_ids=[],
+            cursor_before=after_cursor,
+            chunk_index=0,
+            chunk_count=1,
+            initial_snapshot=initial_snapshot,
+        )
 
     # Partition in linear time. v0.25.0.24 rebuilt and canonicalised the whole
     # growing candidate chunk once per record, which made a large 30-day export
     # effectively quadratic. Here the fixed metadata cost is measured once and
     # each already-sanitised record contributes only its own canonical byte
     # weight. Final chunks are still measured exactly before they can leave HA.
-    empty_probe = _build_chunk_document(
-        metadata=metadata,
-        installation_id=installation_id,
-        batch_id=batch_id,
-        records=[],
-        record_ids=[],
-        cursor_before=after_cursor,
-        chunk_index=0,
-        chunk_count=1,
-        initial_snapshot=initial_snapshot,
-    )
-    empty_size = _chunk_payload_size(empty_probe)
+    # The probe's size does not depend on the batch ID (fixed length).
+    empty_size = _chunk_payload_size(probe("batch-" + "0" * 24))
+
+    def oversized(record: dict[str, Any], record_id: str) -> bool:
+        """A chunk holding only this record would exceed the limit (with room for the longest cursor)."""
+        alone = _build_chunk_document(
+            metadata=metadata, installation_id=installation_id, batch_id="batch-" + "0" * 24, records=[record],
+            record_ids=[record_id], cursor_before=_CURSOR_PROBE, chunk_index=0, chunk_count=1, initial_snapshot=initial_snapshot,
+        )
+        return _chunk_payload_size(alone) > byte_limit - 64
     if empty_size > byte_limit:
         raise ValueError("diagnostics metadata exceeds chunk upload limit")
-
-    if not selected:
-        return [empty_probe]
 
     # Keep generous headroom for cursor changes, counters and hashes. The final
     # exact-size guard below remains authoritative, so estimation can never
     # allow an oversized payload to be uploaded.
     partition_limit = max(empty_size + 1, byte_limit - 4 * 1024)
+    weighted: list[tuple[dict[str, Any], str, int]] = []
+    for record, record_id in zip(selected, selected_ids):
+        record_weight = len(_canonical_json_bytes(record)) + len(_canonical_json_bytes(record_id)) + 2
+        if omitted is not None and empty_size + record_weight > partition_limit and oversized(record, record_id):
+            omitted.append({"record_id": record_id, "timestamp": record.get("timestamp"), "bytes": record_weight})
+            continue
+        weighted.append((record, record_id, record_weight))
+    batch_basis = {
+        "installation_id": installation_id,
+        "upload_schema_version": UPLOAD_SCHEMA_VERSION,
+        "generated_at": metadata.get("exported_at"),
+        "cursor_before": dict(after_cursor) if isinstance(after_cursor, Mapping) else None,
+        "record_ids": [row[1] for row in weighted],
+    }
+    batch_id = "batch-" + hashlib.sha256(_canonical_json_bytes(batch_basis)).hexdigest()[:24]
+    if not weighted:
+        return [probe(batch_id)]
+
     groups: list[tuple[list[dict[str, Any]], list[str]]] = []
     current_records: list[dict[str, Any]] = []
     current_ids: list[str] = []
     current_size = empty_size
-    for record, record_id in zip(selected, selected_ids):
-        record_weight = len(_canonical_json_bytes(record)) + len(_canonical_json_bytes(record_id)) + 2
+    for record, record_id, record_weight in weighted:
         if current_records and current_size + record_weight > partition_limit:
             groups.append((current_records, current_ids))
             current_records = []

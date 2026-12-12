@@ -56,7 +56,7 @@ export const TXT = {
     night: "Nachtprognose", pollen: "Pollen", pollen_off: "nicht berücksichtigt", people: "Personen zuhause", learning: "Lernstand", last_vent: "Letzte Lüftung",
     history: "Wasser in der Hausluft · letzte Tage", learn_rooms: "{n} von {m} Räumen stabil", learn_samples: "{n} Lernproben", forecast: "Prognose {m} min",
     menu_info: "Informationen", menu_control: "Steuerung & Modi", menu_tools: "Werkzeuge", menu_notes: "Hinweise", menu_details: "Mehr zur Entscheidung",
-    menu_details_sub: "Empfehlung, Begründung, Hauswerte", menu_moist: "Entfernbare Feuchtigkeit", menu_moist_sub: "nach Räumen", menu_weather: "Wetter",
+    menu_details_sub: "Empfehlung, Begründung, Hauswerte", menu_weather: "Wetter",
     menu_weather_sub: "aktuell, Sonne, Wind, Prognosen", menu_rooms: "Räume", menu_rooms_sub: "alle Räume dieser Etagen",
     menu_motion: "Animation", menu_edit: "Grundriss bearbeiten", menu_edit_sub: "Räume, Fenster, Türen", menu_support: "Support", menu_support_sub: "Diagnose, Feedback, Hilfe",
     menu_log: "Lüftungsprotokoll", menu_log_sub: "PDF oder CSV für einen Zeitraum", log_title: "Lüftungsprotokoll", log_from: "Von", log_to: "Bis", log_daily: "Pro Tag zusammenfassen",
@@ -85,7 +85,7 @@ export const TXT = {
     night: "Night forecast", pollen: "Pollen", pollen_off: "not considered", people: "People at home", learning: "Learning", last_vent: "Last airing",
     history: "Water in the house air · last days", learn_rooms: "{n} of {m} rooms stable", learn_samples: "{n} learning samples", forecast: "Forecast {m} min",
     menu_info: "Information", menu_control: "Control & modes", menu_tools: "Tools", menu_notes: "Notes", menu_details: "More about the decision",
-    menu_details_sub: "recommendation, reasons, house values", menu_moist: "Removable moisture", menu_moist_sub: "by room", menu_weather: "Weather",
+    menu_details_sub: "recommendation, reasons, house values", menu_weather: "Weather",
     menu_weather_sub: "now, sun, wind, forecasts", menu_rooms: "Rooms", menu_rooms_sub: "every room of these floors",
     menu_motion: "Animation", menu_edit: "Edit floor plan", menu_edit_sub: "rooms, windows, doors", menu_support: "Support", menu_support_sub: "diagnostics, feedback, help",
     menu_log: "Airing log", menu_log_sub: "PDF or CSV for a period", log_title: "Airing log", log_from: "From", log_to: "To", log_daily: "Summarise per day",
@@ -254,7 +254,7 @@ export function houseBody(c, H, layout) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- the menu
-// Grouped like a small app: information (details, moisture, weather, rooms), control and modes (guests, the animation), tools
+// Grouped like a small app: information (details, weather, rooms), control and modes (guests, the animation), tools
 // (edit, airing log, support) and the notes about the drawing. 0.26.7.0 UI hotfix: the view on the plan (action, temperature,
 // humidity, CO₂, air paths, quality) is set in the card's settings only – the menu no longer repeats it; the chosen view stays.
 export function menuBody(c, H, layout, notes) {
@@ -263,7 +263,6 @@ export function menuBody(c, H, layout, notes) {
   const wx = c._weatherModel(), wxIcon = c._details().includes("condition") && W.hasSymbol(wx.condition) ? W.weatherSvg(wx.condition, { size: 26 }) : "🌡️";
   const info = [
     item("data-house-details", "📊", t.menu_details, t.menu_details_sub),
-    c._moistureFacts() ? item("data-moisture", "💧", t.menu_moist, t.menu_moist_sub) : "",
     c._info().includes("overview") ? item("data-weather-open", wxIcon, t.menu_weather, t.menu_weather_sub) : "",
     item("data-rooms", "▦", t.menu_rooms, t.menu_rooms_sub),
     item('data-classic-info="learning"', "🧠", t.learn_title, t.learn_sub),

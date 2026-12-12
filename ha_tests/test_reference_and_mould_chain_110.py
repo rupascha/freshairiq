@@ -4,13 +4,17 @@ used in the mould protection, the close reasons and the messages; the house text
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
-from pytest_homeassistant_custom_component.common import async_capture_events, async_mock_service
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_capture_events, async_fire_time_changed, async_mock_service
 
+from custom_components.freshairiq.const import DOMAIN
 from custom_components.freshairiq.surface_source import used_mould
 from ha_tests.test_cov_coordinator_b import HUM, OPTIONS, TEMP, _cleanup_coordinators, _data, _make, _rooms, _with  # noqa: F401
+from ha_tests.test_cov_setup_and_platforms import _entry, _set_sources, _setup, _unload
 from ha_tests.test_r01_source_vs_temperature_limit_026702 import _force_source
 from ha_tests.test_support_e119_026504 import _INIT as E119_INIT, _OPTIONS as E119_OPTIONS, _STEADY as E119_STEADY, _data as e119_data
 
@@ -262,3 +266,35 @@ async def test_an_exhaust_fan_room_without_a_window_is_not_told_to_air_out_brief
     assert (room["action"], room["house_aligned_action"]) == ("Ventilate indirectly", "ventilate_indirectly"), room.get("reason")
     advice = room["mould_protection"]["advice"]
     assert advice["path"] == "fan" and advice["action"] == "ventilate_indirectly"
+
+
+# 1.1.1 (F02, Tarag/Heinzel): a humidity rise that reaches Home Assistant as ordinary state events is recognised as an
+# internal moisture source in the coordinator and in the room entity – no direct refresh, real listener and clock.
+async def test_a_moisture_source_is_recognised_from_real_state_events(hass, freezer) -> None:
+    async def minute() -> None:
+        for _ in range(2):
+            freezer.tick(timedelta(seconds=30))
+            async_fire_time_changed(hass, dt_util.utcnow())
+            await hass.async_block_till_done()
+
+    _set_sources(hass, "wohnzimmer")
+    entry = await _setup(hass, _entry())
+    coordinator = entry.runtime_data
+    action_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_wohnzimmer_action")
+    for _ in range(6):
+        await minute()
+    assert coordinator.data["rooms"]["wohnzimmer"]["moisture_source_active"] is False
+    humidity, seen = 60.0, []
+    for _ in range(4):
+        humidity += 1.5
+        hass.states.async_set("sensor.wohnzimmer_humidity", str(humidity), {"unit_of_measurement": "%"})
+        await hass.async_block_till_done()
+        await minute()
+        room = coordinator.data["rooms"]["wohnzimmer"]
+        seen.append((room["moisture_source_active"], room["moisture_source_rate_ml_min"]))
+    assert seen[0][0] is False and seen[-1][0] is True            # recognised on the rise, not before it
+    assert [rate for _, rate in seen] == sorted(rate for _, rate in seen)
+    payload = hass.states.get(action_id).attributes["freshairiq_room_payload"]
+    assert payload["moisture_source_active"] is True
+    assert payload["moisture_source_rate_ml_min"] == coordinator.data["rooms"]["wohnzimmer"]["moisture_source_rate_ml_min"]
+    await _unload(hass, entry)

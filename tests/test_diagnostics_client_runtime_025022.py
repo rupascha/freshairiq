@@ -5,6 +5,7 @@ stubs verify that the optional client fails closed and cannot break FreshAirIQ.
 """
 from __future__ import annotations
 from tests.release_version import CURRENT_RELEASE_VERSION
+from tests.transport_fixture import transport_export, transport_migration
 
 import asyncio
 from contextlib import contextmanager
@@ -134,9 +135,16 @@ class _Entry:
 
 
 class _Recorder:
+    transport_limits: dict = {}
+
     def __init__(self):
         self.identity_calls = 0
         self.export_calls = 0
+
+    async def async_transport_export(self, progress=None, *, ranges=None, skip=()):
+        return transport_export(await self.async_export(), progress, ranges=ranges, skip=skip, **self.transport_limits)
+    async def async_transport_migration(self, cursor):
+        return transport_migration(await self.async_export(), cursor)
     async def async_get_identity(self):
         self.identity_calls += 1
         return {"installation_id": "faiq-install-runtime"}
@@ -1450,7 +1458,9 @@ def test_an_unclear_last_attempt_asks_the_hub_for_the_exact_batch(monkeypatch):
     asyncio.run(run())
 
 
-def test_a_dropped_package_is_neither_reported_as_sent_nor_sent_again(monkeypatch):
+def test_an_ended_package_is_neither_reported_as_sent_nor_given_up(monkeypatch):
+    # 1.1.1: the third failed attempt ends the send; its records are delivered with the next regular send
+    # (before, they were dropped and skipped for good).
     async def run():
         hub = _StatefulHub()
         hub.fail_from = 1  # the first chunk arrives, the rest fails; at the third attempt the hub is gone
@@ -1461,16 +1471,27 @@ def test_a_dropped_package_is_neither_reported_as_sent_nor_sent_again(monkeypatc
             hub.down = hours == 2
             assert await client.async_maybe_upload() is False
         hub.down = False
-        dropped = hass.stored["dropped_record_cursor"]
-        assert dropped and hass.stored.get("last_record_cursor") is None and hass.stored.get("last_success_at") is None
+        assert "dropped_record_cursor" not in hass.stored and "upload_request_id" not in hass.stored
+        assert hass.stored.get("last_record_cursor") is None and hass.stored.get("last_success_at") is None
         assert client.status["last_successful_upload"] is None and hub.analysed == []
-        assert [c for c in hub.calls if c["endpoint"].endswith("/v1/status")]  # asked first, the hub has no such batch
-        # The next regular send builds a new package behind the dropped one.
+        assert [c for c in hub.calls if c["endpoint"].endswith("/v1/status")]  # asked first, no clear answer
+        kept = hass.stored["open_batch"]
+        assert kept["acked"] == 1 and hass.batch_stored["batch_id"] == kept["batch_id"]
+        assert hass.stored["transport_failed_cycles"] == 1 and client.status["consecutive_failures"] == 0
+        # No fourth attempt within the same send.
+        chunks = hub.endpoints().count("chunks")
+        for hours in (3, 5, 20):
+            clock.value = START + timedelta(hours=hours)
+            assert await client.async_maybe_upload() is False
+        assert hub.endpoints().count("chunks") == chunks
+        # The next regular send delivers every record of the ended one, once; nothing is reported twice.
         hub.fail_from = None
         clock.value = START + timedelta(days=1)
         assert await client.async_maybe_upload() is True
-        assert hub.analysed[0][1] == [] and hass.stored["last_record_cursor"] == dropped
-        assert "dropped_record_cursor" not in hass.stored
+        assert len(hub.analysed) == 1 and hub.analysed[0][0] == kept["batch_id"]
+        assert len(hub.analysed[0][1]) == 10 and len(set(hub.analysed[0][1])) == 10
+        assert hass.stored["last_record_cursor"]["timestamp"] == "2026-11-26T09:00:00+00:00"
+        assert "transport_failed_cycles" not in hass.stored and client.recorder.export_calls == 1
     asyncio.run(run())
 
 
@@ -1664,7 +1685,9 @@ class _GrowingRecords(_Recorder):
         return base
 
 
-def test_three_failed_slot_requests_keep_the_record_boundary_of_the_dropped_package(monkeypatch):
+def test_three_failed_slot_requests_end_the_send_and_keep_every_record(monkeypatch):
+    # 1.1.1: a send that never got a slot ends after its third attempt; no record boundary is kept apart,
+    # all records - also those recorded before or during the failed send - reach the hub with the next one.
     async def run():
         recorder = _GrowingRecords([START - timedelta(hours=hours) for hours in (3, 2, 1)])
         hub = _StatefulHub()
@@ -1678,21 +1701,18 @@ def test_three_failed_slot_requests_keep_the_record_boundary_of_the_dropped_pack
                 recorder.stamps.append(START + timedelta(minutes=30))  # recorded after the first attempt
             assert await client.async_maybe_upload() is False
         assert hub.endpoints().count("slot") == 3 and "chunks" not in hub.endpoints()
-        assert recorder.export_calls == 1  # only at the drop, never while waiting for a slot
-        dropped = hass.stored["dropped_record_cursor"]
-        assert dropped["timestamp"] == (START - timedelta(hours=1)).isoformat()  # up to the first attempt
+        assert recorder.export_calls == 0  # nothing is read for a send that never got a slot
+        for key in ("dropped_record_cursor", "dropped_record_bound_at", "package_bound_at", "upload_request_id", "open_batch"):
+            assert key not in hass.stored
         assert hass.stored.get("last_record_cursor") is None and hass.stored["last_success_at"] == (START - timedelta(days=1)).isoformat()
-        assert "package_bound_at" not in hass.stored and len(recorder.stamps) == 4  # the local records stay
-        # The next regular send has only the records after the dropped package.
+        assert hass.stored["transport_failed_cycles"] == 1 and len(recorder.stamps) == 4  # the local records stay
+        # The next regular send has every record, the ones before the failed send included.
         hub.slot = lambda: {**_slot_reply(START), "immediate": True}
         clock.value = START + timedelta(days=1)
         assert await client.async_maybe_upload() is True
-        assert len(hub.analysed) == 1 and len(hub.analysed[0][1]) == 1
+        assert len(hub.analysed) == 1 and len(hub.analysed[0][1]) == 4
         assert hass.stored["last_record_cursor"]["timestamp"] == (START + timedelta(minutes=30)).isoformat()
-        assert "dropped_record_cursor" not in hass.stored
-        # Without the local records at the drop the time of the first attempt stays as the bound and is applied
-        # with the next export: only records up to it are dropped, newer ones are sent.
-        recorder.fail = True
+        # Another failed send; then the export fails: no chunk goes out and the cursor stays.
         hub.slot = _Response(503)
         bound = START + timedelta(days=2)
         for hours in range(3):
@@ -1700,15 +1720,14 @@ def test_three_failed_slot_requests_keep_the_record_boundary_of_the_dropped_pack
             if hours == 1:
                 recorder.stamps.append(bound - timedelta(minutes=10))  # recorded before the first attempt
             assert await client.async_maybe_upload() is False
-        assert "dropped_record_cursor" not in hass.stored and "upload_request_id" not in hass.stored
-        assert hass.stored["dropped_record_bound_at"] == bound.isoformat() and hub.endpoints().count("chunks") == 1
-        # The first following export fails as well: no chunk goes out and the bound stays stored.
-        recorder.stamps.append(bound + timedelta(hours=5))  # recorded after the dropped package
+        cursor = hass.stored["last_record_cursor"]
+        recorder.stamps.append(bound + timedelta(hours=5))  # recorded after the ended send
+        recorder.fail = True
         hub.slot = lambda: {**_slot_reply(START), "immediate": True}
         clock.value = START + timedelta(days=3)
         assert await client.async_maybe_upload() is False
-        assert hub.endpoints().count("chunks") == 1 and hass.stored["dropped_record_bound_at"] == bound.isoformat()
-        # The next export works, but the new package cannot be stored with the state: nothing goes out, the bound stays.
+        assert hub.endpoints().count("chunks") == 1 and hass.stored["last_record_cursor"] == cursor
+        # The export works, but the new package cannot be stored with the state: nothing goes out.
         recorder.fail = False
         real_save = client._save_state
 
@@ -1717,17 +1736,15 @@ def test_three_failed_slot_requests_keep_the_record_boundary_of_the_dropped_pack
         client._save_state = refuse_package
         clock.value = START + timedelta(days=3, hours=1)
         assert await client.async_maybe_upload() is False
-        assert hub.endpoints().count("chunks") == 1 and hass.stored["dropped_record_bound_at"] == bound.isoformat()
-        assert "open_batch" not in hass.stored
-        # After a restart the export works: of one old and one new record only the new one reaches the hub, once.
+        assert hub.endpoints().count("chunks") == 1 and "open_batch" not in hass.stored
+        # After a restart both newer records reach the hub, once.
         restarted, clock, hass = _client(monkeypatch, START + timedelta(days=3, hours=2), hub, stored=dict(hass.stored), recorder=recorder)
         assert await restarted.async_maybe_upload() is True
-        assert len(hub.analysed) == 2 and len(hub.analysed[1][1]) == 1  # only the newer record
+        assert len(hub.analysed) == 2 and len(hub.analysed[1][1]) == 2
         sent = [__import__("json").loads(__import__("gzip").decompress(c["data"]).decode()) for c in hub.calls if c["endpoint"].endswith("/chunks")]
         stamps = [record["timestamp"] for chunk in sent[1:] for record in chunk["records"]]
-        assert stamps == [(bound + timedelta(hours=5)).isoformat()]
+        assert stamps == [(bound - timedelta(minutes=10)).isoformat(), (bound + timedelta(hours=5)).isoformat()]
         assert hass.stored["last_record_cursor"]["timestamp"] == (bound + timedelta(hours=5)).isoformat()
-        assert "dropped_record_bound_at" not in hass.stored and "dropped_record_cursor" not in hass.stored
     asyncio.run(run())
 
 

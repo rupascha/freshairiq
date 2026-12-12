@@ -32,7 +32,10 @@ def test_runtime_client_uses_chunking_incremental_cursor_and_idempotency():
     telemetry = module_source("telemetry")
     assert "build_upload_chunks" in telemetry
     assert "DEFAULT_MAX_UPLOAD_RECORDS" not in telemetry
-    assert 'after_cursor=self._state.get("last_record_cursor")' in telemetry
+    # 1.1.1: the batch is selected after the confirmed local position (or inside a pending recovery range);
+    # the hub's cursor stays the wire contract and the chunks do not select a second time by its time
+    assert 'cursor, position = self._state.get("last_record_cursor"), self._state.get("transport_progress")' in telemetry
+    assert "after_cursor=cursor," in telemetry and "preselected=True," in telemetry
     # 0.26.7.3: the cursor moves with the complete batch, not per chunk.
     assert 'self._state["last_record_cursor"] = cursor' in telemetry
     assert '"Idempotency-Key": str(chunk.get("chunk_id") or "")' in telemetry
@@ -44,7 +47,8 @@ def test_transport_v2_declares_analysis_equivalence_and_no_history_trimming():
     transport = module_source("diagnostic_transport")
     assert "UPLOAD_SCHEMA_VERSION = 2" in transport
     assert '"analysis_equivalent": True' in transport
-    assert '"full_retained_history": True' in transport
+    # 1.1.1: a cursor-selected batch is the retained history only when no further backlog awaits confirmation
+    assert '"full_retained_history": completeness is None or completeness.get("backlog_complete_in_batch") is True' in transport
     assert '"incremental_after_first_ack": True' in transport
     assert "build_upload_chunks" in transport
     assert "select_records_after_cursor" in transport

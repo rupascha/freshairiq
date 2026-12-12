@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.freshairiq import diagnostics as diag
 from custom_components.freshairiq import diagnostics_export as diag_export
+from custom_components.freshairiq import diagnostics_storage as diag_storage
 from custom_components.freshairiq.const import DOMAIN, LEGACY_DOMAIN, STORAGE_KEY
 from custom_components.freshairiq.diagnostics import (
     FreshAirIQDiagnosticsRecorder,
@@ -387,7 +388,7 @@ async def test_cleanup_retention_legacy_compaction_and_size_cap(hass, cfg, monke
     assert str(yesterday) in cached
 
     # Second run hits the mtime cache; the size cap then removes the oldest days.
-    monkeypatch.setattr(diag, "DIAGNOSTICS_MAX_TOTAL_BYTES", today.stat().st_size + 1)
+    monkeypatch.setattr(diag_storage, "DIAGNOSTICS_MAX_TOTAL_BYTES", today.stat().st_size + 1)
     recorder._cleanup_files(now)
     assert today.exists()
     assert not unchanged.exists() and not yesterday.exists()
@@ -428,7 +429,7 @@ async def test_cleanup_tolerates_stat_errors(hass, cfg, monkeypatch) -> None:
         return real_stat(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "stat", flaky_stat)
-    monkeypatch.setattr(diag, "DIAGNOSTICS_MAX_TOTAL_BYTES", -1)
+    monkeypatch.setattr(diag_storage, "DIAGNOSTICS_MAX_TOTAL_BYTES", -1)
     plan[:] = [True] * 10  # every stat fails: no compaction, no size accounting, no deletion
     recorder._cleanup_files(now)
     assert str(victim) not in recorder._legacy_compaction_mtime_ns

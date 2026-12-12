@@ -62,6 +62,43 @@ def _transient_startup_sensor_state(sensor_quality: Mapping[str, Any] | None) ->
     return str(quality.get("outdoor_data_quality") or "").strip().lower() == "missing_or_invalid"
 
 
+def _sensor_recovery_active(sensor_quality: Mapping[str, Any] | None) -> bool:
+    """The coordinator's sensor-recovery grace: required sources are briefly gone (HA start, integration restart).
+
+    The coordinator keeps such a phase apart from a persistent sensor failure;
+    after its grace period a lasting outage is no longer in recovery and is an
+    incident again.
+    """
+    quality = sensor_quality if isinstance(sensor_quality, Mapping) else {}
+    return quality.get("sensor_recovery_active") is True
+
+
+_ISSUE_KINDS = {"error": "missing_or_implausible_values", "unavailable": "unavailable", "missing": "missing", "stale": "stale",
+                "invalid": "invalid", "not_configured": "configuration"}
+
+
+def sensor_diagnosis(sensor_quality: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Which kind of sensor state a sensor incident (or its recovery) is, without identities (1.1.1)."""
+    quality = sensor_quality if isinstance(sensor_quality, Mapping) else {}
+    counts = quality.get("issue_quality_counts") if isinstance(quality.get("issue_quality_counts"), Mapping) else {}
+    if not counts and not _sensor_issue(quality):
+        return None
+    state = ("startup_initialization" if _transient_startup_sensor_state(quality)
+             else "sensor_recovery" if _sensor_recovery_active(quality) else "persistent")
+    try:
+        unavailable = max(int(quality.get("sensor_recovery_unavailable_sources") or 0), 0)
+    except (TypeError, ValueError, OverflowError):
+        unavailable = 0
+    return {
+        "schema_version": 1,
+        "state": state,
+        "issue_kinds": sorted({_ISSUE_KINDS.get(str(key or "").strip().lower(), "unknown") for key in counts}),
+        "sensor_recovery_active": _sensor_recovery_active(quality),
+        "required_sources_unavailable": unavailable,
+        "outdoor_data_quality": _text(quality.get("outdoor_data_quality"), 32) or None,
+    }
+
+
 def classify_support_code(
     decision_trace: Mapping[str, Any] | None,
     sensor_quality: Mapping[str, Any] | None = None,
@@ -81,7 +118,12 @@ def classify_support_code(
         return "FAIQ-DECISION-INVARIANT-001"
     if _transient_startup_sensor_state(sensor_quality):
         return None
-    if _text(final.get("kind")) == "sensor" or _sensor_issue(sensor_quality):
+    sensor = _text(final.get("kind")) == "sensor" or _sensor_issue(sensor_quality)
+    # 1.1.1: within the sensor-recovery grace a sensor state is no incident yet (field data of 1.1.0: every
+    # room "error" with valid outdoor values right after a start); a lasting outage still is one.
+    if sensor and _sensor_recovery_active(sensor_quality):
+        return None
+    if sensor:
         return "FAIQ-SENSOR-DATA-001"
     return None
 
@@ -124,6 +166,7 @@ def build_support_incident(
         "decision_trace_id": f"trace-{hashlib.sha256(trace_raw.encode('utf-8')).hexdigest()[:24]}",
         "classification": cluster,
         "replay_snapshot": replay_snapshot,
+        "sensor_diagnosis": sensor_diagnosis(sensor_quality),
         "privacy": {
             "contains_entity_ids": False,
             "contains_room_names": False,

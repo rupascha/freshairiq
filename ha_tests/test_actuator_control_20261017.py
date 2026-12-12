@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import pytest
 from unittest.mock import patch
 
+from homeassistant.helpers import area_registry as ar, entity_registry as er
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.freshairiq import config_flow as cf
@@ -324,3 +325,143 @@ async def test_after_a_restart_only_the_fans_freshairiq_started_are_released(has
     await _unload(hass, entry)
     fans = hass_storage[f"freshairiq.actuators.{entry.entry_id}"]["data"]["fans"]
     assert fans["bad"]["owned"] is False and fans["wc"]["deferred_off"] == ["switch.wc_luefter"] and fans["kueche"]["owned"] is False
+
+
+# --------------------------------------------------------------------------- 1.1.1 (F05): manual override of a session
+OPEN_100 = {"current_position": 100, "supported_features": 15}
+
+
+def _at(position: int) -> dict:
+    return {"current_position": position, "supported_features": 15}
+
+
+async def _session(hass, calls):
+    """Cover closed, window opened, FreshAirIQ opened the cover; its own feedback arrives late, in steps."""
+    _set_sources(hass, "wohnzimmer")
+    hass.states.async_set(DOOR, "closed")
+    hass.states.async_set(COVER, "closed", POSITION_COVER)
+    hass.states.async_set(DOOR_COVER, "open", OPEN_100)
+    entry = await _setup(hass, _entry(rooms=[_cover_room()]))
+    await _state(hass, WINDOW, "on")
+    assert _calls(calls["open_cover"]) == [(COVER, None)]
+    own = calls["open_cover"][-1].context
+    hass.states.async_set(COVER, "opening", _at(10), context=own)    # within the call's context
+    await hass.async_block_till_done()
+    for position in (40, 80):                                          # later reports carry new contexts
+        await _state(hass, COVER, "opening", _at(position))
+    await _state(hass, COVER, "open", OPEN_100)
+    return entry
+
+
+def _restores(calls) -> list:
+    return [call for call in _calls(calls["set_cover_position"]) + _calls(calls["close_cover"]) if call[0] == COVER]
+
+
+async def test_own_late_feedback_is_no_override_and_the_cover_is_restored(hass, hass_storage) -> None:
+    calls = _services(hass)
+    entry = await _session(hass, calls)
+    assert "manual" not in entry.runtime_data.actuator_controller._memory["covers"][COVER]
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == [(COVER, 0)]
+    await _unload(hass, entry)
+
+
+async def test_moved_down_and_up_again_by_hand_is_not_moved_back(hass, hass_storage) -> None:
+    calls = _services(hass)
+    entry = await _session(hass, calls)
+    await _state(hass, COVER, "closing", _at(97))
+    await _state(hass, COVER, "open", _at(95))
+    await _state(hass, COVER, "opening", _at(98))
+    await _state(hass, COVER, "open", OPEN_100)
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == []
+    await _unload(hass, entry)
+    stored = hass_storage[f"freshairiq.actuators.{entry.entry_id}"]["data"]["covers"][COVER]
+    assert stored["follow_active"] is False and "manual" not in stored
+
+
+async def test_an_open_command_for_the_open_cover_is_an_override(hass) -> None:
+    calls = _services(hass)
+    entry = await _session(hass, calls)
+    await hass.services.async_call("cover", "open_cover", {"entity_id": COVER}, blocking=True)   # no state change follows
+    await hass.async_block_till_done()
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == []
+    await _unload(hass, entry)
+
+
+async def test_a_stop_and_an_area_target_are_overrides_a_foreign_cover_is_not(hass) -> None:
+    calls = _services(hass)
+    registry = er.async_get(hass)
+    area = ar.async_get(hass).async_create("Wohnzimmer")
+    registry.async_get_or_create("cover", "demo", "wz", suggested_object_id="wohnzimmer")
+    registry.async_update_entity(COVER, area_id=area.id)
+    entry = await _session(hass, calls)
+    # a command for another cover changes nothing
+    await hass.services.async_call("cover", "close_cover", {"entity_id": "cover.kueche"}, blocking=True)
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == [(COVER, 0)]
+    # next session: stopped through its area
+    await _state(hass, COVER, "closed", POSITION_COVER)
+    await _state(hass, WINDOW, "on")
+    await _state(hass, COVER, "opening", _at(50))
+    await hass.services.async_call("cover", "stop_cover", {"area_id": area.id}, blocking=True)
+    await _state(hass, COVER, "open", _at(50))
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == [(COVER, 0)]   # unchanged: the stopped cover stays where it was stopped
+    await _unload(hass, entry)
+
+
+async def test_after_an_overridden_session_the_next_one_is_ordinary(hass) -> None:
+    calls = _services(hass)
+    entry = await _session(hass, calls)
+    await hass.services.async_call("cover", "open_cover", {"entity_id": COVER}, blocking=True)
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == []
+    # the user closes it; the next window session opens and restores as usual
+    await _state(hass, COVER, "closed", POSITION_COVER)
+    await _state(hass, WINDOW, "on")
+    assert _calls(calls["open_cover"])[-1] == (COVER, None) and len(calls["open_cover"]) == 3
+    await _state(hass, COVER, "open", OPEN_100)
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == [(COVER, 0)]
+    await _unload(hass, entry)
+
+
+async def test_a_restart_keeps_the_override_of_a_running_session(hass, hass_storage) -> None:
+    calls = _services(hass)
+    _set_sources(hass, "wohnzimmer")
+    hass.states.async_set(DOOR, "closed")
+    hass.states.async_set(COVER, "open", OPEN_100)
+    entry = _entry(rooms=[_cover_room()])
+    hass_storage[f"freshairiq.actuators.{entry.entry_id}"] = {
+        "version": 1, "key": f"freshairiq.actuators.{entry.entry_id}",
+        "data": {"covers": {COVER: {"follow_active": True, "restore_position": 20, "restore_closed": False, "manual": True}}, "fans": {}},
+    }
+    hass.states.async_set(WINDOW, "on")
+    entry = await _setup(hass, entry)
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == []
+    await _unload(hass, entry)
+
+
+async def test_override_edges_all_targets_odd_states_and_a_broken_target(hass) -> None:
+    calls = _services(hass)
+    entry = await _session(hass, calls)
+    controller = entry.runtime_data.actuator_controller
+    mem = controller._memory["covers"][COVER]
+    # reports without a position, with a broken feature value or unavailable are no movement of anyone
+    await _state(hass, COVER, "open", {"supported_features": "x"})
+    await _state(hass, COVER, "unavailable")
+    await _state(hass, COVER, "open", OPEN_100)
+    assert "manual" not in mem
+    # a target the helper cannot resolve is ignored; "all" covers every controlled cover
+    with patch("custom_components.freshairiq.actuator_override.async_extract_referenced_entity_ids", side_effect=ValueError):
+        await hass.services.async_call("cover", "stop_cover", {"area_id": "x"}, blocking=True)
+    assert "manual" not in mem
+    await hass.services.async_call("cover", "stop_cover", {"entity_id": "all"}, blocking=True)
+    assert mem["manual"] is True
+    assert controller._view_of(None, False).state == "unavailable"
+    await _state(hass, WINDOW, "off")
+    assert _restores(calls) == []
+    await _unload(hass, entry)

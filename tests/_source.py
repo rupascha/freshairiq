@@ -44,6 +44,7 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     "diagnostic_transport": (
         "diagnostic_transport.py",
         "diagnostic_chunks.py",
+        "diagnostic_backlog.py",
     ),
     "storage": (
         "storage.py",
@@ -52,6 +53,7 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     "telemetry": (
         "telemetry.py",
         "telemetry_slots.py",
+        "telemetry_backlog.py",
         "telemetry_reports.py",
         "telemetry_hub.py",
     ),
@@ -61,6 +63,7 @@ FAMILIES: dict[str, tuple[str, ...]] = {
         "diagnostics_privacy.py",
         "diagnostics_records.py",
         "diagnostics_export.py",
+        "diagnostics_storage.py",
     ),
 }
 

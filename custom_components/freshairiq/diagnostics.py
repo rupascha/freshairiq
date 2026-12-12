@@ -35,9 +35,10 @@ from .diagnostics_limits import DIAGNOSTICS_IDENTITY_SCHEMA_VERSION, DIAGNOSTICS
 from .diagnostics_privacy import _SAFE_OPTION_KEYS, _collection_size, _latest_evidence, _compact_learning_components, _safe_int, _json_safe, _sha256_json, _bounded_text, _sanitise_client_context, _runtime_environment_snapshot, _longest_consecutive_day_streak, _privacy_safe_decision, _privacy_safe_iq_state, _pick, _three_state_learning_diagnostic, _TOP_LEVEL_KEYS, _ROOM_KEYS, _LEARNING_ROOM_KEYS, _TREND_TOP_LEVEL_KEYS, _TREND_ROOM_KEYS  # noqa: F401 - re-exported
 from .diagnostics_records import DiagnosticsRecordsMixin
 from .diagnostics_export import DiagnosticsExportMixin
+from .diagnostics_storage import DiagnosticsStorageMixin
 
 
-class FreshAirIQDiagnosticsRecorder(DiagnosticsExportMixin, DiagnosticsRecordsMixin):
+class FreshAirIQDiagnosticsRecorder(DiagnosticsExportMixin, DiagnosticsRecordsMixin, DiagnosticsStorageMixin):
     """Record a rolling, anonymised diagnostic trace."""
 
     def _notifications_configured(self) -> bool:
@@ -69,6 +70,10 @@ class FreshAirIQDiagnosticsRecorder(DiagnosticsExportMixin, DiagnosticsRecordsMi
         self._last_export_client: dict[str, Any] = {}
         self._notification_delivery_snapshot: list[dict[str, Any]] = []
         self._field_test_storage_lock = Lock()
+        self.transport_active = False
+        self.transport_progress: dict[str, Any] | None = None
+        self.transport_excluded: list[dict[str, Any]] = []
+        self._retention_evidence: dict[str, Any] | None = None
 
     @property
     def _identity_path(self) -> Path:
@@ -180,6 +185,10 @@ class FreshAirIQDiagnosticsRecorder(DiagnosticsExportMixin, DiagnosticsRecordsMi
             return await self.hass.async_add_executor_job(self._register_client_sync, context, now)
         except OSError as err:
             return {"registered": False, "reason": f"{type(err).__name__}: {err}"}
+
+    async def async_note_unload(self) -> None:
+        """D7 evidence of an unload of the integration."""
+        await self.hass.async_add_executor_job(self._note_retention_unload, dt_util.now())
 
     async def async_get_identity(self) -> dict[str, Any]:
         """Return the existing random field-test identity without exporting records."""
@@ -319,7 +328,7 @@ class FreshAirIQDiagnosticsRecorder(DiagnosticsExportMixin, DiagnosticsRecordsMi
         line = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
         path = self.directory / f"{now.date().isoformat()}.jsonl"
         try:
-            await self.hass.async_add_executor_job(self._append_line, path, line)
+            await self.hass.async_add_executor_job(self._append_activity, path, line, now)
             self._last_recorded_at = now
             self._last_signature = signature
             self._configuration_changed = False
@@ -420,14 +429,7 @@ class FreshAirIQDiagnosticsRecorder(DiagnosticsExportMixin, DiagnosticsRecordsMi
     def _cleanup_files(self, now: datetime) -> None:
         if not self.directory.exists():
             return
-        cutoff = now.date() - timedelta(days=DIAGNOSTICS_RETENTION_DAYS - 1)
-        for path in self.directory.glob("*.jsonl"):
-            try:
-                day = datetime.fromisoformat(path.stem).date()
-            except ValueError:
-                continue
-            if day < cutoff:
-                path.unlink(missing_ok=True)
+        self._rotate_files(now)
 
         # Upgrade still-retained traces from older versions before applying
         # the storage cap.  This protects the 30-day window from being lost
@@ -453,28 +455,8 @@ class FreshAirIQDiagnosticsRecorder(DiagnosticsExportMixin, DiagnosticsRecordsMi
             except OSError:
                 self._legacy_compaction_mtime_ns.pop(cache_key, None)
 
-        # Secondary safety cap: if unusually frequent state changes produce more
-        # data than expected, remove the oldest complete daily chunks first.
-        files = sorted(self.directory.glob("*.jsonl"))
-        total = 0
-        for path in files:
-            try:
-                if path.exists():
-                    total += path.stat().st_size
-            except OSError:
-                continue
-        current_name = now.date().isoformat() + ".jsonl"
-        for path in files:
-            if total <= DIAGNOSTICS_MAX_TOTAL_BYTES:
-                break
-            if path.name == current_name:
-                continue
-            try:
-                size = path.stat().st_size
-                path.unlink(missing_ok=True)
-                total -= size
-            except OSError:
-                continue
+        # Safety cap: data the hub confirmed goes first, unconfirmed sessions last (diagnostics_storage).
+        self._apply_storage_limit(now)
 
 
 class FreshAirIQDiagnosticsView(HomeAssistantView):

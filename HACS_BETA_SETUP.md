@@ -1,6 +1,8 @@
 # FreshAirIQ – HACS Beta Setup
 
-This repository is prepared for installation and updates through HACS as a custom repository.
+Since 11 December 2026 FreshAirIQ is part of the HACS default list ([hacs/default#14118](https://github.com/hacs/default/pull/14118)).
+Users install and update it through HACS (or the Marketplace from Home Assistant 2026.11) without adding a custom
+repository. The owner notes below date from the beta phase and still describe the release flow.
 
 ## One-time setup for the repository owner
 
@@ -31,16 +33,22 @@ For every later FreshAirIQ release:
 
 Never reuse or move an already published release tag to different code. Create a new version/tag for every hotfix.
 
-## One-time setup for each beta tester
+## Installation for users
 
-1. Install HACS if it is not already installed.
-2. In HACS, open the menu for **Custom repositories**.
-3. Add the repository `https://github.com/rupascha/freshairiq` and select the **Integration** category.
-4. Find **FreshAirIQ** in HACS and install it.
-5. Restart Home Assistant.
-6. Open **Settings → Devices & services → Add integration → FreshAirIQ** and complete setup.
+1. Open **HACS** (Home Assistant before 2026.11) or **Settings → Marketplace** (Home Assistant 2026.11 or newer).
+2. Search for **FreshAirIQ**.
+3. Download / install **FreshAirIQ**.
+4. Restart Home Assistant.
+5. Open **Settings → Devices & services → Add integration → FreshAirIQ**.
+6. Complete the setup.
 
-After that, testers no longer need to copy the `custom_components/freshairiq` folder for normal releases. When a newer FreshAirIQ release is published, HACS can surface it as an available update. Home Assistant should be restarted when HACS requests it after an integration update.
+If the search does not find FreshAirIQ yet, the local HACS catalog has not been refreshed since the inclusion; it updates
+itself regularly and after a restart of Home Assistant.
+
+Beta testers who added `https://github.com/rupascha/freshairiq` as a custom repository need to change nothing: the
+installation, its configuration and its data stay, and updates keep arriving through HACS. When a newer FreshAirIQ
+release is published, HACS can surface it as an available update. Home Assistant should be restarted when HACS requests
+it after an integration update.
 
 ## Beta release discipline
 

@@ -485,3 +485,97 @@ test('re-audit F04: unknown forecasts show "–", known values (also 0 and negat
     expect(tile, JSON.stringify(values)).toContain(next == null ? '–' : next > 0 ? `−${next} ml` : next < 0 ? `+${-next} ml` : '±0 ml');
   }
 });
+
+// ------------------------------------------------------------------------- 1.1.1 (F02): reconnect and restart
+// Home Assistant subscribes again by itself after a reconnect, but a failure there reaches nobody: after a restart
+// FreshAirIQ is often not loaded yet and the house map kept its old readings until the page was loaded again.
+// The connection here keeps those semantics; "ready" follows every reconnect.
+async function reconnectPage(page) {
+  const errors = await targetPage(page);
+  await page.evaluate(() => {
+    const pending = new Map(), set = window.setTimeout.bind(window), clear = window.clearTimeout.bind(window);
+    window.setTimeout = (fn, ms, ...args) => { const id = set(fn, ms, ...args); if (ms >= 20000) pending.set(id, fn); return id; };
+    window.clearTimeout = id => { pending.delete(id); clear(id); };
+    window.__runPauses = () => { const due = [...pending.values()]; pending.clear(); for (const fn of due) fn(); return due.length; };
+    window.__loaded = true; window.__live = []; window.__made = 0; window.__failCode = null;
+    const listeners = new Set();
+    window.__readyListeners = listeners;
+    window.__rc = { name: 'rc', connected: true,
+      addEventListener(type, fn) { if (type === 'ready') listeners.add(fn); },
+      removeEventListener(type, fn) { if (type === 'ready') listeners.delete(fn); },
+      subscribeMessage: async (cb, msg, options) => {
+        window.__made += 1;
+        if (window.__failCode != null) { const code = window.__failCode; window.__failCode = window.__failCodes && window.__failCodes.length ? window.__failCodes.shift() : null; throw { code, message: 'failed' }; }
+        if (!window.__loaded) throw { code: 'not_loaded', message: 'FreshAirIQ is not loaded' };
+        const entry = { type: msg.type, cb, options };
+        window.__live.push(entry);
+        return () => { window.__live = window.__live.filter(e => e !== entry); return Promise.resolve(); };
+      } };
+    window.__reconnect = () => {
+      const kept = window.__live.filter(e => !e.options || e.options.resubscribe !== false);
+      window.__live = window.__loaded ? kept : [];
+      for (const fn of [...listeners]) fn();
+    };
+    window.__send = temperature => {
+      const rooms = { ...window.__ROOMS, bad: { ...window.__ROOMS.bad, temperature } };
+      for (const e of window.__live) if (e.type === 'freshairiq/dashboard/subscribe') e.cb({ rooms, output_language: 'de', status_text: 'x' });
+    };
+    const el = document.createElement('freshairiq-house-card-impl'); window.__el = el; el.setConfig({ entry_id: 'A' }); document.body.appendChild(el);
+    el.hass = window.__hassFor(window.__rc);
+  });
+  await page.waitForFunction(() => window.__live.length === 2);
+  return errors;
+}
+const shown = (page, text) => page.waitForFunction(t => window.__el.shadowRoot.textContent.includes(t), text);
+
+test('1.1.1: the house map gets readings again after a restart that reconnects before FreshAirIQ is loaded', async ({ page }) => {
+  const errors = await reconnectPage(page);
+  await page.evaluate(() => window.__send(21.4));
+  await shown(page, '21,4');
+  await page.evaluate(() => { window.__loaded = false; window.__reconnect(); });
+  await page.waitForFunction(() => window.__made === 4 && !!window.__el._retry);   // the card tried both itself and waits
+  expect(await page.evaluate(() => [window.__live.length, window.__readyListeners.size])).toEqual([0, 1]);
+  await page.evaluate(() => { window.__loaded = true; window.__runPauses(); });
+  await page.waitForFunction(() => window.__live.length === 2);
+  await page.evaluate(() => window.__send(23.7));
+  await shown(page, '23,7');
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: a plain reconnect renews both house map subscriptions once; nothing stays after removal', async ({ page }) => {
+  const errors = await reconnectPage(page);
+  await page.evaluate(() => window.__send(21.4));
+  await settleFrame(page, 60);
+  await page.evaluate(() => { window.__el._go('room', 'r_bad'); });
+  await settleFrame(page, 60);
+  await page.evaluate(() => { const d = window.__el.shadowRoot.querySelector('dialog.roomdlg[open]'); d.__mark = 1; });
+  const made = await page.evaluate(() => window.__made);
+  await page.evaluate(() => window.__reconnect());
+  await page.waitForFunction(m => window.__made === m + 2 && window.__live.length === 2, made);
+  await settleFrame(page, 60);
+  expect(await page.evaluate(() => [window.__made, window.__live.length, window.__readyListeners.size, !!window.__el._retry])).toEqual([made + 2, 2, 1, false]);
+  await page.evaluate(() => window.__send(24.9));
+  await shown(page, '24,9');
+  // F03: the open room window is the same one after the reconnect
+  expect(await page.evaluate(() => { const d = window.__el.shadowRoot.querySelector('dialog.roomdlg[open]'); return d && d.__mark; })).toBe(1);
+  await page.evaluate(() => window.__el.remove());
+  await settleFrame(page, 40);
+  expect(await page.evaluate(() => [window.__live.length, window.__readyListeners.size, window.__runPauses()])).toEqual([0, 0, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: "Connection lost" after the connection is back starts the house map again at once, once', async ({ page }) => {
+  const errors = await reconnectPage(page);
+  // the reconnect start fails twice with code 3 while the connection already reports connected again
+  await page.evaluate(() => { window.__failCode = 3; window.__failCodes = [3, 3]; window.__reconnect(); });
+  await page.waitForFunction(() => !!window.__el._retry);
+  await settleFrame(page, 60);
+  // first failure: one more start at once; the second one waits for the pause or the next ready – no loop
+  expect(await page.evaluate(() => [window.__live.length, window.__readyListeners.size])).toEqual([0, 1]);
+  const made = await page.evaluate(() => window.__made);
+  expect(made).toBeLessThanOrEqual(2 + 2 * 2);
+  await page.evaluate(() => { window.__failCode = null; window.__failCodes = []; for (const fn of [...window.__readyListeners]) fn(); });
+  await page.waitForFunction(() => window.__live.length === 2);
+  expect(await page.evaluate(() => [window.__readyListeners.size, !!window.__el._retry])).toEqual([1, false]);
+  expect(errors).toEqual([]);
+});

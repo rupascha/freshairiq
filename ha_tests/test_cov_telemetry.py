@@ -130,6 +130,21 @@ class FakeRecorder:
     async def async_export(self) -> dict[str, Any]:
         return dict(self.export)
 
+    async def async_transport_export(self, progress: Any = None, *, ranges: Any = None, skip: Any = ()) -> dict[str, Any]:
+        from custom_components.freshairiq.diagnostic_backlog import select_backlog
+        document = await self.async_export()
+        lines, end = [], 0
+        for record in document.get("records") or []:
+            line = json.dumps(record) + "\n"
+            end += len(line)
+            lines.append(("day.jsonl", line, end))
+        start = int(((progress or {}).get("day.jsonl") or {}).get("bytes") or 0)
+        selection = select_backlog([row for row in lines if row[2] > start], compact=lambda record: record, ranges=ranges, skip=skip)
+        return {**document, "records": selection.pop("records"), "transport_selection": selection}
+
+    async def async_transport_migration(self, cursor: Any) -> dict[str, Any]:
+        return {"progress": {}, "ranges": []}
+
 
 def _diagnosis(installation_id: str) -> dict[str, Any]:
     """A complete local test diagnosis of this anonymous installation (one record)."""
@@ -987,7 +1002,8 @@ async def test_support_diagnostics_validation_and_preflight_errors(hass, berlin,
     assert hub.calls == []
 
 
-async def test_three_failed_slot_attempts_drop_the_package_without_a_message(hass, berlin, hub, freezer) -> None:
+async def test_three_failed_slot_attempts_end_the_send_without_a_message(hass, berlin, hub, freezer) -> None:
+    # 1.1.1: the send ends (no fourth attempt, no message); nothing recorded is given up for the next one.
     freezer.move_to("2026-10-15T12:00:00+02:00")
     entry = _entry(hass)
     recorder = FreshAirIQDiagnosticsRecorder(hass, entry.entry_id, "test")
@@ -1010,11 +1026,12 @@ async def test_three_failed_slot_attempts_drop_the_package_without_a_message(has
     assert status["upload_pending"] is False and status["open_transmission"] is None
     assert hub.paths().count("/v1/diagnostics/slot") == 3 and "/v1/diagnostics/chunks" not in hub.paths()
     assert not hass.states.async_entity_ids("persistent_notification")
+    assert "dropped_record_cursor" not in client._state and client._state["transport_failed_cycles"] == 1
     del hub.defaults["/v1/diagnostics/slot"]
     regular = start + timedelta(days=1)  # the assigned minute on the next day
     assert datetime.fromisoformat(client._state["daily_schedule"]["next_upload_at"]) == regular
     freezer.move_to(regular - timedelta(seconds=1))
-    assert await client.async_maybe_upload() is False  # no fourth attempt for the same package
+    assert await client.async_maybe_upload() is False  # no fourth attempt within the same send
     assert hub.paths().count("/v1/diagnostics/slot") == 3
     freezer.move_to(regular)
     assert await client.async_maybe_upload() is True
@@ -1123,7 +1140,7 @@ async def test_hub_outage_three_attempts_with_registration_errors_and_a_restart(
     await restarted._store.async_load()
     restarted._state = dict(hass_storage[_store_key(entry)]["data"])
     del hub.defaults["/v1/enroll"]
-    assert await restarted.async_maybe_upload() is False  # the third attempt counts: dropped, nothing sent again
+    assert await restarted.async_maybe_upload() is False  # the third attempt counts: the send ends, nothing sent again
     assert hub.paths().count("/v1/enroll") == 2 and "/v1/diagnostics/chunks" not in hub.paths()
     status = restarted.status
     assert status["consecutive_failures"] == 0 and status["upload_pending"] is False and status["last_error_type"] is None

@@ -204,6 +204,9 @@ class HouseStageMixin:
         # Completed room results may remain available for diagnostics but must
         # never be summed into a new/restarted live session.
         live = sum(r["result_ml"] for r in active)
+        # 1.1.1: a running session whose sensor drops out for a moment keeps its measured balance in the house sum, as
+        # in its room; the missing readings are no result of 0 ml
+        live += sum(r["result_ml"] for r in bad if r.get("active") and isinstance(r.get("result_ml"), (int, float)))
         # Signed physical effect: + means removable/removed internally, - means moisture would be/was added.
         next5_effect = sum(r.get("forecast_5_min_moisture_effect_ml", r.get("moisture_effect_next_5_min_ml", 0)) for r in active)
         # When no ventilation is running, expose the aggregate 5-minute moisture

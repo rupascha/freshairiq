@@ -23,7 +23,7 @@ Ich entwickle FreshAirIQ in meiner Freizeit und stelle es kostenlos zur Verfügu
 
 ## Schnellstart: ein Raum
 
-1. **Installation öffnen:** [FreshAirIQ in deinem Home Assistant öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration) (ab Home Assistant 2026.11 im Marketplace, davor in HACS), installieren und Home Assistant neu starten. Andere Wege: [Installation](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#installation-mit-hacs-und-dem-marketplace).
+1. **Installieren:** FreshAirIQ steht in der HACS-Standardliste – im Marketplace (Home Assistant 2026.11 oder neuer) oder in HACS (ältere Versionen) nach **FreshAirIQ** suchen, herunterladen und Home Assistant neu starten. Abkürzung: [FreshAirIQ in deinem Home Assistant öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration). Andere Wege: [Installation](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#installation-mit-hacs-und-dem-marketplace).
 2. **Einen Raum einrichten:** **Einstellungen → Geräte & Dienste → Integration hinzufügen → FreshAirIQ**, dann den Raum anlegen (bei der Einrichtung oder später über *Konfigurieren*). Du brauchst einen Innentemperatursensor, einen Sensor für die relative Luftfeuchte, das Raumvolumen (oder Länge, Breite und Höhe) und eine Außenreferenz – eine lokale `weather.*`-Entität oder einen oder mehrere Außentemperatursensoren und einen Außenfeuchtesensor.
    Fenster- und Türkontakte sind für die Klimaberechnung optional: Mit ihnen erkennt und bewertet FreshAirIQ eine Lüftung direkt; ein Raum ohne eigenen Kontakt bleibt im Modell und kann, so eingerichtet, über einen verbundenen Raum gelüftet werden. Ebenfalls optional: ein CO₂-Sensor, Aktoren (Rollläden, Ablüfter) und die automatische Diagnose (nur mit deiner Zustimmung).
 3. **Erste Empfehlung ansehen:** eine der [drei Dashboard-Karten](https://github.com/rupascha/freshairiq/blob/main/README_DE.md#drei-dashboard-karten) – **Hauskarte**, **Classic** oder **Freshy** – zu einem Dashboard hinzufügen (*Dashboard bearbeiten → Karte hinzufügen*) oder `sensor.<raum>_aktion` ansehen.
@@ -179,14 +179,18 @@ Lernen muss messbar besser werden: FreshAirIQ prüft seine gelernte Prognose an 
 
 [![Öffne deine Home-Assistant-Instanz und das FreshAirIQ-Repository im Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration)
 
-Die Schaltfläche öffnet FreshAirIQ in deinem eigenen Home Assistant – ab Home Assistant 2026.11 im **Marketplace**, davor in **HACS**. Solange FreshAirIQ nicht im Standardkatalog steht, wird zuerst angeboten, das Repository als benutzerdefiniertes Repository hinzuzufügen. Ohne die Schaltfläche:
+FreshAirIQ ist seit dem 11. Dezember 2026 offiziell in der HACS-Standardliste enthalten ([hacs/default#14118](https://github.com/hacs/default/pull/14118)). Das manuelle Hinzufügen eines benutzerdefinierten Repositorys ist nicht mehr erforderlich. Die Schaltfläche öffnet FreshAirIQ direkt in deinem eigenen Home Assistant – ab Home Assistant 2026.11 im **Marketplace**, davor in **HACS**. Ohne die Schaltfläche:
 
-1. **Einstellungen → Marketplace** (Home Assistant 2026.11+) oder **HACS** (ältere Versionen) → **Benutzerdefinierte Repositories** öffnen.
-2. `https://github.com/rupascha/freshairiq` als Repository vom Typ **Integration** hinzufügen.
-3. **FreshAirIQ** installieren.
+1. **Einstellungen → Marketplace** (Home Assistant 2026.11+) oder **HACS** (ältere Versionen) öffnen.
+2. Nach **FreshAirIQ** suchen.
+3. **FreshAirIQ** herunterladen bzw. installieren.
 4. Home Assistant neu starten.
 5. **Einstellungen → Geräte & Dienste → Integration hinzufügen → FreshAirIQ** öffnen.
-6. Räume, Sensoren und weitere Optionen lassen sich danach über **Geräte & Dienste** oder das FreshAirIQ-Einstellungssymbol einrichten.
+6. Die Einrichtung durchführen. Räume, Sensoren und weitere Optionen lassen sich auch später über **Geräte & Dienste** oder das FreshAirIQ-Einstellungssymbol einrichten.
+
+Findet die Suche FreshAirIQ noch nicht, wurde dein lokaler Katalog seit der Aufnahme noch nicht aktualisiert; er aktualisiert sich regelmäßig selbst und nach einem Neustart von Home Assistant.
+
+**Bereits installiert?** Nichts zu tun: Eine früher als benutzerdefiniertes Repository hinzugefügte Installation behält Konfiguration und Daten und erhält weiterhin Updates – keine Neuinstallation, keine neue Einrichtung.
 
 > FreshAirIQ lässt sich zunächst auch ohne fertige Raumeinrichtung hinzufügen. Fehlen nötige Klimadaten, werden Berechnungen zurückgehalten statt Werte zu erfinden.
 

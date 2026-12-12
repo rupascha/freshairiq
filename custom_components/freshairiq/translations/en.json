@@ -2760,8 +2760,8 @@
         }
       },
       "room_menu": {
-        "title": "{room_name}",
-        "description": "Minimum temperature while airing: {min_temperature} · Windows/doors: {contacts} · Mould protection: {mould_source}\n\n{missing}",
+        "title": "Room settings",
+        "description": "**{room_name}**\n\nMinimum temperature while airing: {min_temperature} · Windows/doors: {contacts} · Mould protection: {mould_source}\n\n{missing}",
         "menu_options": {
           "room_basics": "Room data & sensors",
           "room_ventilation": "Airing & closing",
@@ -3123,8 +3123,8 @@
           }
         },
         "reconfigure": {
-          "title": "{room_name}",
-          "description": "Select the section you want to change. Each confirmed subpage is saved immediately; “Done” only closes the room settings. Changes are stored in the central FreshAirIQ configuration.",
+          "title": "Room settings",
+          "description": "**{room_name}**\n\nSelect the section you want to change. Each confirmed subpage is saved immediately; “Done” only closes the room settings. Changes are stored in the central FreshAirIQ configuration.",
           "menu_options": {
             "room_basics": "Room, sensors & size",
             "room_orientations": "Window orientation",

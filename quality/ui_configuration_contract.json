@@ -3,9 +3,9 @@
   "approved_from_version": "0.26.2.14",
   "purpose": "User-approved Dashboard settings and Home Assistant Geräte & Dienste configuration contracts. Change hashes only for an explicitly approved UI/configuration change. Since 0.26.4.2 the only settings surface is Devices & services; the dashboard settings centre was removed.",
   "config_flow_sha256": "6221551f08600bd98c3d49ef2b538ad9b5201c424b6d76218cca4ca59164d16d",
-  "de_configuration_sha256": "dec280755c5879904f35bdb37ea280a116947e46051cf3019a05a0ebcea6b819",
-  "en_configuration_sha256": "6fc195c1dae42160e80156e00f56d49e3c3b9949f7d859e67ece08db8906fe61",
-  "strings_configuration_sha256": "6fc195c1dae42160e80156e00f56d49e3c3b9949f7d859e67ece08db8906fe61",
+  "de_configuration_sha256": "41f284be4ea98536df419ed437de9b3f340d5893831ab9bca6aeaac271b1b5ff",
+  "en_configuration_sha256": "2d20c62e41e03ff6f239b1c7ff0693ccd028a45f1bf83d07acdc3e81f27d97cf",
+  "strings_configuration_sha256": "2d20c62e41e03ff6f239b1c7ff0693ccd028a45f1bf83d07acdc3e81f27d97cf",
   "approved_changes": [
     "0.26.4.6: one-dropdown reordering for goals/rooms, overnight presence hold option, several pollen sensors (user feedback)",
     "0.26.4.7: outdoor fine dust protection – PM2.5 sensors under Outdoor air source, 'Consider outdoor fine dust' and limit under Air quality (user feedback; pending maintainer approval)",
@@ -53,6 +53,7 @@
     "1.1.0 (owner work order 2026-12-06, approved): PM2.5 and pollen sensors beside their blocks and limits under Luftqualität (Außenluft keeps weather, temperature, humidity); room cover direction \"Wie Hausstandard\" (inherited, no stored value) or an explicit difference; errors changed_elsewhere, level_in_use, level_missing, contact_removed; no stored key, default, entity ID or service change",
     "1.1.0 (owner work order 2026-12-07, approved): errors changed_elsewhere_invalid (options and native reconfiguration) and changed_elsewhere (native reconfiguration); level_in_use text; the refused area removal is shown as a form without fields; no stored key, default, entity ID or service change",
     "1.1.0 (owner work order 2026-12-07, approved): room sub-entry error level_removed (an area removed while the room wizard was open; back to the area choice, nothing saved); drafts of the shown form survive a validation error; opening form bound to its room and contact; no stored key, default, entity ID or service change",
-    "1.1.0 (owner work order 2026-12-07, approved): room sub-entry wizard keeps an area removed meanwhile refused until another one is chosen and merges the draft (opening values of kept contacts, priorities) on the change of area; no form field, translation, stored key, default, entity ID or service change"
+    "1.1.0 (owner work order 2026-12-07, approved): room sub-entry wizard keeps an area removed meanwhile refused until another one is chosen and merges the draft (opening values of kept contacts, priorities) on the change of area; no form field, translation, stored key, default, entity ID or service change",
+    "1.1.1 (owner work order F01, approved): the room menu (options.step.room_menu) and the room reconfigure step (config_subentries.room.step.reconfigure) have the static title \"Raumeinstellungen\"/\"Room settings\" – Home Assistant gives menu titles no description placeholders and showed a missing translation; the room name moved into the description; no schema, key, default or form change"
   ]
 }

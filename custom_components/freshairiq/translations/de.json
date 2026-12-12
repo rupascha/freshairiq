@@ -2760,8 +2760,8 @@
         }
       },
       "room_menu": {
-        "title": "{room_name}",
-        "description": "Mindesttemperatur beim Lüften: {min_temperature} · Fenster/Türen: {contacts} · Schimmelschutz: {mould_source}\n\n{missing}",
+        "title": "Raumeinstellungen",
+        "description": "**{room_name}**\n\nMindesttemperatur beim Lüften: {min_temperature} · Fenster/Türen: {contacts} · Schimmelschutz: {mould_source}\n\n{missing}",
         "menu_options": {
           "room_basics": "Raumdaten & Sensoren",
           "room_ventilation": "Lüften & Schließen",
@@ -3123,8 +3123,8 @@
           }
         },
         "reconfigure": {
-          "title": "{room_name}",
-          "description": "Wähle den Bereich, den du ändern möchtest. Jede bestätigte Unterseite wird sofort gespeichert; „Fertig“ schließt nur noch die Raumeinstellungen. Änderungen werden in der zentralen FreshAirIQ-Konfiguration gespeichert.",
+          "title": "Raumeinstellungen",
+          "description": "**{room_name}**\n\nWähle den Bereich, den du ändern möchtest. Jede bestätigte Unterseite wird sofort gespeichert; „Fertig“ schließt nur noch die Raumeinstellungen. Änderungen werden in der zentralen FreshAirIQ-Konfiguration gespeichert.",
           "menu_options": {
             "room_basics": "Raum, Sensoren & Eigenschaften",
             "room_orientations": "Fenster-Ausrichtung",

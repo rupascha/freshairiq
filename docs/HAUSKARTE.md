@@ -364,8 +364,9 @@ Ablüfter, Lernen, Fenster und Türen, Raummodell, Zusatzsensoren.
 **Menü** (unten rechts): Informationen (Hausentscheidung und Kennzahlen, „Mehr zur Entscheidung“ mit allen Hintergründen der
 FreshAirIQ-Karte – Wasser in der Hausluft, Lüftungsschwelle, Nachtprognose, Pollen, IQ-Entscheidung, letzte Lüftung –,
 „Lernen & Prognosequalität“ mit „Aktuell lernt FreshAirIQ“, den Lernbereichen und dem passiven Formelvergleich,
-Feuchteübersicht, Wetter, Räume), Steuerung & Modi (Gäste, Animationsstufe – welche Ansicht der Grundriss zeigt, bestimmt die Karteneinstellung „Startebene“), Werkzeuge (Grundriss bearbeiten,
-Lüftungsprotokoll als PDF/CSV, Support) und Hinweise.
+Wetter, Räume), Steuerung & Modi (Gäste, Animationsstufe – welche Ansicht der Grundriss zeigt, bestimmt die Karteneinstellung „Startebene“), Werkzeuge (Grundriss bearbeiten,
+Lüftungsprotokoll als PDF/CSV, Support) und Hinweise. Die entfernbare Feuchtigkeit samt Aufteilung nach Räumen öffnet der
+Feuchte-Button oben links auf dem Plan; seit 1.1.1 steht sie nicht mehr zusätzlich im Menü.
 
 **Wind und Animation:** keine kleinen weißen Striche mehr – ruhige, langsamere Windbänder, jedes mit eigener Lage, Länge,
 Welle, Geschwindigkeit und Helligkeit; schwacher Wind zeigt wenige, zarte, Sturm mehr und lebhaftere Bänder. Die

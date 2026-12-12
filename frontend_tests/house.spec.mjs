@@ -177,6 +177,58 @@ test('floor focus: auto switches on a new action elsewhere, a manual choice is r
   expect(await shadowText(page)).toContain('Auto-Fokus pausiert bis');
 });
 
+// 1.1.1 (F03): a new action on another floor no longer closes an open window; the floor follows once it is closed.
+test('1.1.1: an open room window stays through live updates with a new floor priority; the focus follows after closing', async ({ page }) => {
+  const errors = await mount(page, { config: { auto_focus: 'auto' } });
+  await page.evaluate(() => localStorage.clear());
+  await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].find(n => n.dataset.room === 'r_bad').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await settle(page, 80);
+  // a short window body on every profile (a sheet of the shadow root outlives the window's redrawn content)
+  const mark = await impl(page).evaluate(el => { const sheet = new CSSStyleSheet(); sheet.replaceSync('dialog.roomdlg .body{max-height:120px!important;overflow:auto!important}');
+    el.shadowRoot.adoptedStyleSheets = [...el.shadowRoot.adoptedStyleSheets, sheet];
+    const d = el.shadowRoot.querySelector('dialog.roomdlg'), b = d.querySelector('.body'); d.__mark = 1; b.scrollTop = 60; return [d.open, d.dataset.key, b.scrollTop]; });
+  expect(mark[2]).toBe(60);
+  expect(mark[0]).toBe(true);
+  for (let i = 0; i < 30; i += 1) {
+    await page.evaluate(i => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS,
+      bad: { ...window.__ROOMS.bad, temperature: 20 + i / 10 }, schlaf: { ...window.__ROOMS.schlaf, action: 'Close', house_aligned_action: 'close' } } }), i);
+    if (i % 10 === 9) await settle(page, 30);
+  }
+  await settle(page, 80);
+  const during = await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg'); return d && [d.open, d.__mark, d.dataset.key, d.querySelector('.body').scrollTop, el._floor]; });
+  expect(during).toEqual([true, 1, mark[1], mark[2], 'f_eg']);
+  expect((await q(page, 'polygon.room')).length).toBe(3);
+  // Escape is one level back; with nothing before it the window closes and the floor of the new action is shown
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.roomdlg').dispatchEvent(new Event('cancel', { cancelable: true })));
+  await settle(page, 80);
+  expect(await impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg'))).toBe(false);
+  expect((await q(page, 'polygon.room')).map(r => r.label.split(',')[0])).toEqual(['Schlafzimmer']);
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: the menu stays open through a floor change in the live data; a removed room keeps no stale window', async ({ page }) => {
+  const errors = await mount(page, { config: { auto_focus: 'auto' } });
+  await page.evaluate(() => localStorage.clear());
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('[data-menu]').click());
+  await settle(page, 60);
+  await page.evaluate(() => window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...window.__ROOMS, schlaf: { ...window.__ROOMS.schlaf, action: 'Close', house_aligned_action: 'close' } } }));
+  await settle(page, 80);
+  expect(await impl(page).evaluate(el => [!!el.shadowRoot.querySelector('dialog.menudlg[open]'), el._floor])).toEqual([true, 'f_eg']);
+  await impl(page).evaluate(el => el.shadowRoot.querySelector('dialog.menudlg').dispatchEvent(new Event('cancel', { cancelable: true })));
+  await settle(page, 80);
+  expect((await q(page, 'polygon.room')).map(r => r.label.split(',')[0])).toEqual(['Schlafzimmer']);
+  // a window of a room that is really removed shows that its data is gone, not the last readings
+  await impl(page).evaluate(el => [...el.shadowRoot.querySelectorAll('polygon.room')].find(n => n.dataset.room === 'r_schlaf').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await settle(page, 60);
+  expect(await impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open]'))).toBe(true);
+  await impl(page).evaluate(el => { el._layoutInfo = { ...el._layoutInfo, revision: 4, layout: { ...el._layoutInfo.layout, rooms: el._layoutInfo.layout.rooms.filter(r => r.id !== 'r_schlaf') } }; });
+  await page.evaluate(() => { const { schlaf, ...rooms } = window.__ROOMS; window.__subs['freshairiq/dashboard/subscribe']({ rooms }); });
+  await settle(page, 60);
+  const gone = await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg[open]'); return d ? [d.textContent.includes(el._t('no_room_data')), d.textContent.includes('Schlafzimmer')] : null; });
+  expect(gone === null || (gone[0] && !gone[1])).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 // 17b (0.26.7.3): opening the card in "auto" shows the floor of the most relevant action that already exists – after the
 // first complete match of plan and live recommendation; a manual lock that is still active is respected.
 const THREE = { ...LAYOUT, floors: [...LAYOUT.floors, { id: 'f_dg', name: 'DG', level_key: 'attic', order: 2 }],

@@ -23,7 +23,7 @@ I build FreshAirIQ in my spare time and share it for free. If FreshAirIQ helps y
 
 ## Quick start: one room
 
-1. **Open the installation:** [open FreshAirIQ in your Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration) (Marketplace from Home Assistant 2026.11, HACS before), install it and restart Home Assistant. Other ways: [installation](https://github.com/rupascha/freshairiq#installation-via-hacs-and-the-marketplace).
+1. **Install:** FreshAirIQ is in the HACS default list – search for **FreshAirIQ** in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (older versions), download it and restart Home Assistant. Shortcut: [open FreshAirIQ in your Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration). Other ways: [installation](https://github.com/rupascha/freshairiq#installation-via-hacs-and-the-marketplace).
 2. **Set up one room:** **Settings → Devices & services → Add integration → FreshAirIQ**, then add the room (during setup or later via *Configure*). You need an indoor temperature sensor, a relative humidity sensor, the room volume (or length, width and height) and an outdoor reference – a local `weather.*` entity or one or more outdoor temperature sensors plus an outdoor humidity sensor.
    Window/door contacts are optional for the climate calculation: with them FreshAirIQ detects and evaluates an airing directly; a room without its own contact stays in the model and, configured that way, can be aired through a connected room. Also optional: a CO₂ sensor, actuators (covers, exhaust fans) and automatic diagnostics (only with your consent).
 3. **See the first recommendation:** add one of the [three dashboard cards](https://github.com/rupascha/freshairiq#three-dashboard-cards) – the **house map**, **Classic** or **Freshy** – to a dashboard (*Edit dashboard → Add card*) or look at `sensor.<room>_action`.
@@ -179,14 +179,18 @@ Learning has to become measurably better: FreshAirIQ checks its learned forecast
 
 [![Open your Home Assistant instance and open the FreshAirIQ repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rupascha&repository=freshairiq&category=integration)
 
-The button opens FreshAirIQ in your own Home Assistant – in the **Marketplace** from Home Assistant 2026.11, in **HACS** before. As long as FreshAirIQ is not listed in the default catalog, it offers to add the repository as a custom repository first. Without the button:
+FreshAirIQ is officially part of the HACS default list since 11 December 2026 ([hacs/default#14118](https://github.com/hacs/default/pull/14118)). Adding a custom repository is no longer necessary. The button opens FreshAirIQ directly in your own Home Assistant – in the **Marketplace** from Home Assistant 2026.11, in **HACS** before. Without the button:
 
-1. Open **Settings → Marketplace** (Home Assistant 2026.11+) or **HACS** (older versions) → **Custom repositories**.
-2. Add `https://github.com/rupascha/freshairiq` as an **Integration** repository.
-3. Install **FreshAirIQ**.
+1. Open **Settings → Marketplace** (Home Assistant 2026.11+) or **HACS** (older versions).
+2. Search for **FreshAirIQ**.
+3. Download / install **FreshAirIQ**.
 4. Restart Home Assistant.
 5. Open **Settings → Devices & services → Add integration → FreshAirIQ**.
-6. Rooms, sensors, and additional options can then be configured through **Devices & services** or the FreshAirIQ settings icon.
+6. Complete the setup. Rooms, sensors, and additional options can also be configured later through **Devices & services** or the FreshAirIQ settings icon.
+
+If the search does not find FreshAirIQ yet, your local catalog has not been refreshed since the inclusion; it updates itself regularly and after a restart of Home Assistant.
+
+**Already installed?** Nothing to do: an installation added earlier as a custom repository keeps its configuration and data and continues to receive updates – no new installation, no new setup.
 
 > FreshAirIQ can initially be added without a completed room setup. If required climate data is missing, calculations are withheld instead of inventing values.
 

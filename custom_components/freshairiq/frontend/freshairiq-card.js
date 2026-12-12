@@ -1,4 +1,4 @@
-const FAIQ_VERSION = "1.1.0";
+const FAIQ_VERSION = "1.1.1";
 const FAIQ_CARD = "freshairiq-card";
 // Legacy source-contract markers only; rendered duplicate controls are intentionally removed: id="room-ref-temp", id="room-ref-humidity", OPTIONALE ZUSATZSENSOREN · GLOBAL.
 // Legacy goal-selector contract markers (not executed): room-goal-priority-1 room-goal-priority-2 room-goal-priority-3
@@ -1459,6 +1459,7 @@ class FreshAirIQCard extends HTMLElement {
     _refreshOpenViewsLive() {
         try {
             this._refreshOpenViewsLiveImpl();
+            this._renderNoticeGone();
         } catch (error) {
             this._handleRenderFailure(error, "live refresh");
         }
@@ -1544,7 +1545,8 @@ class FreshAirIQCard extends HTMLElement {
         this._hass = h;
         void this._registerFieldTestClient(false);
         const lock = h && this._config ? this._automationLock() : null, lockKey = lock ? `on|${lock.join("\n")}` : "";
-        const relevantChanged = this._relevantStateChanged(previous, h) || lockKey !== this._lockKey;   // 1.0.1: the lock and its sources at once
+        const relevantChanged = this._relevantStateChanged(previous, h) || lockKey !== this._lockKey   // 1.0.1: the lock and its sources at once
+            || !!(previous && h && previous.connection !== h.connection);   // 1.1.1: a new connection gets its own live subscription
         this._lockKey = lockKey;
         // Home Assistant replaces the hass object for every state event. Most of
         // those events are unrelated to FreshAirIQ. Ignore them entirely instead
@@ -2913,6 +2915,7 @@ class FreshAirIQCard extends HTMLElement {
         const wasOverlay = !!(this._info || this._dialogOpen);
         this._cancelQueuedRender();
         this._cancelQueuedLiveRefresh();
+        if (wasOverlay && this._keepWindow(error, view, phase)) return;
         if (wasOverlay) {
             this._info = null; this._dialogOpen = false; this._infoStack = [];
             try { this._resetInfoNavigation(); } catch (_) { /* ignore */ }
@@ -2924,7 +2927,7 @@ class FreshAirIQCard extends HTMLElement {
         }
         this._showRenderNotice(error, view, true);
     }
-    _showRenderNotice(error, view, standalone) {
+    _showRenderNotice(error, view, standalone, into = null) {
         if (!this.shadowRoot) return;
         const de = this._uiLanguage() === "de";
         const detail = esc(`${(error && error.name) || "Error"}: ${String((error && error.message) || error || "").slice(0, 160)}`);
@@ -2932,17 +2935,8 @@ class FreshAirIQCard extends HTMLElement {
         const hint = de ? "Bitte diesen Code oder einen Screenshot an den Support senden." : "Please send this code or a screenshot to support.";
         const retry = de ? "Erneut versuchen" : "Try again";
         const body = `<div class="faiq-render-notice" role="alert"><div><b>${title}</b><span>${de ? "Fehlercode" : "Error code"}: FAIQ-UI-RENDER-001 · ${detail}</span><span>${hint}</span></div><button type="button" class="faiq-render-retry">${retry}</button></div>`;
-        if (standalone) {
-            this._replaceRenderedContent(`<ha-card><div class="card">${body}</div></ha-card>`);
-        } else {
-            const host = this.shadowRoot.querySelector(".card");
-            if (!host) return;
-            const holder = document.createElement("template");
-            holder.innerHTML = body;
-            host.prepend(holder.content);
-        }
-        const button = this.shadowRoot.querySelector(".faiq-render-retry");
-        if (button) button.addEventListener("click", e => { e.stopPropagation(); this._render(); });
+        if (standalone) this._replaceRenderedContent(`<ha-card><div class="card">${body}</div></ha-card>`);
+        this._placeRenderNotice(standalone ? null : body, into);
     }
     _renderImpl() {
         this._cancelQueuedRender();

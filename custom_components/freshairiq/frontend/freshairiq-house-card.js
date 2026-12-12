@@ -1,4 +1,4 @@
-const FAIQ_VERSION = "1.1.0";
+const FAIQ_VERSION = "1.1.1";
 // FreshAirIQ house map card (optional, custom:freshairiq-house-card).
 // Shows the canonical room decisions of FreshAirIQ on a free floor plan, the
 // wind and a clearly marked air-path *hypothesis*. It never decides anything
@@ -631,9 +631,10 @@ class FreshAirIQHouseCard extends HTMLElement {
         if (!live()) return;
         this._proposal = proposal;
       }
+      // 1.1.1: HA's own resubscribe fails silently before FreshAirIQ is loaded; renewed on "ready" instead
       const settled = await Promise.allSettled([
-        conn.subscribeMessage(p => this._onRooms(p), this._entryMsg(LIVE)),
-        conn.subscribeMessage(p => this._onHouse(p), this._entryMsg(HOUSE)),
+        conn.subscribeMessage(p => this._onRooms(p), this._entryMsg(LIVE), { resubscribe: false }),
+        conn.subscribeMessage(p => this._onHouse(p), this._entryMsg(HOUSE), { resubscribe: false }),
       ]);
       const got = settled.filter(s => s.status === "fulfilled" && typeof s.value === "function").map(s => s.value);
       const failed = settled.find(s => s.status === "rejected");
@@ -643,14 +644,28 @@ class FreshAirIQHouseCard extends HTMLElement {
         throw failed ? failed.reason : new Error("subscription");
       }
       this._subs = got;
+      this._quickRetry = false; this._watchReady(conn);
     } catch (err) {
       if (!live()) return;
-      this._failed = err && err.code === "not_loaded" ? "not_loaded" : true;
-      this._retryLater();
+      // 1.1.1: lost after the reconnect ("ready" is over): one new start at once
+      const back = this._quickRetry = !!err && err.code === 3 && conn.connected === true && !this._quickRetry;
+      if (back) Promise.resolve().then(() => { if (live() && !this._subs.length) this._start(); });
+      else { this._failed = err && err.code === "not_loaded" ? "not_loaded" : true; this._retryLater(); this._watchReady(conn); }
     } finally {
       if (gen === this._gen) this._starting = false;
     }
     if (live()) this._queue();
+  }
+  _watchReady(conn) {
+    if (this._ready || typeof conn.addEventListener !== "function") return;
+    const ready = () => { this._unwatchReady(); if (this.isConnected) { this._stop(); this._start(); } };
+    conn.addEventListener("ready", ready);
+    this._ready = { conn, ready };
+  }
+  _unwatchReady() {
+    const w = this._ready;
+    this._ready = null;
+    if (w && typeof w.conn.removeEventListener === "function") w.conn.removeEventListener("ready", w.ready);
   }
   _retryLater() {
     clearTimeout(this._retry);
@@ -659,6 +674,7 @@ class FreshAirIQHouseCard extends HTMLElement {
   _stop() {
     this._gen += 1; this._starting = false; this._subConn = null; this._subEntry = null; this._layoutBusy = null;
     clearTimeout(this._retry); this._retry = null;
+    this._unwatchReady();
     release(this._subs); this._subs = [];
   }
   _onRooms(payload) {
@@ -724,6 +740,8 @@ class FreshAirIQHouseCard extends HTMLElement {
     const floors = this._floors(current.layout);
     if (!floors.length) return;
     if (!floors.some(f => f.id === this._floor)) this._floor = this._startFloor(floors);  // also a stored "__all" of older versions
+    // 1.1.1: an open window defers the automatic floor change
+    if (this._selected || this._menuOpen) return;
     const priorities = Object.fromEntries(floors.map(f => [f.id, floorPriority(current.layout, this._rooms, f.id)]));
     const now = Date.now(), first = !this._focusDone && !!this._payload;   // 17b: plan and live recommendation, once each opening
     if (first) this._focusDone = true;
@@ -1470,7 +1488,7 @@ class FreshAirIQHouseCard extends HTMLElement {
     card.insertBefore(next, card.querySelector(":scope > dialog.menudlg"));  // the room window first, then the menu
     try { next.showModal(); } catch (_) { next.setAttribute("open", ""); }
   }
-  _closeDialog() { this._nav = []; this._selected = null; this._menuOpen = false; this._render(); }
+  _closeDialog() { this._nav = []; this._selected = null; this._menuOpen = false; this._updateFocus(); this._render(); }
   // ---- 0.26.7.1 UI hotfix: one history for every window of the house map. A window opened from the menu or from another window
   // remembers where it came from (and its scroll); "Back" returns exactly one level, "Close" and the backdrop close them all; a
   // window opened right from the map starts a new history (no menu as a made-up step in between). Only one window is open.
@@ -1757,7 +1775,7 @@ class FreshAirIQHouseCard extends HTMLElement {
       + `<div class="body">${this._menuBody(layout)}</div><div class="foot"><button data-close-menu>${esc(this._t("close"))}</button></div></div>`;
   }
   _openMenu() { this._menuOpen = true; this._render(); }
-  _closeMenu() { if (!this._menuOpen) return; this._nav = []; this._menuOpen = false; this._render(); }
+  _closeMenu() { if (!this._menuOpen) return; this._nav = []; this._menuOpen = false; this._updateFocus(); this._render(); }
   // 0.26.6.1(2): the menu as a window over the plan (layers, details, guests, notes, support, editing)
   _menuBody(layout) {
     const t = k => this._t(k), current = this._layout(), air = this._house && this._house.airflow;

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import isfinite
 from typing import Any
 from uuid import uuid4
@@ -11,6 +11,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import DIAGNOSTICS_SCHEMA_VERSION
+from .diagnostic_backlog import _in_ranges, first_day_to_read, select_backlog
+from .diagnostic_transport import _parse_dt, _same_time_basis
 from .diagnostics_limits import (
     DIAGNOSTICS_ACTIVE_INTERVAL_SECONDS,
     DIAGNOSTICS_IDENTITY_SCHEMA_VERSION,
@@ -28,6 +30,25 @@ from .diagnostics_privacy import (
 )
 
 
+def _measurement_contract_summary(records: Any) -> dict[str, Any]:
+    """Completed sessions of the export window by the measurement contract they were judged by."""
+    out: dict[str, Any] = {"schema_version": 1, "sessions": 0, "by_contract": {}, "gate_passed": 0, "gate_failed": 0}
+    for record in records:
+        for session in record.get("completed_sessions") or [] if isinstance(record.get("completed_sessions"), list) else []:
+            if not isinstance(session, dict):
+                continue
+            version = session.get("measurement_contract_version")
+            key = str(version) if isinstance(version, int) and not isinstance(version, bool) else "unknown"
+            out["sessions"] += 1
+            out["by_contract"][key] = out["by_contract"].get(key, 0) + 1
+            passed = session.get("session_timestamp_activity_gate_passed")
+            if passed is True:
+                out["gate_passed"] += 1
+            elif passed is False:
+                out["gate_failed"] += 1
+    return out
+
+
 class DiagnosticsExportMixin:
     """Diagnostics export: retained records, adoption funnel, histories and the export document."""
 
@@ -39,8 +60,50 @@ class DiagnosticsExportMixin:
         environment = await self._async_runtime_environment()
         return await self.hass.async_add_executor_job(self._export_sync, now, environment)
 
-    def _export_sync(self, now: datetime, runtime_environment: dict[str, Any] | None = None) -> dict[str, Any]:
-        (errors, export_bytes, records, truncated_by_bytes) = self._read_export_records()
+    async def async_transport_export(self, progress: Any = None, *, ranges: Any = None, skip: Any = ()) -> dict[str, Any]:
+        """The document of one automatic send: statistics of the export window, records after the local position.
+
+        The statistics (metadata) are those of the manual export without the
+        periods in ``skip`` (no consent); the records are read again from the
+        daily files after ``progress`` (write order), within the transport batch
+        budget, so the export limits never decide which unconfirmed records
+        reach the hub. With ``ranges`` (a recovery) only records of those times
+        are selected. ``transport_selection`` carries the position after the
+        batch and the size of the remaining backlog.
+        """
+        now = dt_util.now()
+        environment = await self._async_runtime_environment()
+        return await self.hass.async_add_executor_job(
+            self._transport_export_sync, now, environment, progress,
+            [dict(row) for row in ranges] if ranges is not None else None, [dict(row) for row in skip or ()])
+
+    async def async_transport_migration(self, cursor: Any) -> dict[str, Any]:
+        """Local position derived once from the hub's timestamp cursor of an earlier store."""
+        return await self.hass.async_add_executor_job(self._transport_migration_sync, cursor)
+
+    def _transport_export_sync(self, now: datetime, runtime_environment: dict[str, Any] | None, progress: Any,
+                               ranges: list[dict[str, Any]] | None, skip: list[dict[str, Any]]) -> dict[str, Any]:
+        exported = self._export_sync(now, runtime_environment, skip)
+        exported["records"] = []  # the window's records only fed its statistics; never both in memory at once
+        if skip:
+            dossier, delivery = exported.get("test_dossier") or {}, exported.get("notification_delivery") or {}
+            dossier["retention_7d"] = self._retention_7d(now, skip)
+            delivery["recent_attempts"] = [row for row in delivery.get("recent_attempts") or [] if not isinstance(row, dict)
+                                           or not (_in_ranges(row.get("timestamp"), skip) or _in_ranges(row.get("last_seen_at"), skip))]
+        errors: list[str] = []
+        first_day = first_day_to_read({"timestamp": ranges[0]["from"]}) if ranges else None
+        selection = select_backlog(self._transport_lines(progress, first_day, errors), compact=self._compact_legacy_record,
+                                   ranges=ranges, skip=skip)
+        exported["records"] = selection.pop("records")
+        selection["progress"] = self._retained_progress(progress, selection["progress"])
+        selection["read_errors"] += len(errors)
+        selection["oldest_available_at"] = self._oldest_record_timestamp(skip)
+        selection["removals"] = self._load_removals()
+        exported["transport_selection"] = selection
+        return exported
+
+    def _export_sync(self, now: datetime, runtime_environment: dict[str, Any] | None = None, skip: Any = ()) -> dict[str, Any]:
+        (errors, export_bytes, records, truncated_by_bytes) = self._read_export_records(skip)
         (
             beta_funnel, completed_session_count, first_timestamp, followed_session_count, last_timestamp,
             quality_values, reason_counts, recommendation_followed, recommendation_missed,
@@ -71,9 +134,9 @@ class DiagnosticsExportMixin:
         )
 
     def _read_export_records(
-        self,
+        self, skip: Any = (),
     ) -> Any:
-        """Read the retained JSONL records within the export record and byte limits."""
+        """Read the retained JSONL records within the export record and byte limits (without those in ``skip``)."""
         records: list[dict[str, Any]] = []
         errors: list[str] = []
         export_bytes = 0
@@ -93,6 +156,8 @@ class DiagnosticsExportMixin:
                             if not isinstance(raw_record, dict):
                                 line_no = len(lines) - reverse_index + 1
                                 errors.append(f"{path.name}:{line_no}:non_object")
+                                continue
+                            if skip and _in_ranges(raw_record.get("timestamp"), skip):
                                 continue
                             record = self._compact_legacy_record(raw_record)
                             compact_line = json.dumps(
@@ -115,6 +180,21 @@ class DiagnosticsExportMixin:
                     break
             records.reverse()
         return (errors, export_bytes, records, truncated_by_bytes)
+
+    def _truncation_causes(self, now: datetime, records: Any, truncated_by_bytes: bool, errors: Any) -> list[str]:
+        causes = set()
+        if truncated_by_bytes:
+            causes.add("export_byte_limit")
+        if len(records) >= DIAGNOSTICS_MAX_EXPORT_RECORDS:
+            causes.add("export_record_limit")
+        if errors:
+            causes.add("corrupted_records")
+        horizon = now - timedelta(days=DIAGNOSTICS_RETENTION_DAYS)
+        for row in self._load_removals():
+            removed = _parse_dt(row.get("removed_at"))
+            if removed is not None and _same_time_basis(removed, now) >= _same_time_basis(horizon, now) and row.get("cause") in ("retention_rotation", "storage_limit"):
+                causes.add(str(row["cause"]))
+        return sorted(causes)
 
     def _export_adoption_funnel(
         self,
@@ -353,6 +433,8 @@ class DiagnosticsExportMixin:
             "record_count": len(records),
             "truncated": len(records) >= DIAGNOSTICS_MAX_EXPORT_RECORDS or truncated_by_bytes,
             "read_error_count": len(errors),
+            # 1.1.1: why the window is shorter than the retained history; the hub's history is not limited by it
+            "truncation_causes": self._truncation_causes(now, records, truncated_by_bytes, errors),
         }
         field_test = {
             "evidence_schema_version": 1,
@@ -408,6 +490,9 @@ class DiagnosticsExportMixin:
                 "recommendation_pending_count": max(recommendation_opportunities - recommendation_followed - recommendation_missed, 0),
                 "recommendation_followed_session_count": followed_session_count,
                 "beta_funnel": beta_funnel,
+                # 1.1.1: measured 7-day retention (beta_funnel.retained_7d_signal stays the early return signal)
+                "retention_7d": self._retention_7d(now),
+                "measurement_contracts": _measurement_contract_summary(records),
                 "window_event_count": window_event_count,
                 "average_room_data_quality_percent": round(sum(quality_values) / len(quality_values), 1) if quality_values else None,
                 "configuration": _json_safe(self._config_snapshot),

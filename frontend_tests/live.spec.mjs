@@ -128,8 +128,8 @@ test('1.1.0: after "Connection lost" the classic card subscribes again when the 
   await until(page, () => !document.getElementById('card').shadowRoot.querySelector('ha-card').innerText.includes('Live-Verbindung zu FreshAirIQ gestört'));
   expect(await roomName(page)).toBe('Duschbad');
   expect(await page.locator('#card').evaluate(card => card.shadowRoot.querySelector('ha-card').innerText)).toContain('Jetzt lüften');
-  // the running subscription keeps delivering and is not started twice
-  expect(await page.evaluate(() => window.__listeners.size)).toBe(0);
+  // the running subscription keeps delivering and is not started twice; the card watches for the next reconnect (1.1.1)
+  expect(await page.evaluate(() => window.__listeners.size)).toBe(1);
   await page.evaluate(() => window.__subs[1].callback(window.__payload('Bad')));
   await until(page, () => { const s = document.getElementById('card')._statusEntity(); return s.attributes.rooms.bad.name === 'Bad'; });
   await page.locator('#card').evaluate(card => card._render());
@@ -144,6 +144,384 @@ test('1.1.0: a classic card removed after "Connection lost" does not subscribe a
   await page.evaluate(() => { window.__connection.connected = true; for (const fn of [...window.__listeners]) fn(); });
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await page.evaluate(() => window.__subs.length)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+// 1.1.1 (F02/F03): long timers of the page are recorded so the retry pause can be run out without waiting
+async function recordPauses(page) {
+  await page.evaluate(() => {
+    const pending = new Map(), set = window.setTimeout.bind(window), clear = window.clearTimeout.bind(window);
+    window.__pauses = pending;
+    window.setTimeout = (fn, ms, ...args) => { const id = set(fn, ms, ...args); if (ms >= 20000) pending.set(id, fn); return id; };
+    window.clearTimeout = id => { pending.delete(id); clear(id); };
+    window.__runPauses = () => { const due = [...pending.values()]; pending.clear(); for (const fn of due) fn(); return due.length; };
+  });
+}
+
+test('1.1.1: a retry pause of a lost connection does not rebuild the card after it is live again', async ({ page }) => {
+  const errors = await mount(page);
+  await recordPauses(page);
+  await page.evaluate(() => {
+    const card = document.getElementById('card'), listeners = new Set();
+    window.__listeners = listeners;
+    const connection = { connected: false,
+      addEventListener(type, fn) { if (type === 'ready') listeners.add(fn); },
+      removeEventListener(type, fn) { if (type === 'ready') listeners.delete(fn); },
+      subscribeMessage(callback, message) {
+        window.__subs.push({ callback, message });
+        if (!connection.connected) return Promise.reject({ code: 3, message: 'Connection lost' });
+        return Promise.resolve(() => { window.__unsubscribed += 1; });
+      } };
+    window.__connection = connection;
+    card._stopLive(); card._live = null; card._liveFailed = false; card._liveRetryAt = 0; window.__subs = []; window.__unsubscribed = 0;
+    card.hass = { ...card._hass, connection };
+  });
+  await until(page, () => window.__subs.length === 1 && window.__pauses.size === 1);
+  await page.evaluate(() => { window.__connection.connected = true; for (const fn of [...window.__listeners]) fn(); });
+  await until(page, () => window.__subs.length === 2);
+  await page.evaluate(() => window.__subs[1].callback(window.__payload('Duschbad')));
+  await until(page, liveRoom, 'Duschbad');
+  const renders = await page.locator('#card').evaluate(card => { card.__renders = 0; const own = card._renderImpl; card._renderImpl = function () { card.__renders += 1; return own.call(this); }; return card.__renders; });
+  expect(await page.evaluate(() => window.__runPauses())).toBe(0);   // the pause of the failed attempt is gone
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.locator('#card').evaluate(card => card.__renders)).toBe(renders);
+  expect(await page.evaluate(() => [window.__subs.length, window.__unsubscribed])).toEqual([2, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: "Connection lost" arriving after the connection is back subscribes again at once, once', async ({ page }) => {
+  const errors = await mount(page);
+  await page.evaluate(() => {
+    const card = document.getElementById('card'), listeners = new Set();
+    window.__listeners = listeners; window.__failures = 2;
+    // the connection is up again when the rejection of the attempt made during the drop is handled
+    const connection = { connected: true,
+      addEventListener(type, fn) { if (type === 'ready') listeners.add(fn); },
+      removeEventListener(type, fn) { if (type === 'ready') listeners.delete(fn); },
+      subscribeMessage(callback, message) {
+        window.__subs.push({ callback, message });
+        if (window.__failures > 0) { window.__failures -= 1; return Promise.reject({ code: 3, message: 'Connection lost' }); }
+        return Promise.resolve(() => { window.__unsubscribed += 1; });
+      } };
+    window.__connection = connection;
+    card._stopLive(); card._live = null; card._liveFailed = false; card._liveRetryAt = 0; window.__subs = []; window.__unsubscribed = 0;
+    card.hass = { ...card._hass, connection };
+  });
+  await until(page, () => window.__subs.length === 2);   // no ready event follows: the second attempt runs without one
+  await page.evaluate(() => new Promise(done => setTimeout(done, 200)));
+  // a second rejection right away does not start a loop; the card waits for the retry pause or the next ready
+  expect(await page.evaluate(() => [window.__subs.length, window.__listeners.size])).toEqual([2, 1]);
+  expect(await page.locator('#card').evaluate(card => card._liveRetryAt - Date.now())).toBeGreaterThan(20000);
+  await page.evaluate(() => { for (const fn of [...window.__listeners]) fn(); });
+  await until(page, () => window.__subs.length === 3);
+  await page.evaluate(() => window.__subs[2].callback(window.__payload('Duschbad')));
+  await until(page, liveRoom, 'Duschbad');
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: an open window survives a lost and restored live connection with its scroll position', async ({ page }) => {
+  const errors = await mount(page);
+  await recordPauses(page);
+  await page.evaluate(() => {
+    window.__subs[0].callback({ ...window.__payload('Bad'), rooms: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`r${i}`, { ...window.__room(`Raum ${i}`), key: `r${i}` }])),
+      room_sort_order: Array.from({ length: 24 }, (_, i) => `r${i}`) });
+  });
+  await until(page, () => document.getElementById('card').shadowRoot.textContent.includes('Raum 23'));
+  await page.locator('#card').evaluate(card => { card._info = 'rooms'; card._render(); });
+  const scroller = '.subdialog';
+  await page.locator('#card').evaluate((card, sel) => { const el = card.shadowRoot.querySelector(sel); el.scrollTop = 400; }, scroller);
+  const before = await page.locator('#card').evaluate((card, sel) => { const el = card.shadowRoot.querySelector(sel); el.__mark = 1; return el.scrollTop; }, scroller);
+  expect(before).toBeGreaterThan(100);
+  await page.evaluate(() => {
+    const card = document.getElementById('card'), listeners = new Set();
+    window.__listeners = listeners;
+    const connection = { connected: false,
+      addEventListener(type, fn) { if (type === 'ready') listeners.add(fn); },
+      removeEventListener(type, fn) { if (type === 'ready') listeners.delete(fn); },
+      subscribeMessage(callback, message) {
+        window.__subs.push({ callback, message });
+        if (!connection.connected) return Promise.reject({ code: 3, message: 'Connection lost' });
+        return Promise.resolve(() => { window.__unsubscribed += 1; });
+      } };
+    window.__connection = connection;
+    card._stopLive(); card._liveRetryAt = 0; window.__subs = [];
+    card.hass = { ...card._hass, connection };
+  });
+  await until(page, () => window.__subs.length === 1 && window.__listeners.size === 1);
+  await page.evaluate(() => { window.__connection.connected = true; for (const fn of [...window.__listeners]) fn(); });
+  await until(page, () => window.__subs.length === 2);
+  await page.evaluate(() => window.__subs[1].callback({ ...window.__payload('Bad'), rooms: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`r${i}`, { ...window.__room(`Raum ${i}`), key: `r${i}`, humidity: 70 }])),
+    room_sort_order: Array.from({ length: 24 }, (_, i) => `r${i}`) }));
+  await page.evaluate(() => window.__runPauses());
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const after = await page.locator('#card').evaluate((card, sel) => { const el = card.shadowRoot.querySelector(sel); return el && [card._info, el.__mark, el.scrollTop]; }, scroller);
+  expect(after).toEqual(['rooms', 1, before]);
+  expect(errors).toEqual([]);
+});
+
+// 1.1.1 (F02): after a Home Assistant restart the frontend reconnects before FreshAirIQ is loaded. Home Assistant's own
+// resubscribe then fails without telling the card, so the live values stood still until the page was loaded again.
+// The stub keeps those semantics: a resubscribe it makes itself dies silently while FreshAirIQ is not loaded.
+async function restartable(page) {
+  await page.evaluate(() => {
+    const card = document.getElementById('card'), listeners = new Set();
+    window.__listeners = listeners; window.__loaded = true; window.__active = [];
+    const connection = { connected: true,
+      addEventListener(type, fn) { if (type === 'ready') listeners.add(fn); },
+      removeEventListener(type, fn) { if (type === 'ready') listeners.delete(fn); },
+      subscribeMessage(callback, message, options) {
+        window.__subs.push({ callback, message, options });
+        if (!window.__loaded) return Promise.reject({ code: 'not_loaded', message: 'FreshAirIQ is not loaded' });
+        const entry = { callback, options };
+        window.__active.push(entry);
+        return Promise.resolve(() => { window.__active = window.__active.filter(e => e !== entry); window.__unsubscribed += 1; });
+      } };
+    window.__restart = () => {
+      const kept = window.__active.filter(e => !e.options || e.options.resubscribe !== false);
+      window.__active = window.__loaded ? kept : [];   // the server lost every subscription; a failed resubscribe is silent
+      for (const fn of [...listeners]) fn();
+    };
+    window.__push = payload => { for (const e of window.__active) e.callback(payload); };
+    window.__connection = connection;
+    card._stopLive(); card._live = null; card._liveFailed = false; card._liveRetryAt = 0; window.__subs = []; window.__unsubscribed = 0;
+    card.hass = { ...card._hass, connection };
+  });
+  await until(page, () => window.__active.length === 1);
+}
+
+test('1.1.1: live values continue after a Home Assistant restart that reconnects before FreshAirIQ is loaded', async ({ page }) => {
+  const errors = await mount(page);
+  await recordPauses(page);
+  await restartable(page);
+  await page.evaluate(() => window.__push(window.__payload('Bad')));
+  await until(page, liveRoom, 'Bad');
+  await page.evaluate(() => { window.__loaded = false; window.__restart(); });
+  await until(page, () => document.getElementById('card').shadowRoot.textContent.includes('Live-Verbindung zu FreshAirIQ gestört'));
+  expect(await page.evaluate(() => [window.__subs.length, window.__active.length])).toEqual([2, 0]);
+  // the retry pause is over: its clock is moved on and its timer runs
+  await page.evaluate(() => { window.__loaded = true; document.getElementById('card')._liveRetryAt = Date.now() - 1; window.__runPauses(); });
+  await until(page, () => window.__active.length === 1);
+  await page.evaluate(() => window.__push(window.__payload('Duschbad')));
+  await until(page, liveRoom, 'Duschbad');
+  expect(await page.evaluate(() => window.__subs.length)).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: a plain reconnect renews the live subscription exactly once', async ({ page }) => {
+  const errors = await mount(page);
+  await restartable(page);
+  await page.evaluate(() => window.__restart());
+  await until(page, () => window.__subs.length === 2);
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.evaluate(() => [window.__subs.length, window.__active.length, window.__listeners.size])).toEqual([2, 1, 1]);
+  await page.evaluate(() => window.__push(window.__payload('Duschbad')));
+  await until(page, liveRoom, 'Duschbad');
+  await page.evaluate(() => document.getElementById('card').remove());
+  expect(await page.evaluate(() => [window.__active.length, window.__listeners.size])).toEqual([0, 0]);
+  expect(errors).toEqual([]);
+});
+
+// 1.1.1 (F03): a failed live update no longer closes the open window; a window that cannot be drawn comes back with
+// "Try again". The error stays visible in both cases.
+const manyRooms = (humidity = 60) => ({ ...window.__payload('Bad'), rooms: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`r${i}`, { ...window.__room(`Raum ${i}`), key: `r${i}`, humidity }])),
+  room_sort_order: Array.from({ length: 24 }, (_, i) => `r${i}`) });
+
+test('1.1.1: a failed live update keeps the open window with scroll and stack and shows the error in it', async ({ page }) => {
+  const errors = await mount(page);
+  await page.evaluate(src => { window.__many = new Function(`return (${src})`)(); window.__subs[0].callback(window.__many(60)); }, manyRooms.toString());
+  await until(page, () => document.getElementById('card').shadowRoot.textContent.includes('Raum 23'));
+  await page.locator('#card').evaluate(card => { card._infoStack = ['next5']; card._info = 'rooms'; card._render(); });
+  const before = await page.locator('#card').evaluate(card => { const el = card.shadowRoot.querySelector('.subdialog'); el.scrollTop = 300; el.__mark = 1; return el.scrollTop; });
+  expect(before).toBeGreaterThan(100);
+  await page.locator('#card').evaluate(card => { card.__panel = card._infoPanel; card._infoPanel = () => { throw new TypeError('boom'); }; });
+  for (let i = 0; i < 20; i += 1) await page.evaluate(h => window.__subs[0].callback(window.__many(h)), 61 + i);
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const failed = await page.locator('#card').evaluate(card => { const el = card.shadowRoot.querySelector('.subdialog');
+    return [card._info, card._infoStack.join(), el.__mark, el.scrollTop, (el.querySelector('.faiq-render-notice') || {}).textContent || '', card.shadowRoot.querySelectorAll('.faiq-render-notice').length]; });
+  expect(failed.slice(0, 4)).toEqual(['rooms', 'next5', 1, before]);
+  expect(failed[4]).toContain('FAIQ-UI-RENDER-001');
+  expect(failed[5]).toBe(1);
+  // the next update that works removes the notice; the window was never closed
+  await page.locator('#card').evaluate(card => { card._infoPanel = card.__panel; });
+  await page.evaluate(() => window.__subs[0].callback(window.__many(90)));
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.locator('#card').evaluate(card => [card._info, card.shadowRoot.querySelectorAll('.faiq-render-notice').length])).toEqual(['rooms', 0]);
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: a window that cannot be drawn falls back to the dashboard with the error; "Try again" opens it again', async ({ page }) => {
+  const errors = await mount(page);
+  await page.evaluate(() => window.__subs[0].callback(window.__payload('Bad')));
+  await until(page, liveRoom, 'Bad');
+  await page.locator('#card').evaluate(card => { card.__panel = card._infoPanel; let fail = true; card._infoPanel = function (...a) { if (fail) { fail = false; throw new TypeError('boom'); } return card.__panel.apply(this, a); }; card._infoStack = ['next5']; card._info = 'rooms'; card._render(); });
+  expect(await page.locator('#card').evaluate(card => [card._info, (card.shadowRoot.querySelector('.faiq-render-notice') || {}).textContent || ''])).toEqual([null, expect.stringContaining('FAIQ-UI-RENDER-001')]);
+  await page.locator('#card').evaluate(card => card.shadowRoot.querySelector('.faiq-render-retry').click());
+  expect(await page.locator('#card').evaluate(card => [card._info, card._infoStack.join(), !!card.shadowRoot.querySelector('.subdialog'), card.shadowRoot.querySelectorAll('.faiq-render-notice').length])).toEqual(['rooms', 'next5', true, 0]);
+  expect(errors).toEqual([]);
+});
+
+// 1.1.1 (connection switch): Home Assistant can hand the card a new connection object for the same FreshAirIQ entry
+// while every sensor state stays the same. The card leaves the old subscription, its ready watch and its retry pause
+// behind and subscribes exactly once on the new connection; whatever the old one delivers later is ignored.
+// Everything goes through the hass setter, as in Home Assistant.
+async function connections(page) {
+  await page.evaluate(() => {
+    window.__conns = {};
+    window.__conn = (name, { connected = true, mode = 'ok' } = {}) => {
+      const c = { name, connected, mode, subs: [], unsubscribed: 0, ready: new Set(), pending: [],
+        addEventListener(type, fn) { if (type === 'ready') this.ready.add(fn); },
+        removeEventListener(type, fn) { if (type === 'ready') this.ready.delete(fn); },
+        subscribeMessage(callback, message, options) {
+          const entry = { callback, message, options, active: false };
+          this.subs.push(entry);
+          if (this.mode === 'lost') return Promise.reject({ code: 3, message: 'Connection lost' });
+          if (this.mode === 'refused') return Promise.reject({ code: 'not_loaded', message: 'FreshAirIQ is not loaded' });
+          const done = () => { entry.active = true; return () => { entry.active = false; this.unsubscribed += 1; }; };
+          if (this.mode === 'pending') return new Promise((resolve, reject) => this.pending.push({ resolve: () => resolve(done()), reject }));
+          return Promise.resolve(done());
+        } };
+      window.__conns[name] = c;
+      return c;
+    };
+    window.__switch = name => { const card = document.getElementById('card'); card.hass = { ...card._hass, connection: window.__conns[name] }; };
+    window.__push = (name, i, room) => window.__conns[name].subs[i].callback(window.__payload(room));
+    window.__counts = () => Object.fromEntries(Object.values(window.__conns).map(c => [c.name, [c.subs.length, c.subs.filter(s => s.active).length, c.unsubscribed, c.ready.size]]));
+  });
+}
+const settleCard = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+test('1.1.1: a new connection object with the same entry and unchanged states ends the old subscription and makes one new', async ({ page }) => {
+  const errors = await mount(page);
+  await connections(page);
+  await page.evaluate(() => { window.__conn('a'); window.__switch('a'); });
+  await until(page, () => window.__conns.a.subs.length === 1);
+  await page.evaluate(() => window.__push('a', 0, 'Bad A'));
+  await until(page, liveRoom, 'Bad A');
+  const states = await page.locator('#card').evaluate(card => card._hass.states);
+  await page.evaluate(() => { window.__conn('b'); window.__switch('b'); });
+  await until(page, () => window.__conns.b.subs.length === 1);
+  await settleCard(page);
+  // the states object is the same one – only the connection changed
+  expect(await page.locator('#card').evaluate((card, s) => JSON.stringify(card._hass.states) === JSON.stringify(s), states)).toBe(true);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [1, 0, 1, 0], b: [1, 1, 0, 1] });
+  expect(await page.evaluate(() => window.__conns.b.subs[0].message)).toEqual({ type: 'freshairiq/dashboard/subscribe', entry_id: 'entry1' });
+  expect(await page.evaluate(() => window.__conns.b.subs[0].options)).toEqual({ resubscribe: false });
+  // until the new connection answers, the last payload only bridges the gap (as on a reconnect); the first push replaces it
+  expect(await roomName(page)).toBe('Bad A');
+  await page.evaluate(() => window.__push('b', 0, 'Bad B'));
+  await until(page, liveRoom, 'Bad B');
+  // a late push of the old connection changes nothing
+  await page.evaluate(() => window.__push('a', 0, 'Bad alt'));
+  await settleCard(page);
+  expect(await roomName(page)).toBe('Bad B');
+  expect(await text(page)).not.toContain('Bad alt');
+  // a hass object with the same connection does not subscribe again
+  await page.evaluate(() => window.__switch('b'));
+  await settleCard(page);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [1, 0, 1, 0], b: [1, 1, 0, 1] });
+  // a new connection that refuses: the old payload is not kept as a live value; the sensor view and its notice show
+  await page.evaluate(() => { window.__conn('e', { mode: 'refused' }); window.__switch('e'); });
+  await until(page, () => document.getElementById('card').shadowRoot.textContent.includes('Live-Verbindung zu FreshAirIQ gestört'));
+  expect(await roomName(page)).toBe(null);
+  await page.evaluate(() => window.__push('b', 0, 'Bad alt'));
+  await settleCard(page);
+  expect(await roomName(page)).toBe(null);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [1, 0, 1, 0], b: [1, 0, 1, 0], e: [1, 0, 0, 1] });
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: a connection switch during the retry pause subscribes at once on the new connection', async ({ page }) => {
+  const errors = await mount(page);
+  await connections(page);
+  await recordPauses(page);
+  await page.evaluate(() => { window.__conn('a', { connected: false, mode: 'lost' }); window.__switch('a'); });
+  await until(page, () => window.__conns.a.subs.length === 1 && window.__pauses.size === 1);
+  await until(page, () => document.getElementById('card').shadowRoot.textContent.includes('Live-Verbindung zu FreshAirIQ gestört'));
+  expect(await page.locator('#card').evaluate(card => card._liveRetryAt - Date.now())).toBeGreaterThan(20000);
+  await page.evaluate(() => { window.__conn('b'); window.__switch('b'); });
+  await until(page, () => window.__conns.b.subs.length === 1);
+  await settleCard(page);
+  // the old pause and the old ready watch are gone; no loop
+  expect(await page.evaluate(() => [window.__pauses.size, window.__counts()])).toEqual([0, { a: [1, 0, 0, 0], b: [1, 1, 0, 1] }]);
+  await page.evaluate(() => window.__push('b', 0, 'Bad B'));
+  await until(page, liveRoom, 'Bad B');
+  expect(await text(page)).not.toContain('Live-Verbindung zu FreshAirIQ gestört');
+  // the old connection's ready event arrives late: nothing happens
+  await page.evaluate(() => { window.__conns.a.connected = true; for (const fn of [...window.__conns.a.ready]) fn(); });
+  await settleCard(page);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [1, 0, 0, 0], b: [1, 1, 0, 1] });
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: a connection switch while the old subscription is still pending releases it once it resolves or fails', async ({ page }) => {
+  const errors = await mount(page);
+  await connections(page);
+  await page.evaluate(() => { window.__conn('a', { mode: 'pending' }); window.__switch('a'); });
+  await until(page, () => window.__conns.a.subs.length === 1);
+  await page.evaluate(() => { window.__conn('b', { mode: 'pending' }); window.__switch('b'); });
+  await until(page, () => window.__conns.b.subs.length === 1);
+  // the old promise resolves late: released at once, no ready watch on the old connection
+  await page.evaluate(() => window.__conns.a.pending[0].resolve());
+  await settleCard(page);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [1, 0, 1, 0], b: [1, 0, 0, 0] });
+  await page.evaluate(() => window.__conns.b.pending[0].resolve());
+  await until(page, () => window.__conns.b.ready.size === 1);
+  await page.evaluate(() => window.__push('b', 0, 'Bad B'));
+  await until(page, liveRoom, 'Bad B');
+  // a third and a fourth connection: the second one's subscription ends, a late failure of the third is ignored
+  await page.evaluate(() => { window.__conn('c', { mode: 'pending' }); window.__switch('c'); });
+  await until(page, () => window.__conns.c.subs.length === 1);
+  await page.evaluate(() => { window.__conn('d'); window.__switch('d'); });
+  await until(page, () => window.__conns.d.subs.length === 1);
+  await page.evaluate(() => window.__conns.c.pending[0].reject({ code: 3, message: 'Connection lost' }));
+  await settleCard(page);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [1, 0, 1, 0], b: [1, 0, 1, 0], c: [1, 0, 0, 0], d: [1, 1, 0, 1] });
+  await page.evaluate(() => window.__push('d', 0, 'Bad D'));
+  await until(page, liveRoom, 'Bad D');
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: an open window stays open with its scroll position through a connection switch', async ({ page }) => {
+  const errors = await mount(page);
+  await connections(page);
+  await page.evaluate(() => { window.__conn('a'); window.__switch('a'); });
+  await until(page, () => window.__conns.a.subs.length === 1);
+  await page.evaluate(src => { window.__many = new Function(`return (${src})`)(); window.__conns.a.subs[0].callback(window.__many(60)); }, manyRooms.toString());
+  await until(page, () => document.getElementById('card').shadowRoot.textContent.includes('Raum 23'));
+  await page.locator('#card').evaluate(card => card.shadowRoot.querySelector('[data-info="moisture"]').click());
+  await until(page, () => !!document.getElementById('card').shadowRoot.querySelector('.subdialog'));
+  // a short window on every profile (a sheet of the shadow root outlives redrawn content)
+  const before = await page.locator('#card').evaluate(card => { const sheet = new CSSStyleSheet(); sheet.replaceSync('.subdialog{max-height:220px!important;overflow:auto!important}');
+    card.shadowRoot.adoptedStyleSheets = [...card.shadowRoot.adoptedStyleSheets, sheet];
+    const el = card.shadowRoot.querySelector('.subdialog'); el.scrollTop = 120; el.__mark = 1; return [card._info, el.scrollTop]; });
+  expect(before[1]).toBe(120);
+  await page.evaluate(() => { window.__conn('b'); window.__switch('b'); });
+  await until(page, () => window.__conns.b.subs.length === 1);
+  await page.evaluate(() => window.__conns.b.subs[0].callback(window.__many(75)));
+  await settleCard(page);
+  const after = await page.locator('#card').evaluate(card => { const el = card.shadowRoot.querySelector('.subdialog'); return el && [card._info, el.__mark, el.scrollTop]; });
+  expect(after).toEqual([before[0], 1, before[1]]);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [1, 0, 1, 0], b: [1, 1, 0, 1] });
+  expect(errors).toEqual([]);
+});
+
+test('1.1.1: a removed card leaves no subscription, ready listener or timer on either connection; a reconnect of the same connection still works', async ({ page }) => {
+  const errors = await mount(page);
+  await connections(page);
+  await recordPauses(page);
+  await page.evaluate(() => { window.__conn('a'); window.__switch('a'); });
+  await until(page, () => window.__conns.a.ready.size === 1);
+  // a reconnect of the same connection object: renewed once on "ready" (1.1.1 own reconnect handling)
+  await page.evaluate(() => { for (const fn of [...window.__conns.a.ready]) fn(); });
+  await until(page, () => window.__conns.a.subs.length === 2 && window.__conns.a.ready.size === 1);
+  expect(await page.evaluate(() => window.__counts())).toEqual({ a: [2, 1, 1, 1] });
+  await page.evaluate(() => window.__push('a', 1, 'Bad A2'));
+  await until(page, liveRoom, 'Bad A2');
+  await page.evaluate(() => { window.__conn('b', { connected: false, mode: 'lost' }); window.__switch('b'); });
+  await until(page, () => window.__conns.b.subs.length === 1 && window.__pauses.size === 1);
+  await page.evaluate(() => document.getElementById('card').remove());
+  await settleCard(page);
+  expect(await page.evaluate(() => [window.__counts(), window.__pauses.size, window.__runPauses()])).toEqual([{ a: [2, 0, 2, 0], b: [1, 0, 0, 0] }, 0, 0]);
   expect(errors).toEqual([]);
 });
 

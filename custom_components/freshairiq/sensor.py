@@ -15,7 +15,24 @@ from .dashboard_live import LIVE_API
 from .dashboard_transport import DETAILS_API, hold_source_details, stable_room_payload
 from .opening_strategy import HOUSE_ALIGNED_STATES
 from .publish_filter import quantized, with_deadband
-from .const import CONF_ROOM_TEMPERATURE, DOMAIN, VERSION
+from .const import (
+    CONF_CONTACT_REFERENCE_HUMIDITIES,
+    CONF_CONTACT_REFERENCE_TEMPERATURES,
+    CONF_ROOM_CO2,
+    CONF_ROOM_EXHAUST_REFERENCE_HUMIDITY,
+    CONF_ROOM_EXHAUST_REFERENCE_TEMPERATURE,
+    CONF_ROOM_HUMIDITY,
+    CONF_ROOM_ILLUMINANCE,
+    CONF_ROOM_MOLD_INDICATOR,
+    CONF_ROOM_PM25,
+    CONF_ROOM_REFERENCE_HUMIDITY,
+    CONF_ROOM_REFERENCE_TEMPERATURE,
+    CONF_ROOM_TEMPERATURE,
+    CONF_ROOM_VOC,
+    CONF_ROOM_WALL_TEMPERATURES,
+    DOMAIN,
+    VERSION,
+)
 from .room_devices import add_entities_by_room
 from .entity import FreshAirIQEntity
 from .runtime import get_runtime_coordinator
@@ -218,6 +235,40 @@ class HouseSensor(FreshAirIQEntity, SensorEntity):
         return None
 
 
+# 1.1.1: the configured external measurement sensors of a room, by meaning (third-party cards); opening references
+# belong to the room's reference air
+EXTERNAL_SENSOR_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("temperature", (CONF_ROOM_TEMPERATURE,)),
+    ("humidity", (CONF_ROOM_HUMIDITY,)),
+    ("co2", (CONF_ROOM_CO2,)),
+    ("voc", (CONF_ROOM_VOC,)),
+    ("pm25", (CONF_ROOM_PM25,)),
+    ("illuminance", (CONF_ROOM_ILLUMINANCE,)),
+    ("wall_temperature", (CONF_ROOM_WALL_TEMPERATURES,)),
+    ("surface_humidity", (CONF_ROOM_MOLD_INDICATOR,)),
+    ("reference_temperature", (CONF_ROOM_REFERENCE_TEMPERATURE, CONF_CONTACT_REFERENCE_TEMPERATURES)),
+    ("reference_humidity", (CONF_ROOM_REFERENCE_HUMIDITY, CONF_CONTACT_REFERENCE_HUMIDITIES)),
+    ("exhaust_reference_temperature", (CONF_ROOM_EXHAUST_REFERENCE_TEMPERATURE,)),
+    ("exhaust_reference_humidity", (CONF_ROOM_EXHAUST_REFERENCE_HUMIDITY,)),
+)
+
+
+def external_sensor_entity_ids(room: dict[str, Any]) -> dict[str, list[str]]:
+    """Configured entity ids per meaning; one or several sources, without repeats, also while unavailable."""
+    result: dict[str, list[str]] = {}
+    for name, conf_keys in EXTERNAL_SENSOR_KEYS:
+        found: list[str] = []
+        for conf_key in conf_keys:
+            value = room.get(conf_key)
+            if isinstance(value, dict):
+                value = list(value.values())
+            for entity_id in entity_ids(value):
+                if entity_id not in found:
+                    found.append(entity_id)
+        result[name] = found
+    return result
+
+
 class RoomSensor(FreshAirIQEntity, SensorEntity):
     # The complete per-room payload is dashboard transport, not recorder history.
     # Keep it live in the state machine, but exclude it from database attributes.
@@ -277,7 +328,7 @@ class RoomSensor(FreshAirIQEntity, SensorEntity):
             if room:
                 payload, self._held_source = hold_source_details(stable_room_payload(room), getattr(self, "_held_source", None))
                 if isinstance(payload, dict):
-                    payload = {**payload, **self._history_entity_ids()}
+                    payload = {**payload, **self._history_entity_ids(), "external_sensor_entity_ids": self._external_sensor_entity_ids()}
                 attributes = {
                     # 0.26.5.3: without per-cycle counters (report times instead)
                     "freshairiq_room_payload": payload,
@@ -311,6 +362,10 @@ class RoomSensor(FreshAirIQEntity, SensorEntity):
             "temperature_entity_id": temperature,
             "absolute_humidity_entity_id": entry.entity_id if entry is not None and not entry.disabled else None,
         }
+
+    def _external_sensor_entity_ids(self) -> dict[str, list[str]]:
+        cfg = next((r for r in self._entry.data.get("rooms", []) if r.get("key") == self.room_key), {})
+        return external_sensor_entity_ids(cfg)
 
     @property
     def available(self) -> bool:

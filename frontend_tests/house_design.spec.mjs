@@ -469,3 +469,36 @@ test('UI05/UI08: a running airing updates the open window in place – the value
   expect(await body('top')).toBe(before);
   expect(await impl(page).evaluate(el => !!el.shadowRoot.querySelector('dialog.roomdlg[open]'))).toBe(true);
 });
+
+// ---- 1.1.1 (owner order): removable moisture appears once – the button at the top left, no longer a menu entry ----
+for (const [lang, width, title] of [['de', 1280, 'Entfernbare Feuchtigkeit'], ['en', 390, 'Removable moisture']]) {
+  test(`1.1.1: the menu has no second moisture entry; the button at the top left opens the full window with live values (${lang}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const errors = await mount(page);
+    if (lang === 'en') await impl(page).evaluate(el => { el._hass = { ...el._hass, language: 'en', locale: { language: 'en' } }; el._roomsLang = null; el._render(); });
+    await push(page, { status: 'ventilate', potential_total_ml: 1947.4, live_balance_ml: 0, recommended_duration_min: 12, remaining_duration_min: 12, prognosis_confidence: 70 });
+    await settle(page, 150);
+    await impl(page).evaluate(el => el._openMenu());
+    await settle(page, 200);
+    const menu = await impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.menudlg[open]');
+      return { moist: d.querySelectorAll('[data-moisture], [data-moisture-side]').length, items: [...d.querySelectorAll('button.mitem')].map(b => [...b.attributes].find(a => a.name.startsWith('data-')).name) }; });
+    expect(menu.moist).toBe(0);
+    expect(menu.items).toEqual(['data-house-details', 'data-weather-open', 'data-rooms', 'data-classic-info', 'data-edit', 'data-ventlog', 'data-support']);
+    await impl(page).evaluate(el => el._closeDialog());
+    await settle(page, 150);
+    await impl(page).evaluate(el => el.shadowRoot.querySelector('button.moist[data-moisture]').click());
+    await settle(page, 250);
+    const read = () => impl(page).evaluate(el => { const d = el.shadowRoot.querySelector('dialog.roomdlg[open] .dlg');
+      return d && { title: d.querySelector('h3').textContent, more: !!d.querySelector('details.more'), tiles: [...d.querySelectorAll('.tile .v')].map(x => x.textContent) }; });
+    const idle = await read();
+    expect(idle.title).toBe(title);
+    expect(idle.more).toBe(true);
+    expect(idle.tiles[0]).toContain('1947');
+    // a live airing updates the open window in place
+    await page.evaluate(() => { const r = window.__ROOMS; window.__subs['freshairiq/dashboard/subscribe']({ rooms: { ...r, bad: { ...r.bad, active: true, result_ml: 120, session_target_min: 12, session_elapsed_min: 5 } }, status: 'ventilate', potential_total_ml: 1500, live_balance_ml: 121.6, recommended_duration_min: 12, remaining_duration_min: 7 }); });
+    await settle(page, 300);
+    const live = await read();
+    expect(live.tiles[0]).toContain('122');
+    expect(errors).toEqual([]);
+  });
+}

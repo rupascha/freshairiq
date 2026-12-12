@@ -574,3 +574,65 @@ async def test_the_opening_form_keeps_a_delay_saved_elsewhere_across_its_pair_er
     refused = await _submit(hass, alone, {"reference_temperature": "sensor.kueche_t", "delay_seconds": 55, "orientation": "s"})
     await _submit(hass, refused, {"reference_temperature": "sensor.kueche_t", "reference_humidity": "sensor.kueche_h", "delay_seconds": 55, "orientation": "s"})
     assert entry.data["rooms"][0]["contact_delays"] == {C1: 55} and entry.data["rooms"][0]["contact_reference_humidities"] == {C1: "sensor.kueche_h"}
+
+
+def _menu_steps() -> dict[str, set[str]]:
+    """Step ids shown with async_show_menu, per section of strings.json."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "custom_components" / "freshairiq"
+    found = {"options": set(), "config_subentries": set(), "config": set()}
+    for name, section in (("config_flow_options.py", "options"), ("config_flow_options_rooms.py", "options"), ("config_flow_subentry.py", "config_subentries"), ("config_flow.py", "config")):
+        text = (root / name).read_text(encoding="utf-8")
+        found[section] |= set(re.findall(r'async_show_menu\(\s*step_id="([a-z_]+)"', text))
+    return found
+
+
+def _strings(name: str) -> dict:
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "custom_components" / "freshairiq"
+    return json.loads((root / name).read_text(encoding="utf-8"))
+
+
+def test_menu_titles_carry_no_placeholders_and_de_en_stay_in_step() -> None:
+    # 1.1.1 (F01): Home Assistant renders a menu title without the step's description placeholders – "{room_name}"
+    # showed as a missing translation; the room name moved into the description
+    import string
+    menus = _menu_steps()
+    assert {"room_menu", "init", "rooms"} <= menus["options"] and {"reconfigure", "user"} <= menus["config_subentries"]
+    files = {name: _strings(name) for name in ("strings.json", "translations/de.json", "translations/en.json")}
+    for name, data in files.items():
+        for step in menus["options"]:
+            assert "{" not in data["options"]["step"][step].get("title", ""), (name, step)
+        for step in menus["config_subentries"]:
+            assert "{" not in data["config_subentries"]["room"]["step"][step].get("title", ""), (name, step)
+        for step in menus["config"]:
+            assert "{" not in data["config"]["step"][step].get("title", ""), (name, step)
+        assert data["options"]["step"]["room_menu"]["description"].startswith("**{room_name}**")
+        assert data["config_subentries"]["room"]["step"]["reconfigure"]["description"].startswith("**{room_name}**")
+    assert files["translations/de.json"]["options"]["step"]["room_menu"]["title"] == "Raumeinstellungen"
+    assert files["translations/en.json"]["options"]["step"]["room_menu"]["title"] == "Room settings"
+
+    def flat(data, path=()):
+        if isinstance(data, dict):
+            for key, value in data.items():
+                yield from flat(value, path + (key,))
+        else:
+            yield path, data
+
+    fields = lambda text: {f for _, f, _, _ in string.Formatter().parse(text) if f} if isinstance(text, str) else set()
+    base = dict(flat(files["strings.json"]))
+    for name in ("translations/de.json", "translations/en.json"):
+        other = dict(flat(files[name]))
+        assert set(other) == set(base), name
+        assert {k: fields(v) for k, v in other.items()} == {k: fields(v) for k, v in base.items()}, name
+
+
+async def test_the_room_menu_names_the_room_in_its_description(hass) -> None:
+    entry = _entry(rooms=[_bath()])
+    entry.add_to_hass(hass)
+    menu = await _bath_menu(hass, entry)
+    text = _strings("translations/de.json")["options"]["step"]["room_menu"]
+    assert text["title"].format(**menu["description_placeholders"]) == "Raumeinstellungen"
+    assert text["description"].format(**menu["description_placeholders"]).startswith(f"**{menu['description_placeholders']['room_name']}**")

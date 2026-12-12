@@ -247,7 +247,8 @@ test('0.26.7.0(2) the menu: information, control and modes, tools and notes – 
   expect(m.groups).toEqual(['Informationen', 'Steuerung & Modi', 'Werkzeuge', 'Hinweise']);
   expect(m.hero).toBe(true);
   // Test note 0.26.7.0(2) corrections (owner order: every view behind the card's details): learning has its own entry now
-  expect(m.items).toEqual(['data-house-details', 'data-moisture', 'data-weather-open', 'data-rooms', 'data-classic-info', 'data-edit', 'data-ventlog', 'data-support']);
+  // 1.1.1 (owner order): removable moisture left the menu – it opens from the button at the top left
+  expect(m.items).toEqual(['data-house-details', 'data-weather-open', 'data-rooms', 'data-classic-info', 'data-edit', 'data-ventlog', 'data-support']);
   // Test note 0.26.7.0 UI hotfix (owner order): "view on the plan" left the menu (the card setting decides it); the Animation area stays
   expect([m.guests, m.layers, m.motion, m.fits]).toEqual([2, 0, 5, true]);
   // more about the decision: the card's house values in the map's style

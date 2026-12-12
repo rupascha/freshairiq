@@ -10,6 +10,7 @@ source = custom_components/freshairiq
 omit =
     custom_components/freshairiq/__init__.py
     custom_components/freshairiq/actuator_controller.py
+    custom_components/freshairiq/actuator_override.py
     custom_components/freshairiq/binary_sensor.py
     custom_components/freshairiq/button.py
     custom_components/freshairiq/config_flow.py

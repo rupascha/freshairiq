@@ -58,6 +58,14 @@ if not hasattr(sys.modules["homeassistant.core"], "Event"):
     sys.modules["homeassistant.core"].Event = object
 if not hasattr(sys.modules["homeassistant.helpers.event"], "async_track_time_change"):
     sys.modules["homeassistant.helpers.event"].async_track_time_change = lambda *a, **k: (lambda: None)
+if not hasattr(sys.modules["homeassistant.const"], "EVENT_CALL_SERVICE"):  # 1.1.1: cover override (service events, own contexts)
+    sys.modules["homeassistant.const"].EVENT_CALL_SERVICE, sys.modules["homeassistant.const"].ENTITY_MATCH_ALL = "call_service", "all"
+if not hasattr(sys.modules["homeassistant.core"], "Context"):
+    sys.modules["homeassistant.core"].Context = type("Context", (), {"__init__": lambda self, **_k: setattr(self, "id", str(id(self)))})
+if "homeassistant.helpers.target" not in sys.modules:
+    _target = ha_stub._module("homeassistant.helpers.target")
+    _target.TargetSelection = dict
+    _target.async_extract_referenced_entity_ids = lambda hass, selection: SimpleNamespace(referenced=set(), indirectly_referenced=set())
 
 from custom_components.freshairiq.actuator_controller import ActuatorController  # noqa: E402
 from custom_components.freshairiq.fan_automation import automation_text  # noqa: E402

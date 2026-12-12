@@ -31,21 +31,27 @@ from pytest_homeassistant_custom_component.common import (
 
 import custom_components.freshairiq as integration
 from custom_components.freshairiq import repairs, room_creation_trace, weather_future
+from custom_components.freshairiq import sensor as sensor_platform
 from custom_components.freshairiq.const import (
     CONF_CONTACT_DELAY,
     CONF_CONTACT_DELAYS,
     CONF_CONTACT_MODE,
+    CONF_CONTACT_REFERENCE_TEMPERATURES,
     CONF_OUTDOOR_HUMIDITY,
     CONF_OUTDOOR_TEMPERATURE,
     CONF_ROOM_CONTACT,
+    CONF_ROOM_CO2,
     CONF_ROOM_CONTACTS,
     CONF_ROOM_FLOOR,
     CONF_ROOM_HUMIDITY,
     CONF_ROOM_INCLUDE_CALCULATIONS,
+    CONF_ROOM_MOLD_INDICATOR,
     CONF_ROOM_NAME,
+    CONF_ROOM_REFERENCE_TEMPERATURE,
     CONF_ROOM_SUBENTRY_KEYS,
     CONF_ROOM_TEMPERATURE,
     CONF_ROOM_VOLUME,
+    CONF_ROOM_WALL_TEMPERATURES,
     CONTACT_MODE_ANY,
     DOMAIN,
     STORAGE_KEY,
@@ -191,6 +197,59 @@ async def test_room_payload_names_the_history_entities_of_the_room(hass, loaded)
     # a source that is gone from Home Assistant has no history to open
     hass.states.async_remove("sensor.wohnzimmer_temperature")
     assert (await payload())["temperature_entity_id"] is None
+
+
+EXTERNAL_KEYS = ["temperature", "humidity", "co2", "voc", "pm25", "illuminance", "wall_temperature", "surface_humidity",
+                 "reference_temperature", "reference_humidity", "exhaust_reference_temperature", "exhaust_reference_humidity"]
+
+
+async def test_room_payload_lists_the_external_sensors_of_the_room(hass, loaded) -> None:
+    """1.1.1 (Osorkon): the configured external sensors by meaning, beside the unchanged history fields."""
+    registry = er.async_get(hass)
+    action_id = registry.async_get_entity_id("sensor", DOMAIN, f"{loaded.entry_id}_wohnzimmer_action")
+    payload = hass.states.get(action_id).attributes["freshairiq_room_payload"]
+    ids = payload["external_sensor_entity_ids"]
+    assert list(ids) == EXTERNAL_KEYS
+    assert ids["temperature"] == ["sensor.wohnzimmer_temperature"] and ids["humidity"] == ["sensor.wohnzimmer_humidity"]
+    assert all(ids[key] == [] for key in EXTERNAL_KEYS if key not in {"temperature", "humidity"})   # nothing configured
+    # the history fields keep their meaning
+    assert payload["temperature_entity_id"] == "sensor.wohnzimmer_temperature"
+    assert payload["absolute_humidity_entity_id"] == registry.async_get_entity_id("sensor", DOMAIN, f"{loaded.entry_id}_wohnzimmer_absolute_humidity")
+    # only the local room payload: not in the coordinator data that diagnostics and the live channel are made from
+    assert "external_sensor_entity_ids" not in loaded.runtime_data.data["rooms"]["wohnzimmer"]
+    assert "freshairiq_room_payload" in hass.states.get(action_id).attributes and "freshairiq_room_payload" in sensor_platform.RoomSensor._unrecorded_attributes
+
+
+async def test_external_sensor_ids_cover_several_sources_unavailable_ones_and_a_live_change(hass) -> None:
+    _set_sources(hass, "wohnzimmer")
+    hass.states.async_set("sensor.wand_a", "unavailable")
+    for entity_id, value, unit in (("sensor.t2", "21.4", "°C"), ("sensor.laibung", "16.0", "°C"), ("sensor.co2", "650", "ppm"),
+                                   ("sensor.schimmel", "61", "%"), ("sensor.flur_t", "19", "°C"), ("sensor.balkon_t", "9", "°C")):
+        hass.states.async_set(entity_id, value, {"unit_of_measurement": unit})
+    room = {**_room(), CONF_ROOM_TEMPERATURE: ["sensor.wohnzimmer_temperature", "sensor.t2", "sensor.wohnzimmer_temperature"],
+            CONF_ROOM_CO2: "sensor.co2", CONF_ROOM_WALL_TEMPERATURES: ["sensor.wand_a", "sensor.laibung", "sensor.wand_a"],
+            CONF_ROOM_MOLD_INDICATOR: "sensor.schimmel", CONF_ROOM_REFERENCE_TEMPERATURE: "sensor.flur_t",
+            CONF_CONTACT_REFERENCE_TEMPERATURES: {"binary_sensor.wohnzimmer_window": "sensor.balkon_t", "binary_sensor.x": "sensor.flur_t"}}
+    entry = await _setup(hass, _entry(rooms=[room]))
+    action_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_wohnzimmer_action")
+
+    def ids() -> dict:
+        return hass.states.get(action_id).attributes["freshairiq_room_payload"]["external_sensor_entity_ids"]
+
+    first = ids()
+    assert first["temperature"] == ["sensor.wohnzimmer_temperature", "sensor.t2"]
+    assert first["wall_temperature"] == ["sensor.wand_a", "sensor.laibung"]       # kept while unavailable, once each
+    assert first["co2"] == ["sensor.co2"] and first["surface_humidity"] == ["sensor.schimmel"]
+    assert first["reference_temperature"] == ["sensor.flur_t", "sensor.balkon_t"]
+    assert hass.states.get(action_id).attributes["freshairiq_room_payload"]["temperature_entity_id"] is None   # several sources: unchanged
+    # saved on the room page while running: the next update names the new sensors, no restart
+    changed = {**entry.data["rooms"][0], CONF_ROOM_WALL_TEMPERATURES: ["sensor.laibung"], CONF_ROOM_CO2: None}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "rooms": [changed]})
+    await hass.async_block_till_done()
+    entry.runtime_data.async_update_listeners()
+    await hass.async_block_till_done()
+    assert ids()["wall_temperature"] == ["sensor.laibung"] and ids()["co2"] == []
+    await _unload(hass, entry)
 
 
 async def test_room_payload_has_no_single_temperature_history_for_several_sources(hass) -> None:

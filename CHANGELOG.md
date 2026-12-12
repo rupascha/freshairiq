@@ -1,3 +1,76 @@
+## 1.1.1
+
+Hotfix for delayed live values, windows that closed by themselves, the room menu title and the cover restore after a
+manual change. No change to stored options, entity IDs, services, events, YAML, card options or ventilation rules.
+
+### Live values
+- Dashboard and house map cards subscribe without Home Assistant's own resubscribe and renew both channels themselves
+  when the connection is ready again. After a restart that reconnected before FreshAirIQ was loaded, the silent
+  resubscribe failure left the cards on their last values until the page was reloaded.
+- A "Connection lost" that arrives after the connection is back starts one new subscription at once; the retry pause of
+  a failed attempt no longer renders the card after the channel is live again. A refused subscription drops the last
+  live payload and shows the limited view with its notice.
+- Dashboard card: a new Home Assistant connection object for the same entry ends the old live subscription, its ready
+  watch and retry pause and subscribes exactly once on the new connection, also while every sensor state stays the same;
+  late pushes, results and errors of the old connection are ignored and its payload is not shown as current.
+- House live balance: a running session whose room sensor is briefly unavailable keeps its measured balance in the
+  house sum, as in the room, instead of showing 0 ml.
+
+### Windows
+- House map: an automatic floor change waits while a room window or the menu is open and follows after closing.
+- House map menu: the "Removable moisture" entry is gone; the same window opens from the moisture button at the top left.
+- Dashboard card: a failed live update keeps the open window (scroll, stack, inputs) and shows the error code inside
+  it; a window that cannot be drawn falls back to the dashboard and "Try again" opens it again.
+
+### Covers
+- A window session in which the cover was moved or commanded by someone else (app, automation, voice, device buttons)
+  ends without moving the cover back and without an immediate sun-protection close. FreshAirIQ's own commands carry
+  their own context; `call_service` events with direct or resolved targets are checked, so an "open" for a cover that
+  is open already counts too. The next window session is handled as usual.
+
+### Diagnostics
+- Automatic diagnostics no longer lose records: a send ends after its third failed attempt (still at most three
+  attempts, 60 minutes apart, per regular send) but keeps its records for the next regular send; the open batch is
+  checked with the hub first (`GET /v1/status`) and resumed, sent again or rebuilt. Daily and weekly cadence unchanged.
+- The automatic send selects its records from the daily files after its confirmed local position (write order, kept
+  per daily file and stored only once the hub confirmed the batch; the hub's record cursor stays the wire contract),
+  independent of the 24 MiB / 120000-record limit of the browser export (unchanged); bounded batches of at most 24 MiB,
+  up to eight per regular send, each with its own upload slot. Records sharing a timestamp across a batch boundary
+  and records written later with an older time are no longer passed over; a store that knows only the timestamp
+  cursor gets its position once and a bounded recovery of what that cursor may have passed over. The batch metadata keeps the export window statistics and adds
+  `transport.completeness` (contract 1: unconfirmed records/sessions, backlog age, known gaps with their cause);
+  `full_retained_history` is true only when the batch holds the whole backlog.
+- Records the hub refuses for good (400/413/422) are held back once and reported as a gap; a record larger than a
+  chunk is left out with evidence; neither blocks later sessions. A refusal that is no record problem keeps the data.
+- Boundaries of packages dropped by earlier releases are no confirmation: their records are sent again while still
+  stored; a cursor already moved past a drop gets one bounded recovery batch (one send interval).
+- Switching automatic diagnostics off notes the period also when no send ever succeeded (a failed first send, no
+  send yet, a partial batch, a restart while off); it is never sent automatically later, also not after consenting
+  again, neither its records nor statistics, notification attempts or D7 derived from it. A running automatic send
+  stops before its next chunk. Periods without consent are kept bounded without ever being shortened.
+- Local history: 30 days, now at most 200 MiB (was 100 MiB). With automatic diagnostics on, the size limit removes
+  confirmed days first, then routine idle samples, then unconfirmed days (never the current day); every removal is
+  kept as evidence. The export observation lists `truncation_causes`.
+- Completed sessions carry `measurement_contract_version` 1, `measurement_gate_kind`, `measurement_evidence` and
+  `learning_exclusion_reasons` (per use); the measurement gate itself, learning and every threshold are unchanged.
+- Measured 7-day retention `test_dossier.retention_7d` (contract 2: activity 168 to under 192 hours after the cohort
+  start, kept in `retention_7d.json`); an expired window without activity is `insufficient_observation`, not
+  `not_retained`, unless an unload of the integration before the window and its next activity after it show that it
+  did not run; `retained_7d_signal` stays the early return signal.
+- A sensor state within the coordinator's sensor-recovery grace (for example every room without values right after a
+  restart while outdoor values are valid) is no support incident any more; a lasting outage still is, with the same
+  code and fingerprint. Support incidents carry `sensor_diagnosis`.
+
+### Other
+- FreshAirIQ is in the HACS default list since 11 December 2026 (hacs/default#14118). README (DE/EN) and
+  `HACS_BETA_SETUP.md` describe the installation by search in HACS or the Marketplace; no custom repository is needed,
+  existing installations stay as they are.
+- Options: the room menu and the room reconfigure step have the static title "Room settings" / "Raumeinstellungen";
+  the room name moved into the description (menu titles get no placeholders).
+- Room action sensor: `freshairiq_room_payload.external_sensor_entity_ids` lists the configured external sensors per
+  meaning (temperature, humidity, CO2, VOC, PM2.5, illuminance, wall temperature, surface humidity, references).
+  Local attribute only, excluded from the recorder; not part of diagnostics or the live channel.
+
 ## 1.1.0
 
 Mould protection with surface sensors (GitHub #37) and a reorganised options flow. No change to stored options, entity

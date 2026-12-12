@@ -9,6 +9,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_ROOM_FLOOR, CONF_ROOM_SORT_ORDER, CONF_ROOM_VOLUME, FLOOR_GROUND
 from .forecast_shadow import shadow_forecast_record
 from .robustness import finite_float
+from .session_evidence import with_session_evidence
 
 
 
@@ -127,7 +128,8 @@ class SessionEventsMixin:
                 "measurement_frame_max_age_s": None,
             }],
         }
-        return (event, event_id)
+        # 1.1.1: the measurement contract this session was judged by and why it stayed out of each use
+        return (with_session_evidence(event, mem, session_quality, final_measurement=False), event_id)
 
     def _session_completed_event(
         self,
@@ -278,4 +280,4 @@ class SessionEventsMixin:
                 "measurement_frame_max_age_s": measurement_frame.get("max_age_s"),
             }],
         }
-        return (event, event_id)
+        return (with_session_evidence(event, mem, session_quality, final_measurement=True), event_id)

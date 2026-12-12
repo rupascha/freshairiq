@@ -298,8 +298,9 @@ model, extra sensors.
 **Menu** (bottom right): information (the house's decision and key figures, "More about the decision" with every background
 view of the FreshAirIQ card – water in the house air, airing threshold, night forecast, pollen, IQ decision, last airing –,
 "Learning & forecast quality" with "FreshAirIQ is currently learning", the learning areas and the passive formula
-comparison, moisture overview, weather, rooms), control & modes (guests, the animation level – what the plan shows is the card setting "Start layer"), tools (edit the floor plan, airing log
-as PDF/CSV, support) and notes.
+comparison, weather, rooms), control & modes (guests, the animation level – what the plan shows is the card setting "Start layer"), tools (edit the floor plan, airing log
+as PDF/CSV, support) and notes. Removable moisture with its split by room opens from the moisture button at the top
+left of the plan; since 1.1.1 it is no longer repeated in the menu.
 
 **Wind and animation:** no small white strokes any more – calm, slower wind ribbons, each with its own lane, length, wave, pace
 and brightness; light wind shows a few faint ribbons, a storm more and livelier ones. `animation_level` *auto* chooses by

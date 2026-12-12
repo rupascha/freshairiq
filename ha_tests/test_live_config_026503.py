@@ -9,14 +9,18 @@ last page. Every config-entry change is now applied to both at once.
 """
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.freshairiq.const import (
     CONF_CONTACT_COVER_FOLLOW,
     CONF_CONTACT_COVERS,
     CONF_ROOM_CONTACTS,
+    CONF_ROOM_WALL_TEMPERATURES,
 )
 from ha_tests.test_actuator_control_20261017 import COVER, POSITION_COVER, WINDOW, _calls, _services, _state
 from ha_tests.test_clearable_fields_026503 import SUBMIT, _replay, _submission
@@ -142,4 +146,47 @@ async def test_cover_control_follows_the_next_update_without_the_change_signal(h
         await hass.async_block_till_done()
     await _state(hass, WINDOW, "on")
     assert _calls(calls["open_cover"]) == [(COVER, None)]
+    await _unload(hass, entry)
+
+
+# 1.1.1 (F02, #37): a wall sensor saved on the room page while FreshAirIQ runs is used from its next reading on –
+# no restart, no reload; its readings arrive through the state listener and the live channel.
+async def test_a_wall_sensor_added_while_running_is_used_without_restart(hass, freezer, hass_ws_client) -> None:
+    wall = "sensor.wohnzimmer_aussenwand"
+
+    async def tick(seconds: float) -> None:
+        freezer.tick(timedelta(seconds=seconds))
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done()
+
+    async def mould_event(temperature: float) -> dict:
+        while True:
+            event = (await client.receive_json())["event"]
+            points = event["rooms"]["wohnzimmer"]["mould_protection"].get("points") or []
+            if points and points[0]["temperature_c"] == temperature:
+                return event["rooms"]["wohnzimmer"]["mould_protection"]
+
+    _set_sources(hass, "wohnzimmer")
+    hass.states.async_set(wall, "17.0", {"unit_of_measurement": "°C", "device_class": "temperature"})
+    entry = await _setup(hass, _entry())
+    coordinator = entry.runtime_data
+    assert entry.runtime_data.data["rooms"]["wohnzimmer"]["mould_protection"]["source"] != "wall_sensor"
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "freshairiq/dashboard/subscribe"})
+    assert (await client.receive_json())["success"] is True
+    await client.receive_json()
+
+    await _save_room(hass, entry, **{CONF_ROOM_WALL_TEMPERATURES: [wall]})
+    await tick(11)
+    assert entry.runtime_data is coordinator          # the running coordinator, not a reload
+    mould = coordinator.data["rooms"]["wohnzimmer"]["mould_protection"]
+    assert mould["source"] == "wall_sensor" and mould["governing_entity"] == wall
+    assert (await mould_event(17.0))["surface_temperature_c"] == 17.0
+
+    hass.states.async_set(wall, "13.0", {"unit_of_measurement": "°C", "device_class": "temperature"})
+    await hass.async_block_till_done()
+    await tick(11)
+    mould = await mould_event(13.0)
+    assert mould["surface_temperature_c"] == coordinator.data["rooms"]["wohnzimmer"]["mould_protection"]["surface_temperature_c"] == 13.0
+    assert mould["surface_rh"] > 90
     await _unload(hass, entry)

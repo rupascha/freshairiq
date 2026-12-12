@@ -1,6 +1,7 @@
 """Coordinator source listeners, refresh coalescing and the end-of-session measurement wait."""
 from __future__ import annotations
 
+from contextlib import suppress
 import logging
 from datetime import datetime, timedelta
 from typing import Any
@@ -256,6 +257,8 @@ class CoordinatorListenersMixin:
         await self.async_start_listeners()
 
     async def async_stop_listeners(self) -> None:
+        with suppress(Exception):  # unloading never fails on the D7 evidence
+            await self.diagnostics.async_note_unload()
         self._clear_runtime_listeners()
         if self._unsub_automation_events is not None:
             self._unsub_automation_events()
