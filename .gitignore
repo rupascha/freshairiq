@@ -12,6 +12,12 @@ quality_reports/
 node_modules/
 test-results/
 playwright-report/
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
 *.zip
 .DS_Store
 Thumbs.db
