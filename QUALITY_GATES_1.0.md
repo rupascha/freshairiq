@@ -13,7 +13,7 @@ Die Release-Prüfung ist in fünf feste Qualitätsachsen aufgeteilt: **Korrekthe
 - **Performance:** normalisierte, runner-unabhängiger gemachte Microbenchmarks gegen eine akzeptierte Baseline; Warn- und Fehlergrenzen sind getrennt.
 - **Release-Hygiene:** das veröffentlichte ZIP darf keine `__pycache__`, `.pyc`, `.pytest_cache`, `.coverage`, `node_modules`, `.git` oder Betriebssystem-Artefakte enthalten.
 - **Release-Erzeugung:** der Clean-Release-Builder bricht ab, wenn ein verpflichtendes Gate fehlschlägt.
-- **Edge-Watch:** die jeweils neueste Home-Assistant-Version wird advisory getestet (`quality.yml`, Job `ha-edge-watch`), wenn die Prüfung von Hand gestartet wird (`validate.yml`); einen Zeitplan hat der Job derzeit nicht. Er blockiert die aktuell unterstützte Matrix nicht.
+- **Edge-Watch:** die jeweils neueste Home-Assistant-Version wird advisory getestet (`quality.yml`, Job `ha-edge-watch`) – wöchentlich per Zeitplan sowie bei manuellem Start (`validate.yml`). Er blockiert die aktuell unterstützte Matrix nicht.
 
 ## Funktionale Konsistenz
 - Eine kanonische Berechnungskette für Sensorzustand → Forecast → Entscheidung → Session → Ergebnis → Learning.
@@ -57,7 +57,7 @@ Die Release-Prüfung ist in fünf feste Qualitätsachsen aufgeteilt: **Korrekthe
 - Diagnostics-Transport: die Performance-Härtung sowie der authentifizierte `/v1/enroll` → Bearer-Chunk-Vertrag für den privaten Staging-Hub bleiben Bestandteil des verpflichtenden Kompatibilitätsvertrags.
 - Frontend-JavaScript sowie die neuen Playwright-Testdateien bestehen den lokalen Syntaxcheck.
 - CI ist für Python 3.13/3.14, Home Assistant 2026.8/2026.9, reale HA-Lifecycle-/Coverage-Tests, HACS, Chromium/WebKit/Firefox und vier Viewportklassen konfiguriert.
-- Der HA-Edge-Watch prüft die jeweils neueste Home-Assistant-Version advisory, wenn die Prüfung von Hand gestartet wird (`validate.yml`).
+- Der HA-Edge-Watch prüft die jeweils neueste Home-Assistant-Version advisory – wöchentlich per Zeitplan sowie bei manuellem Start (`validate.yml`).
 - Der Clean-Release-Builder erzeugt ZIPs aus einer bereinigten Staging-Struktur und führt danach erneut einen Forbidden-Artifact-Scan durch.
 - **Reale HA-Runtime-Coverage bleibt offen** als dokumentierter v1-Nachweis: Der Job `ha-runtime` (kombiniert, je Modul und `config_flow.py` 100 %) und Browser-E2E (Chromium, Android WebView, WebKit, Firefox) sind Pflicht-Jobs jedes Release-Laufs (`release.yml` → `quality.yml`); veröffentlicht wird nur, wenn sie bestehen. Belegt ist ein Ergebnis nur mit dem jeweiligen Lauf auf der Actions-Seite des Repositorys, nicht mit diesem Dokument.
 - **Strict Typing bleibt offen.**

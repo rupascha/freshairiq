@@ -12,7 +12,9 @@
 name: Quality
 
 on:
-  # Tests run locally (tools/quality_gate.py); here only on demand or from the release workflow.
+  # Tests run locally (tools/quality_gate.py); here weekly, on demand and from the release workflow.
+  schedule:
+    - cron: "37 4 * * 1"
   workflow_dispatch:
   workflow_call:
 
