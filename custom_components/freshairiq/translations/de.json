@@ -4095,6 +4095,15 @@
     },
     "reset_statistics_failed": {
       "message": "FreshAirIQ konnte die Statistikdaten nicht zurücksetzen."
+    },
+    "live_activity_webhook_required": {
+      "message": "Es ist keine Live-Activity-Webhook-URL konfiguriert. Eine kann über freshairiq.set_live_activity_webhook gespeichert oder als webhook_url übergeben werden."
+    },
+    "live_activity_webhook_invalid": {
+      "message": "Die Live-Activity-Webhook-URL muss eine gültige http(s)-URL sein."
+    },
+    "live_activity_push_failed": {
+      "message": "Der Live-Activity-Webhook war nicht erreichbar oder hat einen Fehler geliefert."
     }
   },
   "issues": {

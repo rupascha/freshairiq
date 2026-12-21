@@ -61,6 +61,11 @@ from .ventilation_log_api import FreshAirIQVentilationLogView
 from .room_history_api import FreshAirIQRoomHistoryView
 from .frontend_assets import ensure_precompressed
 from .dashboard_live import async_register_dashboard_live, async_track_dashboard
+from .live_activity import (
+    async_push_live_activity_service,
+    async_set_live_activity_webhook_service,
+    async_track_live_activity,
+)
 from .house_map import async_register_house_map, async_remove_house_map
 from .house_season import async_register_house_season, async_remove_season, async_start_house_extras
 from .validation import RELATION_OPTION_KEYS, repair_option_relationships
@@ -272,6 +277,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             DOMAIN,
             "execute_intervention",
             partial(_async_execute_intervention_service, hass),
+        )
+    if not hass.services.has_service(DOMAIN, "push_live_activity"):
+        hass.services.async_register(
+            DOMAIN,
+            "push_live_activity",
+            partial(async_push_live_activity_service, hass),
+        )
+    if not hass.services.has_service(DOMAIN, "set_live_activity_webhook"):
+        hass.services.async_register(
+            DOMAIN,
+            "set_live_activity_webhook",
+            partial(async_set_live_activity_webhook_service, hass),
         )
     return True
 
@@ -596,6 +613,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: FreshAirIQConfigEntry) -
         entry.async_on_unload(async_track_dashboard(hass, entry))
     except Exception:  # noqa: BLE001 - an open dashboard then updates after reopening; setup must not fail
         _LOGGER.debug("Could not connect the FreshAirIQ dashboard live channel", exc_info=True)
+    try:  # iOS Live Activity push (only active once a webhook URL is stored)
+        entry.async_on_unload(async_track_live_activity(hass, entry))
+    except Exception:  # noqa: BLE001 - optional push must never block setup
+        _LOGGER.debug("Could not connect the FreshAirIQ live activity push", exc_info=True)
     try:
         entry.async_on_unload(await async_start_house_extras(hass, entry.entry_id))
     except Exception:  # noqa: BLE001 - optional map extras must not block setup

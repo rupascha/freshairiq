@@ -20,3 +20,47 @@ execute_intervention:
       required: false
       selector:
         text:
+push_live_activity:
+  name: Live-Aktivität aktualisieren
+  description: >-
+    Sendet die aktuelle FreshAirIQ-Empfehlung (Haus- und Raumaktionen in der
+    HA-Sprache) an einen konfigurierten Webhook, z. B. an Pushcut, das daraus
+    eine iOS Live Activity / Dynamic-Island-Anzeige erzeugt. Die URL wird in
+    der Option live_activity_webhook_url gespeichert (siehe
+    set_live_activity_webhook) oder kann hier einmalig übergeben werden.
+  fields:
+    entry_id:
+      name: Config-Eintrag
+      description: Optional. Ohne Angabe der erste geladene FreshAirIQ-Eintrag.
+      required: false
+      selector:
+        text:
+    webhook_url:
+      name: Webhook-URL
+      description: >-
+        Optional. Überschreibt die gespeicherte live_activity_webhook_url für
+        diesen Aufruf. Die URL enthält meist ein Secret – für Dauerbetrieb die
+        Setter-Aktion verwenden.
+      required: false
+      selector:
+        text:
+set_live_activity_webhook:
+  name: Live-Activity-Webhook festlegen
+  description: >-
+    Speichert die Webhook-URL für automatische Live-Activity-Pushes (iOS).
+    Wird nach jeder Änderung der Empfehlung automatisch aufgerufen. Eine leere
+    URL deaktiviert die Pushes wieder.
+  fields:
+    entry_id:
+      name: Config-Eintrag
+      description: Optional. Ohne Angabe der erste geladene FreshAirIQ-Eintrag.
+      required: false
+      selector:
+        text:
+    webhook_url:
+      name: Webhook-URL
+      description: >-
+        HTTP(S)-URL des Webhooks (z. B. Pushcut-Automation). Leer = deaktivieren.
+      required: true
+      selector:
+        text:

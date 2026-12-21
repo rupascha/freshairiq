@@ -4095,6 +4095,15 @@
     },
     "reset_statistics_failed": {
       "message": "FreshAirIQ could not reset the statistics data."
+    },
+    "live_activity_webhook_required": {
+      "message": "No live activity webhook is configured. Store one via freshairiq.set_live_activity_webhook or pass webhook_url."
+    },
+    "live_activity_webhook_invalid": {
+      "message": "The live activity webhook URL must be a valid http(s) URL."
+    },
+    "live_activity_push_failed": {
+      "message": "The live activity webhook could not be reached or returned an error."
     }
   },
   "issues": {
